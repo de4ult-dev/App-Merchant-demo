@@ -1,0 +1,15 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+
+import { AdminService } from './admin.service';
+import { AdminMerchantsController } from './admin-merchants.controller';
+import { AdminsController } from './admins.controller';
+import { MerchantsModule } from '../merchants/merchants.module';
+import { User, UserSchema } from '../schemas/user.schema';
+
+@Module({
+  imports: [MerchantsModule, MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])],
+  controllers: [AdminMerchantsController, AdminsController],
+  providers: [AdminService],
+})
+export class AdminModule {}

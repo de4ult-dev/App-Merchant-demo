@@ -1,0 +1,297 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+
+import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
+import { User, UserDocument } from '../schemas/user.schema';
+import { badRequest, conflict, notFound } from '../common/api-error';
+import { MAX_SHOP_PHOTOS, MERCHANT_STATUSES } from '../common/constants';
+import { ApplyMerchantDto, UpdateMerchantDto, UpdateSettingsDto } from './dto/merchant.dto';
+import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
+import { assertAcceptedImage, UploadedImage, toWebp } from '../storage/image';
+
+@Injectable()
+export class MerchantsService {
+  constructor(
+    @InjectModel(MerchantProfile.name)
+    private readonly profiles: Model<MerchantProfileDocument>,
+    @InjectModel(User.name) private readonly users: Model<UserDocument>,
+    @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+  ) {}
+
+  /** Turns a stored profile into the API shape, with file URLs instead of raw keys. */
+  async serialize(profile: any): Promise<Record<string, unknown>> {
+    const account = await this.users.findById(profile.user).lean();
+    return {
+      id: String(profile._id),
+      status: profile.status,
+      statusReason: profile.statusReason ?? null,
+      reviewedAt: profile.reviewedAt ?? null,
+      reviewedBy: profile.reviewedBy ? String(profile.reviewedBy) : null,
+      contactName: profile.contactName,
+      shopNameAr: profile.shopNameAr ?? null,
+      shopNameEn: profile.shopNameEn ?? null,
+      commercialRegistryNumber: profile.commercialRegistryNumber ?? null,
+      taxCardNumber: profile.taxCardNumber ?? null,
+      governorate: profile.governorate ?? null,
+      area: profile.area ?? null,
+      address: profile.address ?? null,
+      mapLocation: profile.mapLocation ?? null,
+      files: {
+        registryPhoto: profile.registryPhotoKey ? this.storage.url(profile.registryPhotoKey) : null,
+        registryPhotoKey: profile.registryPhotoKey ?? null,
+        logo: profile.logoKey ? this.storage.url(profile.logoKey) : null,
+        logoKey: profile.logoKey ?? null,
+        shopPhotos: (profile.shopPhotoKeys ?? []).map((key: string) => this.storage.url(key)),
+        shopPhotoKeys: profile.shopPhotoKeys ?? [],
+      },
+      settings: {
+        notifications: {
+          newOffers: profile.settings?.notifications?.newOffers ?? true,
+          newMessages: profile.settings?.notifications?.newMessages ?? true,
+          announcements: profile.settings?.notifications?.announcements ?? true,
+          quietHours: profile.settings?.notifications?.quietHours ?? null,
+        },
+        language: profile.settings?.language ?? 'ar',
+      },
+      account: {
+        id: account ? String(account._id) : null,
+        name: account?.name ?? null,
+        mobile: account?.mobile ?? null,
+        email: account?.email ?? null,
+        lastActiveAt: account?.lastActiveAt ?? null,
+        createdAt: (account as any)?.createdAt ?? null,
+      },
+      createdAt: profile.createdAt,
+      updatedAt: profile.updatedAt,
+    };
+  }
+
+  async apply(userId: string, dto: ApplyMerchantDto) {
+    const existing = await this.profiles.findOne({ user: userId });
+    if (existing) {
+      throw conflict('MERCHANT_PROFILE_EXISTS', 'This account already has a shop profile');
+    }
+
+    const user = await this.users.findById(userId);
+    if (!user) throw notFound('USER_NOT_FOUND', 'This account no longer exists');
+    if (user.role === 'admin' || user.role === 'super_admin') {
+      throw badRequest('FORBIDDEN_ROLE', 'An admin account cannot open a shop');
+    }
+
+    const profile = await this.profiles.create({
+      user: user._id,
+      contactName: dto.contactName,
+      shopNameAr: dto.shopNameAr ?? null,
+      shopNameEn: dto.shopNameEn ?? null,
+      commercialRegistryNumber: dto.commercialRegistryNumber ?? null,
+      taxCardNumber: dto.taxCardNumber ?? null,
+      governorate: dto.governorate ?? null,
+      area: dto.area ?? null,
+      address: dto.address ?? null,
+      mapLocation: dto.mapLocation ?? null,
+      status: 'under_review',
+      statusReason: null,
+    });
+
+    user.role = 'merchant';
+    await user.save();
+
+    return { merchant: await this.serialize(profile.toObject()) };
+  }
+
+  async findMine(userId: string) {
+    const profile = await this.profiles.findOne({ user: userId }).lean();
+    if (!profile) {
+      throw notFound('MERCHANT_PROFILE_NOT_FOUND', 'This account has no shop profile yet');
+    }
+    return profile;
+  }
+
+  async getMine(userId: string) {
+    return { merchant: await this.serialize(await this.findMine(userId)) };
+  }
+
+  async updateMine(userId: string, dto: UpdateMerchantDto) {
+    const profile = await this.findMine(userId);
+    const fields: Record<string, unknown> = {};
+    for (const field of [
+      'contactName',
+      'shopNameAr',
+      'shopNameEn',
+      'commercialRegistryNumber',
+      'taxCardNumber',
+      'governorate',
+      'area',
+      'address',
+      'mapLocation',
+    ] as const) {
+      if (dto[field] !== undefined) fields[field] = dto[field];
+    }
+    if (Object.keys(fields).length === 0) {
+      throw badRequest('VALIDATION_ERROR', 'Invalid request input', [
+        { field: 'body', message: 'send at least one field to update' },
+      ]);
+    }
+    const updated = await this.profiles.findByIdAndUpdate(profile._id, { $set: fields }, { new: true }).lean();
+    return { merchant: await this.serialize(updated) };
+  }
+
+  async updateSettings(userId: string, dto: UpdateSettingsDto) {
+    const profile = await this.findMine(userId);
+    const set: Record<string, unknown> = {};
+    if (dto.language !== undefined) set['settings.language'] = dto.language;
+    if (dto.notifications) {
+      for (const [key, value] of Object.entries(dto.notifications)) {
+        if (value !== undefined) set[`settings.notifications.${key}`] = value;
+      }
+    }
+    if (Object.keys(set).length === 0) {
+      throw badRequest('VALIDATION_ERROR', 'Invalid request input', [
+        { field: 'body', message: 'send at least one setting' },
+      ]);
+    }
+    const updated = await this.profiles
+      .findByIdAndUpdate(profile._id, { $set: set }, { new: true })
+      .lean();
+    return { merchant: await this.serialize(updated) };
+  }
+
+  // --- files ---
+
+  private assertImage(file: UploadedImage | undefined) {
+    if (!file) {
+      throw badRequest('FILE_REQUIRED', 'Attach the file in the "file" field', [
+        { field: 'file', message: 'a file is required' },
+      ]);
+    }
+    assertAcceptedImage(file.buffer, file.mimetype);
+  }
+
+  async setRegistryPhoto(userId: string, file?: UploadedImage) {
+    this.assertImage(file);
+    const profile = await this.findMine(userId);
+    const image = await toWebp(file!.buffer, file!.mimetype);
+    const stored = await this.storage.put({
+      buffer: image.buffer,
+      mimeType: image.mimeType,
+      prefix: 'registry',
+      ownerId: userId,
+    });
+    const previous = profile.registryPhotoKey;
+    await this.profiles.updateOne({ _id: profile._id }, { $set: { registryPhotoKey: stored.key } });
+    if (previous) await this.storage.remove(previous);
+    return this.getMine(userId);
+  }
+
+  async setLogo(userId: string, file?: UploadedImage) {
+    this.assertImage(file);
+    const profile = await this.findMine(userId);
+    const image = await toWebp(file!.buffer, file!.mimetype);
+    const stored = await this.storage.put({
+      buffer: image.buffer,
+      mimeType: image.mimeType,
+      prefix: 'logo',
+      ownerId: userId,
+    });
+    const previous = profile.logoKey;
+    await this.profiles.updateOne({ _id: profile._id }, { $set: { logoKey: stored.key } });
+    if (previous) await this.storage.remove(previous);
+    return this.getMine(userId);
+  }
+
+  async addShopPhoto(userId: string, file?: UploadedImage) {
+    this.assertImage(file);
+    const profile = await this.findMine(userId);
+    if ((profile.shopPhotoKeys ?? []).length >= MAX_SHOP_PHOTOS) {
+      throw conflict('SHOP_PHOTO_LIMIT', `A shop can keep ${MAX_SHOP_PHOTOS} photos`);
+    }
+    const image = await toWebp(file!.buffer, file!.mimetype);
+    const stored = await this.storage.put({
+      buffer: image.buffer,
+      mimeType: image.mimeType,
+      prefix: 'shop',
+      ownerId: userId,
+    });
+    await this.profiles.updateOne(
+      { _id: profile._id },
+      { $push: { shopPhotoKeys: stored.key } },
+    );
+    return this.getMine(userId);
+  }
+
+  async removeShopPhoto(userId: string, key: string) {
+    const profile = await this.findMine(userId);
+    if (!(profile.shopPhotoKeys ?? []).includes(key)) {
+      throw notFound('FILE_NOT_FOUND', 'This photo is not on your shop');
+    }
+    await this.profiles.updateOne({ _id: profile._id }, { $pull: { shopPhotoKeys: key } });
+    await this.storage.remove(key);
+    return this.getMine(userId);
+  }
+
+  // --- admin side ---
+
+  async listForAdmin(query: { status?: string; page: number; limit: number }) {
+    const status = query.status ?? 'under_review';
+    if (status !== 'all' && !(MERCHANT_STATUSES as readonly string[]).includes(status)) {
+      throw badRequest('VALIDATION_ERROR', 'Invalid request input', [
+        { field: 'status', message: `status must be one of: ${MERCHANT_STATUSES.join(', ')}, all` },
+      ]);
+    }
+    const filter: Record<string, unknown> = {};
+    if (status !== 'all') filter.status = status;
+
+    const [rows, total] = await Promise.all([
+      this.profiles
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip((query.page - 1) * query.limit)
+        .limit(query.limit)
+        .lean(),
+      this.profiles.countDocuments(filter),
+    ]);
+
+    return {
+      count: rows.length,
+      total,
+      page: query.page,
+      limit: query.limit,
+      merchants: await Promise.all(rows.map((row) => this.serialize(row))),
+    };
+  }
+
+  async findForAdmin(id: string) {
+    const profile = await this.profiles.findById(id).lean();
+    if (!profile) throw notFound('MERCHANT_NOT_FOUND', 'No merchant with this id');
+    return profile;
+  }
+
+  async getForAdmin(id: string) {
+    return { merchant: await this.serialize(await this.findForAdmin(id)) };
+  }
+
+  async setStatus(
+    id: string,
+    adminId: string,
+    status: 'approved' | 'rejected' | 'suspended',
+    reason: string | null,
+  ) {
+    const profile = await this.findForAdmin(id);
+    const updated = await this.profiles
+      .findByIdAndUpdate(
+        profile._id,
+        {
+          $set: {
+            status,
+            statusReason: status === 'approved' ? null : reason,
+            reviewedBy: new Types.ObjectId(adminId),
+            reviewedAt: new Date(),
+          },
+        },
+        { new: true },
+      )
+      .lean();
+    return { merchant: await this.serialize(updated) };
+  }
+}

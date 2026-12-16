@@ -1,0 +1,51 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+
+import { AppConfig } from './config/app-config';
+import { AppConfigModule } from './config/app-config.module';
+import { SecurityModule } from './common/security.module';
+import { StorageModule } from './storage/storage.module';
+import { AuthModule } from './auth/auth.module';
+import { MerchantsModule } from './merchants/merchants.module';
+import { AdminModule } from './admin/admin.module';
+import { RequestsModule } from './requests/requests.module';
+import { OffersModule } from './offers/offers.module';
+import { ChatsModule } from './chats/chats.module';
+import { RealtimeModule } from './realtime/realtime.module';
+import { CatalogModule } from './catalog/catalog.module';
+import { GroupsModule } from './groups/groups.module';
+import { FeedModule } from './feed/feed.module';
+import { DistributorModule } from './distributor/distributor.module';
+import { SeedModule } from './seed/seed.module';
+import { HealthController } from './app.controller';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env'] }),
+    AppConfigModule,
+    MongooseModule.forRootAsync({
+      inject: [AppConfig],
+      useFactory: (config: AppConfig) => ({
+        uri: config.mongoUri,
+        serverSelectionTimeoutMS: 10000,
+      }),
+    }),
+    SecurityModule,
+    StorageModule,
+    AuthModule,
+    MerchantsModule,
+    AdminModule,
+    RequestsModule,
+    OffersModule,
+    ChatsModule,
+    RealtimeModule,
+    CatalogModule,
+    GroupsModule,
+    FeedModule,
+    DistributorModule,
+    SeedModule,
+  ],
+  controllers: [HealthController],
+})
+export class AppModule {}

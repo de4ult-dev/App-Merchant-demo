@@ -1,0 +1,114 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { durationToSeconds } from '../common/utils/duration';
+
+function required(config: ConfigService, name: string): string {
+  const value = config.get<string>(name);
+  if (!value) {
+    throw new Error(
+      `${name} is missing. Copy .env.example to .env and set it before starting the server.`,
+    );
+  }
+  return value;
+}
+
+function numberFrom(config: ConfigService, name: string, fallback: number): number {
+  const raw = config.get<string>(name);
+  if (raw === undefined || raw === '') return fallback;
+  const parsed = Number(raw);
+  if (Number.isNaN(parsed)) throw new Error(`Environment variable ${name} must be a number`);
+  return parsed;
+}
+
+/**
+ * Typed, validated view of the environment. Everything that reads a setting takes it
+ * from here instead of touching process.env, so a missing secret fails at boot.
+ */
+@Injectable()
+export class AppConfig {
+  readonly nodeEnv: string;
+  readonly isProduction: boolean;
+  readonly isTest: boolean;
+  readonly port: number;
+  readonly mongoUri: string;
+  readonly corsOrigins: string[] | true;
+  readonly jwt: {
+    accessSecret: string;
+    refreshSecret: string;
+    accessTtl: string;
+    refreshTtl: string;
+    accessTtlSeconds: number;
+    refreshTtlSeconds: number;
+  };
+  readonly otp: {
+    sender: 'log' | 'sms';
+    fixedCode: string;
+    ttlSeconds: number;
+    maxAttempts: number;
+    resendCooldownSeconds: number;
+  };
+  readonly admin: { name: string; mobile: string; email: string };
+  readonly storage: {
+    driver: 'local' | 'r2';
+    localDir: string;
+    maxUploadBytes: number;
+    publicBaseUrl: string;
+  };
+
+  constructor(config: ConfigService) {
+    this.nodeEnv = config.get<string>('NODE_ENV') ?? 'development';
+    this.isProduction = this.nodeEnv === 'production';
+    this.isTest = this.nodeEnv === 'test';
+    this.port = numberFrom(config, 'PORT', 4000);
+    this.mongoUri = config.get<string>('MONGO_URI') ?? 'mongodb://127.0.0.1:27017/phones_chat';
+
+    const cors = config.get<string>('CORS_ORIGIN') ?? '*';
+    this.corsOrigins =
+      cors.trim() === '*'
+        ? true
+        : cors
+            .split(',')
+            .map((value) => value.trim())
+            .filter(Boolean);
+
+    const accessTtl = config.get<string>('JWT_ACCESS_TTL') ?? '15m';
+    const refreshTtl = config.get<string>('JWT_REFRESH_TTL') ?? '30d';
+    this.jwt = {
+      accessSecret: required(config, 'JWT_ACCESS_SECRET'),
+      refreshSecret: required(config, 'JWT_REFRESH_SECRET'),
+      accessTtl,
+      refreshTtl,
+      accessTtlSeconds: durationToSeconds(accessTtl),
+      refreshTtlSeconds: durationToSeconds(refreshTtl),
+    };
+
+    const sender = (config.get<string>('OTP_SENDER') ?? 'log').toLowerCase();
+    if (sender !== 'log' && sender !== 'sms') {
+      throw new Error('OTP_SENDER must be "log" or "sms"');
+    }
+    this.otp = {
+      sender,
+      fixedCode: config.get<string>('OTP_FIXED_CODE') ?? '123456',
+      ttlSeconds: numberFrom(config, 'OTP_TTL_SECONDS', 300),
+      maxAttempts: numberFrom(config, 'OTP_MAX_ATTEMPTS', 5),
+      resendCooldownSeconds: numberFrom(config, 'OTP_RESEND_COOLDOWN_SECONDS', 60),
+    };
+
+    this.admin = {
+      name: config.get<string>('ADMIN_NAME') ?? 'Platform Admin',
+      mobile: config.get<string>('ADMIN_MOBILE') ?? '+201000000000',
+      email: (config.get<string>('ADMIN_EMAIL') ?? 'admin@phones.local').toLowerCase(),
+    };
+
+    const driver = (config.get<string>('STORAGE_DRIVER') ?? 'local').toLowerCase();
+    if (driver !== 'local' && driver !== 'r2') {
+      throw new Error('STORAGE_DRIVER must be "local" or "r2"');
+    }
+    this.storage = {
+      driver,
+      localDir: config.get<string>('STORAGE_LOCAL_DIR') ?? './storage',
+      maxUploadBytes: numberFrom(config, 'UPLOAD_MAX_BYTES', 5 * 1024 * 1024),
+      publicBaseUrl: config.get<string>('PUBLIC_BASE_URL') ?? `http://localhost:${this.port}`,
+    };
+  }
+}

@@ -1,0 +1,127 @@
+/**
+ * The API shapes, in one place. Everything a client reads is built here, so the
+ * anonymous-offer rules cannot leak the merchant through some other endpoint.
+ */
+
+export function idOf(value: any): string | null {
+  if (!value) return null;
+  if (value._id) return String(value._id);
+  return String(value);
+}
+
+export function userBrief(user: any): { id: string | null; name: string | null; role: string | null } | null {
+  if (!user) return null;
+  return { id: idOf(user), name: user.name ?? null, role: user.role ?? null };
+}
+
+export function serializeRequest(request: any, extras: Record<string, unknown> = {}) {
+  const buyerDoc = request.buyer && request.buyer.name !== undefined ? request.buyer : null;
+  return {
+    id: idOf(request),
+    buyer: buyerDoc ? userBrief(buyerDoc) : { id: idOf(request.buyer), name: null, role: null },
+    brand: request.brand ?? null,
+    model: request.model ?? null,
+    storage: request.storage ?? null,
+    condition: request.condition ?? null,
+    quantity: request.quantity ?? 1,
+    priceHint: request.priceHint ?? null,
+    currency: request.currency ?? null,
+    notes: request.notes ?? null,
+    status: request.status,
+    winningOffer: idOf(request.winningOffer),
+    closedAt: request.closedAt ?? null,
+    cancelledAt: request.cancelledAt ?? null,
+    createdAt: request.createdAt,
+    updatedAt: request.updatedAt,
+    ...extras,
+  };
+}
+
+/**
+ * A public offer. The merchant's identity appears only when revealTrader is set:
+ * for admins, and for the request owner on the offer they picked.
+ */
+export function serializeOffer(offer: any, options: { viewerId?: string; revealTrader?: boolean } = {}) {
+  const { viewerId, revealTrader = false } = options;
+  const merchantId = idOf(offer.merchant);
+  const data: Record<string, unknown> = {
+    id: idOf(offer),
+    request: idOf(offer.request),
+    merchantAlias: offer.merchantAlias,
+    price: offer.price,
+    currency: offer.currency,
+    condition: offer.condition,
+    warranty: offer.warranty ?? null,
+    deliveryTimeDays: offer.deliveryTimeDays ?? null,
+    notes: offer.notes ?? null,
+    status: offer.status,
+    isMine: Boolean(viewerId && merchantId && merchantId === String(viewerId)),
+    pickedAt: offer.pickedAt ?? null,
+    createdAt: offer.createdAt,
+    updatedAt: offer.updatedAt,
+  };
+  if (revealTrader && offer.merchant && offer.merchant.name !== undefined) {
+    data.merchant = {
+      id: merchantId,
+      name: offer.merchant.name ?? null,
+      mobile: offer.merchant.mobile ?? null,
+      email: offer.merchant.email ?? null,
+      shopNameAr: offer.merchant.shopNameAr ?? null,
+      shopNameEn: offer.merchant.shopNameEn ?? null,
+    };
+  }
+  return data;
+}
+
+export function serializeMessage(message: any, urlFor?: (key: string) => string) {
+  return {
+    id: idOf(message),
+    chat: idOf(message.chat),
+    sender: userBrief(message.sender),
+    body: message.body ?? '',
+    attachments: (message.attachments ?? []).map((attachment: any) => ({
+      key: attachment.key,
+      url: urlFor ? urlFor(attachment.key) : null,
+      mimeType: attachment.mimeType,
+      size: attachment.size,
+    })),
+    createdAt: message.createdAt,
+  };
+}
+
+export function serializeChat(chat: any, options: { viewerId?: string } = {}) {
+  const { viewerId } = options;
+  const participants = (chat.participants ?? []).map((participant: any) =>
+    participant && participant.name !== undefined
+      ? userBrief(participant)
+      : { id: idOf(participant), name: null, role: null },
+  );
+  const counterpart = viewerId
+    ? participants.find((participant: any) => participant.id !== String(viewerId)) ?? null
+    : null;
+
+  const request = chat.request && chat.request.brand !== undefined ? chat.request : null;
+
+  return {
+    id: idOf(chat),
+    participants,
+    counterpart,
+    request: request
+      ? {
+          id: idOf(request),
+          brand: request.brand ?? null,
+          model: request.model ?? null,
+          storage: request.storage ?? null,
+          condition: request.condition ?? null,
+          quantity: request.quantity ?? 1,
+          status: request.status,
+        }
+      : { id: idOf(chat.request) },
+    offer: idOf(chat.offer),
+    lastMessage: chat.lastMessageAt
+      ? { preview: chat.lastMessagePreview ?? null, at: chat.lastMessageAt }
+      : null,
+    createdAt: chat.createdAt,
+    updatedAt: chat.updatedAt,
+  };
+}

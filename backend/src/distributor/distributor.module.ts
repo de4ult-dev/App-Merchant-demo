@@ -1,0 +1,26 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+
+import {
+  AdminDistributorController,
+  DistributorController,
+  MarketPricesController,
+} from './distributor.controller';
+import { DistributorService } from './distributor.service';
+import { DistributorPrice, DistributorPriceSchema } from './distributor-price.schema';
+import { CatalogModule } from '../catalog/catalog.module';
+import { User, UserSchema } from '../schemas/user.schema';
+
+@Module({
+  imports: [
+    CatalogModule,
+    MongooseModule.forFeature([
+      { name: DistributorPrice.name, schema: DistributorPriceSchema },
+      { name: User.name, schema: UserSchema },
+    ]),
+  ],
+  controllers: [DistributorController, AdminDistributorController, MarketPricesController],
+  providers: [DistributorService],
+  exports: [DistributorService],
+})
+export class DistributorModule {}

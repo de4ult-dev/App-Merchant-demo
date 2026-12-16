@@ -1,0 +1,84 @@
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+
+import { FeedService } from './feed.service';
+import {
+  CreateAnnouncementDto,
+  FeedQueryDto,
+  ListAnnouncementsQueryDto,
+  UpdateAnnouncementDto,
+} from './dto/announcement.dto';
+import { Permissions } from '../common/decorators/permissions.decorator';
+import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
+
+@ApiTags('Admin · announcements')
+@ApiBearerAuth()
+@Controller('admin/announcements')
+@Permissions('announcements')
+export class AdminAnnouncementsController {
+  constructor(private readonly feed: FeedService) {}
+
+  @Post()
+  @ApiOperation({
+    summary: 'Write an announcement (announcements permission)',
+    description: 'Saved as a draft until it is published.',
+  })
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateAnnouncementDto) {
+    return this.feed.create(user.id, dto);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'List announcements by status' })
+  list(@Query() query: ListAnnouncementsQueryDto) {
+    return this.feed.listForAdmin(query);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Edit an announcement' })
+  update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseObjectIdPipe('id')) id: string,
+    @Body() dto: UpdateAnnouncementDto,
+  ) {
+    return this.feed.update(user.id, id, dto);
+  }
+
+  @Post(':id/publish')
+  @ApiOperation({
+    summary: 'Publish it',
+    description:
+      'Puts it on the feed for its audience and pushes it to the open sockets. Safe to call twice.',
+  })
+  publish(@CurrentUser() user: AuthUser, @Param('id', new ParseObjectIdPipe('id')) id: string) {
+    return this.feed.publish(user.id, id);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete an announcement' })
+  remove(@Param('id', new ParseObjectIdPipe('id')) id: string) {
+    return this.feed.remove(id);
+  }
+}
+
+@ApiTags('Feed')
+@ApiBearerAuth()
+@Controller('feed')
+export class FeedController {
+  constructor(private readonly feed: FeedService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'My feed: published announcements for my audience',
+    description: 'A buyer sees announcements for all and for users; a merchant sees all and merchants.',
+  })
+  list(@CurrentUser() user: AuthUser, @Query() query: FeedQueryDto) {
+    return this.feed.feed(user, query);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'One published announcement' })
+  one(@CurrentUser() user: AuthUser, @Param('id', new ParseObjectIdPipe('id')) id: string) {
+    return this.feed.getOne(user, id);
+  }
+}

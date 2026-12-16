@@ -1,0 +1,173 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+
+import { Chat, ChatDocument } from '../schemas/chat.schema';
+import { Message, MessageDocument } from '../schemas/message.schema';
+import { badRequest, forbidden, notFound } from '../common/api-error';
+import { serializeChat, serializeMessage } from '../common/serializers';
+import { MAX_MESSAGE_ATTACHMENTS } from '../common/attachment.schema';
+import { KEY_SHAPE } from '../storage/file-key';
+import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
+
+/** The gateway registers itself here, so REST sends reach the socket room without a circular import. */
+type MessagePublisher = (chatId: string, payload: { message: unknown }) => void;
+
+@Injectable()
+export class ChatsService {
+  private publisher: MessagePublisher | null = null;
+
+  constructor(
+    @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
+    @InjectModel(Message.name) private readonly messages: Model<MessageDocument>,
+    @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+  ) {}
+
+  /** Only images the sender uploaded, only ones that are really stored. */
+  private async normalizeAttachments(senderId: string, keys?: string[]) {
+    const wanted = (keys ?? []).filter((key) => typeof key === 'string' && key.trim() !== '');
+    if (wanted.length > MAX_MESSAGE_ATTACHMENTS) {
+      throw badRequest(
+        'TOO_MANY_ATTACHMENTS',
+        `A message can carry at most ${MAX_MESSAGE_ATTACHMENTS} images`,
+      );
+    }
+
+    const attachments: { key: string; mimeType: string; size: number }[] = [];
+    for (const key of wanted) {
+      if (!KEY_SHAPE.test(key) || !key.startsWith(`chat/${senderId}/`)) {
+        throw forbidden('ATTACHMENT_NOT_YOURS', 'You can only attach images you uploaded');
+      }
+      const stored = await this.storage.stat(key);
+      if (!stored) {
+        throw badRequest('ATTACHMENT_NOT_FOUND', 'That image is no longer stored', [
+          { field: 'attachments', message: `no stored file for ${key}` },
+        ]);
+      }
+      attachments.push({ key, mimeType: stored.mimeType, size: stored.size });
+    }
+    return attachments;
+  }
+
+  setPublisher(publisher: MessagePublisher | null): void {
+    this.publisher = publisher;
+  }
+
+  async getForUser(chatId: string, userId: string) {
+    const chat = await this.chats.findById(chatId);
+    if (!chat) throw notFound('CHAT_NOT_FOUND', 'No chat with this id');
+    const isParticipant = chat.participants.some(
+      (participant) => String(participant) === String(userId),
+    );
+    if (!isParticipant) {
+      throw forbidden('NOT_A_PARTICIPANT', 'You are not a participant in this chat');
+    }
+    return chat;
+  }
+
+  async isParticipant(chatId: string, userId: string): Promise<boolean> {
+    const chat = await this.chats.exists({ _id: chatId, participants: userId });
+    return Boolean(chat);
+  }
+
+  async listForUser(userId: string) {
+    const chats = await this.chats
+      .find({ participants: userId })
+      .sort({ lastMessageAt: -1, createdAt: -1 })
+      .limit(100)
+      .populate('participants', 'name role')
+      .populate('request')
+      .lean();
+    return {
+      count: chats.length,
+      chats: chats.map((chat) => serializeChat(chat, { viewerId: userId })),
+    };
+  }
+
+  async getOne(userId: string, chatId: string) {
+    await this.getForUser(chatId, userId);
+    const chat = await this.chats
+      .findById(chatId)
+      .populate('participants', 'name role')
+      .populate('request')
+      .lean();
+    return { chat: serializeChat(chat, { viewerId: userId }) };
+  }
+
+  async history(userId: string, chatId: string, query: { limit: number; before?: string }) {
+    const chat = await this.getForUser(chatId, userId);
+    const filter: Record<string, unknown> = { chat: chat._id };
+
+    if (query.before) {
+      const cursor = await this.messages.findOne({ _id: query.before, chat: chat._id }).lean();
+      if (!cursor) {
+        throw badRequest('INVALID_CURSOR', 'The before cursor is not a message in this chat');
+      }
+      filter.$or = [
+        { createdAt: { $lt: (cursor as any).createdAt } },
+        { createdAt: (cursor as any).createdAt, _id: { $lt: cursor._id } },
+      ];
+    }
+
+    const rows = await this.messages
+      .find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(query.limit + 1)
+      .populate('sender', 'name role')
+      .lean();
+
+    const hasMore = rows.length > query.limit;
+    const page = hasMore ? rows.slice(0, query.limit) : rows;
+    page.reverse();
+
+    return {
+      count: page.length,
+      hasMore,
+      chatId: String(chat._id),
+      messages: page.map((message) => serializeMessage(message, (key) => this.storage.url(key))),
+    };
+  }
+
+  /** The single write path for a message: REST and sockets both come through here. */
+  async send(chatId: string, senderId: string, body: string, attachmentKeys?: string[]) {
+    const chat = await this.getForUser(chatId, senderId);
+
+    const text = typeof body === 'string' ? body.trim() : '';
+    const attachments = await this.normalizeAttachments(senderId, attachmentKeys);
+    if (!text && attachments.length === 0) {
+      throw badRequest('EMPTY_MESSAGE', 'A message needs text or an image');
+    }
+    if (text.length > 2000) {
+      throw badRequest('MESSAGE_TOO_LONG', 'Message body is limited to 2000 characters');
+    }
+
+    const message = await this.messages.create({
+      chat: chat._id,
+      sender: senderId,
+      body: text,
+      attachments,
+    });
+
+    chat.lastMessageAt = (message as any).createdAt ?? new Date();
+    chat.lastMessagePreview = text ? text.slice(0, 140) : '[image]';
+    await chat.save();
+
+    await message.populate('sender', 'name role');
+    const payload = {
+      message: serializeMessage(message.toObject(), (key) => this.storage.url(key)),
+    };
+    this.publisher?.(String(chat._id), payload);
+    return { chat, message, payload };
+  }
+
+  /** One chat per request: picking is final. */
+  async ensureChatForDeal(request: any, offer: any) {
+    const existing = await this.chats.findOne({ request: request._id });
+    if (existing) return existing;
+    return this.chats.create({
+      participants: [request.buyer, offer.merchant],
+      request: request._id,
+      offer: offer._id,
+    });
+  }
+}

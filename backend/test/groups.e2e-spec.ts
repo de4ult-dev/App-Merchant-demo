@@ -1,0 +1,232 @@
+
+import {
+  ApiClient,
+  TestServer,
+  connectSocket,
+  createAdmin,
+  createBuyer,
+  createMerchant,
+  emitWithAck,
+  signInAsSuperAdmin,
+  startServer,
+  waitForEvent,
+} from './helpers';
+import { Socket } from 'socket.io-client';
+
+describe('Global merchant group over REST and Socket.io', () => {
+  let server: TestServer;
+  let api: ApiClient;
+  let reviewToken: string;
+  const sockets: Socket[] = [];
+
+  beforeAll(async () => {
+    server = await startServer();
+    api = server.api;
+    const superAdmin = await signInAsSuperAdmin(api);
+    reviewToken = (await createAdmin(api, superAdmin.accessToken, '+201000000801', ['merchant_reviews']))
+      .accessToken;
+  });
+
+  afterAll(async () => {
+    for (const socket of sockets) socket.close();
+    await server.close();
+  });
+
+  async function connect(token?: string) {
+    const socket = await connectSocket(server.baseUrl, token);
+    sockets.push(socket);
+    return socket;
+  }
+
+  it('describes the group to an approved merchant', async () => {
+    const merchant = await createMerchant(api, reviewToken, { mobile: '+201000000810' });
+    const response = await api.get('/api/groups/merchant', { token: merchant.accessToken });
+    expect(response.status).toBe(200);
+    expect(response.body.group).toMatchObject({
+      id: 'merchant_group',
+      name: 'Global merchant group',
+      canPost: true,
+    });
+    expect(response.body.group.memberCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lets a merchant post and another merchant read it', async () => {
+    const first = await createMerchant(api, reviewToken, {
+      mobile: '+201000000811',
+      contactName: 'كريم حسن',
+    });
+    const second = await createMerchant(api, reviewToken, {
+      mobile: '+201000000812',
+      contactName: 'منى إبراهيم',
+    });
+
+    const posted = await api.post('/api/groups/merchant/messages', { body: 'حد عنده S24 Ultra؟' }, {
+      token: first.accessToken,
+    });
+    expect(posted.status).toBe(201);
+    expect(posted.body.message.body).toBe('حد عنده S24 Ultra؟');
+    expect(posted.body.message.sender.id).toBe(first.user.id);
+
+    const history = await api.get('/api/groups/merchant/messages', {
+      token: second.accessToken,
+    });
+    expect(history.status).toBe(200);
+    const mine = history.body.messages.find(
+      (message: any) => message.body === 'حد عنده S24 Ultra؟',
+    );
+    expect(mine.sender.name).toBe('كريم حسن');
+  });
+
+  it('keeps a merchant who is not approved out of the group', async () => {
+    const pending = await createMerchant(api, reviewToken, {
+      mobile: '+201000000813',
+      approve: false,
+    });
+    const read = await api.get('/api/groups/merchant/messages', { token: pending.accessToken });
+    expect(read.status).toBe(403);
+    expect(read.body.error.code).toBe('MERCHANT_NOT_APPROVED');
+
+    const write = await api.post('/api/groups/merchant/messages', { body: 'hello' }, {
+      token: pending.accessToken,
+    });
+    expect(write.status).toBe(403);
+    expect(write.body.error.code).toBe('MERCHANT_NOT_APPROVED');
+  });
+
+  it('keeps a buyer out of the merchant group', async () => {
+    const buyer = await createBuyer(api, '+201000000814');
+    const response = await api.get('/api/groups/merchant/messages', { token: buyer.accessToken });
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN_ROLE');
+  });
+
+  it('lets an admin read the group to moderate, but not post in it', async () => {
+    const merchant = await createMerchant(api, reviewToken, { mobile: '+201000000815' });
+    await api.post('/api/groups/merchant/messages', { body: 'for the moderators' }, {
+      token: merchant.accessToken,
+    });
+
+    const read = await api.get('/api/groups/merchant/messages', { token: reviewToken });
+    expect(read.status).toBe(200);
+    expect(read.body.messages.length).toBeGreaterThanOrEqual(1);
+
+    const post = await api.post('/api/groups/merchant/messages', { body: 'admin speaking' }, {
+      token: reviewToken,
+    });
+    expect(post.status).toBe(403);
+    expect(post.body.error.code).toBe('FORBIDDEN_ROLE');
+  });
+
+  it('rejects an empty message and a bad cursor', async () => {
+    const merchant = await createMerchant(api, reviewToken, { mobile: '+201000000816' });
+
+    const empty = await api.post('/api/groups/merchant/messages', { body: '   ' }, {
+      token: merchant.accessToken,
+    });
+    expect(empty.status).toBe(400);
+    expect(empty.body.error.code).toBe('EMPTY_MESSAGE');
+
+    const badCursor = await api.get('/api/groups/merchant/messages', {
+      token: merchant.accessToken,
+      query: { before: '6b2279e0af890c0c1ffce8e0' },
+    });
+    expect(badCursor.status).toBe(400);
+    expect(badCursor.body.error.code).toBe('INVALID_CURSOR');
+  });
+
+  it('pages backwards through the group history', async () => {
+    const merchant = await createMerchant(api, reviewToken, { mobile: '+201000000817' });
+    for (let index = 1; index <= 4; index += 1) {
+      await api.post('/api/groups/merchant/messages', { body: `group note ${index}` }, {
+        token: merchant.accessToken,
+      });
+    }
+
+    const latest = await api.get('/api/groups/merchant/messages', {
+      token: merchant.accessToken,
+      query: { limit: 2 },
+    });
+    expect(latest.body.count).toBe(2);
+    expect(latest.body.hasMore).toBe(true);
+    const oldest = latest.body.messages[0];
+
+    const older = await api.get('/api/groups/merchant/messages', {
+      token: merchant.accessToken,
+      query: { limit: 2, before: oldest.id },
+    });
+    expect(older.body.count).toBe(2);
+    expect(older.body.messages[older.body.messages.length - 1].id).not.toBe(oldest.id);
+  });
+
+  it('joins the group room for a merchant and refuses a buyer', async () => {
+    const merchant = await createMerchant(api, reviewToken, { mobile: '+201000000818' });
+    const merchantSocket = await connect(merchant.accessToken);
+    const joined = await emitWithAck(merchantSocket, 'group:join', {});
+    expect(joined).toEqual({ ok: true, groupId: 'merchant_group' });
+
+    const buyer = await createBuyer(api, '+201000000819');
+    const buyerSocket = await connect(buyer.accessToken);
+    const denied = await emitWithAck(buyerSocket, 'group:join', {});
+    expect(denied.ok).toBe(false);
+    expect(denied.error.code).toBe('FORBIDDEN_ROLE');
+  });
+
+  it('delivers a group message to every merchant in the room', async () => {
+    const first = await createMerchant(api, reviewToken, { mobile: '+201000000820' });
+    const second = await createMerchant(api, reviewToken, { mobile: '+201000000821' });
+    const firstSocket = await connect(first.accessToken);
+    const secondSocket = await connect(second.accessToken);
+    await emitWithAck(firstSocket, 'group:join', {});
+    await emitWithAck(secondSocket, 'group:join', {});
+
+    const delivered = waitForEvent(secondSocket, 'group:message');
+    const ack = await emitWithAck(firstSocket, 'group:message', {
+      body: 'سعر 15 برو نزل؟',
+      clientId: 'g-1',
+    });
+    expect(ack.ok).toBe(true);
+    expect(ack.clientId).toBe('g-1');
+    expect(ack.message.body).toBe('سعر 15 برو نزل؟');
+
+    const received = await delivered;
+    expect(received.message.body).toBe('سعر 15 برو نزل؟');
+    expect(received.message.sender.id).toBe(first.user.id);
+  });
+
+  it('pushes a group message sent over REST to the socket room', async () => {
+    const merchant = await createMerchant(api, reviewToken, { mobile: '+201000000822' });
+    const other = await createMerchant(api, reviewToken, { mobile: '+201000000823' });
+    const socket = await connect(other.accessToken);
+    await emitWithAck(socket, 'group:join', {});
+
+    const delivered = waitForEvent(socket, 'group:message');
+    await api.post('/api/groups/merchant/messages', { body: 'posted over REST' }, {
+      token: merchant.accessToken,
+    });
+    const received = await delivered;
+    expect(received.message.body).toBe('posted over REST');
+  });
+
+  it('relays group typing and refuses a socket post from an unapproved merchant', async () => {
+    const first = await createMerchant(api, reviewToken, { mobile: '+201000000824' });
+    const second = await createMerchant(api, reviewToken, { mobile: '+201000000825' });
+    const firstSocket = await connect(first.accessToken);
+    const secondSocket = await connect(second.accessToken);
+    await emitWithAck(firstSocket, 'group:join', {});
+    await emitWithAck(secondSocket, 'group:join', {});
+
+    const typing = waitForEvent(secondSocket, 'group:typing');
+    firstSocket.emit('group:typing', {});
+    const received = await typing;
+    expect(received).toMatchObject({ groupId: 'merchant_group', userId: first.user.id });
+
+    const pending = await createMerchant(api, reviewToken, {
+      mobile: '+201000000826',
+      approve: false,
+    });
+    const pendingSocket = await connect(pending.accessToken);
+    const refused = await emitWithAck(pendingSocket, 'group:message', { body: 'let me in' });
+    expect(refused.ok).toBe(false);
+    expect(refused.error.code).toBe('MERCHANT_NOT_APPROVED');
+  });
+});

@@ -1,0 +1,109 @@
+import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+
+import { DistributorService } from './distributor.service';
+import {
+  AdminSellingPriceQueryDto,
+  CreateDistributorDto,
+  MarketQueryDto,
+  SetSellingPriceDto,
+} from './dto/distributor.dto';
+import { Roles } from '../common/decorators/roles.decorator';
+import { Permissions } from '../common/decorators/permissions.decorator';
+import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
+
+@ApiTags('Distributor')
+@ApiBearerAuth()
+@Controller('distributor')
+@Roles('distributor')
+export class DistributorController {
+  constructor(private readonly distributor: DistributorService) {}
+
+  @Get('overview')
+  @ApiOperation({
+    summary: 'The signed-in distributor: company, how many models it prices, last update',
+  })
+  overview(@CurrentUser() user: AuthUser) {
+    return this.distributor.overview(user);
+  }
+
+  @Get('selling-prices')
+  @ApiOperation({ summary: 'My selling prices, newest change first' })
+  list(@CurrentUser() user: AuthUser) {
+    return this.distributor.listOwn(user);
+  }
+
+  @Put('selling-prices/:phoneModelId')
+  @ApiOperation({
+    summary: 'Set or replace my selling price for a phone model',
+    description:
+      'The selling price is what the distributor sells at, not a wholesale price. One per phone ' +
+      'model: sending it again replaces the number instead of adding a row. This is the write ' +
+      'path the Excel import will use later.',
+  })
+  set(
+    @CurrentUser() user: AuthUser,
+    @Param('phoneModelId', new ParseObjectIdPipe('phoneModelId')) phoneModelId: string,
+    @Body() dto: SetSellingPriceDto,
+  ) {
+    return this.distributor.setSellingPrice(user, phoneModelId, dto);
+  }
+
+  @Delete('selling-prices/:phoneModelId')
+  @ApiOperation({ summary: 'Remove my selling price for a phone model' })
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param('phoneModelId', new ParseObjectIdPipe('phoneModelId')) phoneModelId: string,
+  ) {
+    return this.distributor.removeSellingPrice(user, phoneModelId);
+  }
+}
+
+@ApiTags('Distributor')
+@ApiBearerAuth()
+@Controller('admin')
+export class AdminDistributorController {
+  constructor(private readonly distributor: DistributorService) {}
+
+  @Post('distributors')
+  @Roles('super_admin')
+  @ApiOperation({
+    summary: 'Make an account a distributor with its company name (super admin only)',
+    description: 'The account is created if that mobile has never signed in, or promoted if it has.',
+  })
+  create(@Body() dto: CreateDistributorDto) {
+    return this.distributor.createDistributor(dto);
+  }
+
+  @Get('distributor-selling-prices')
+  @Permissions('prices')
+  @ApiOperation({ summary: 'The selling prices the distributors entered (prices permission)' })
+  list(@Query() query: AdminSellingPriceQueryDto) {
+    return this.distributor.listAll(query);
+  }
+}
+
+@ApiTags('Market prices')
+@ApiBearerAuth()
+@Controller('market-prices')
+export class MarketPricesController {
+  constructor(private readonly distributor: DistributorService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'The selling-price range per phone model across distributors',
+    description:
+      'What the app price page reads: the lowest and highest selling price distributors entered. ' +
+      'A model nobody priced reports null.',
+  })
+  list(@Query() query: MarketQueryDto) {
+    return this.distributor.market(query);
+  }
+
+  @Get(':phoneModelId')
+  @ApiOperation({ summary: 'Every distributor selling price for one model, cheapest first' })
+  one(@Param('phoneModelId', new ParseObjectIdPipe('phoneModelId')) phoneModelId: string) {
+    return this.distributor.marketForModel(phoneModelId);
+  }
+}

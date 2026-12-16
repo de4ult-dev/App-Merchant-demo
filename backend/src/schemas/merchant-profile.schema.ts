@@ -1,0 +1,121 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+
+import { LANGUAGES, Language, MERCHANT_STATUSES, MerchantStatus } from '../common/constants';
+
+export type MerchantProfileDocument = HydratedDocument<MerchantProfile>;
+
+@Schema({ _id: false })
+export class MapLocation {
+  @Prop({ type: Number, required: true, min: -90, max: 90 })
+  lat: number;
+
+  @Prop({ type: Number, required: true, min: -180, max: 180 })
+  lng: number;
+}
+
+@Schema({ _id: false })
+export class QuietHours {
+  /** "22:00" */
+  @Prop({ type: String, required: true, maxlength: 5 })
+  from: string;
+
+  /** "08:00" */
+  @Prop({ type: String, required: true, maxlength: 5 })
+  to: string;
+}
+
+@Schema({ _id: false })
+export class NotificationSettings {
+  @Prop({ type: Boolean, default: true })
+  newOffers: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  newMessages: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  announcements: boolean;
+
+  @Prop({ type: QuietHours, default: null })
+  quietHours: QuietHours | null;
+}
+
+@Schema({ _id: false })
+export class MerchantSettings {
+  @Prop({ type: NotificationSettings, default: () => ({}) })
+  notifications: NotificationSettings;
+
+  @Prop({ type: String, enum: LANGUAGES, default: 'ar' })
+  language: Language;
+}
+
+/**
+ * The merchant as the team's data document describes it: the shop account, its
+ * status, and its settings. Only the contact name and the login mobile are required;
+ * everything else may be filled in later and never blocks approval in the demo.
+ */
+@Schema({ timestamps: true, collection: 'merchant_profiles' })
+export class MerchantProfile {
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true, unique: true, index: true })
+  user: Types.ObjectId;
+
+  // --- account and shop ---
+  @Prop({ type: String, required: true, trim: true, maxlength: 80 })
+  contactName: string;
+
+  /** Arabic, as the shop signs it. */
+  @Prop({ type: String, trim: true, maxlength: 80, default: null })
+  shopNameAr: string | null;
+
+  @Prop({ type: String, trim: true, maxlength: 80, default: null })
+  shopNameEn: string | null;
+
+  @Prop({ type: String, trim: true, maxlength: 40, default: null })
+  commercialRegistryNumber: string | null;
+
+  @Prop({ type: String, trim: true, maxlength: 40, default: null })
+  taxCardNumber: string | null;
+
+  @Prop({ type: String, trim: true, maxlength: 40, default: null })
+  governorate: string | null;
+
+  @Prop({ type: String, trim: true, maxlength: 80, default: null })
+  area: string | null;
+
+  @Prop({ type: String, trim: true, maxlength: 300, default: null })
+  address: string | null;
+
+  @Prop({ type: MapLocation, default: null })
+  mapLocation: MapLocation | null;
+
+  /** Storage keys, not URLs. The file service turns them into endpoints. */
+  @Prop({ type: String, default: null })
+  registryPhotoKey: string | null;
+
+  @Prop({ type: String, default: null })
+  logoKey: string | null;
+
+  @Prop({ type: [String], default: [] })
+  shopPhotoKeys: string[];
+
+  // --- status ---
+  @Prop({ type: String, enum: MERCHANT_STATUSES, default: 'under_review', index: true })
+  status: MerchantStatus;
+
+  /** The rejection or suspension reason, shown back to the merchant. */
+  @Prop({ type: String, trim: true, maxlength: 500, default: null })
+  statusReason: string | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  reviewedBy: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  reviewedAt: Date | null;
+
+  // --- settings ---
+  @Prop({ type: MerchantSettings, default: () => ({}) })
+  settings: MerchantSettings;
+}
+
+export const MerchantProfileSchema = SchemaFactory.createForClass(MerchantProfile);
+MerchantProfileSchema.index({ status: 1, createdAt: -1 });

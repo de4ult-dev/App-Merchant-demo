@@ -1,0 +1,257 @@
+import {
+  ConnectedSocket,
+  MessageBody,
+  OnGatewayConnection,
+  OnGatewayInit,
+  SubscribeMessage,
+  WebSocketGateway,
+  WebSocketServer,
+} from '@nestjs/websockets';
+import { JwtService } from '@nestjs/jwt';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { Server, Socket } from 'socket.io';
+
+import { AppConfig } from '../config/app-config';
+import { User, UserDocument } from '../schemas/user.schema';
+import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
+import { ChatsService } from '../chats/chats.service';
+import { GroupsService, MERCHANT_GROUP } from '../groups/groups.service';
+import { FeedService, audiencesFor } from '../feed/feed.service';
+import { AuthUser } from '../common/decorators/current-user.decorator';
+
+const roomFor = (chatId: string) => `chat:${chatId}`;
+const groupRoom = (groupId: string) => `group:${groupId}`;
+const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
+
+interface SocketUser {
+  id: string;
+  name: string | null;
+  role: string;
+}
+
+/**
+ * Private chat over Socket.io, on the same port and with the same access token as the
+ * REST API. The sender of a message always comes from the socket's own token; anything
+ * the client puts in a "sender" field is ignored.
+ */
+@WebSocketGateway({ transports: ['websocket', 'polling'] })
+export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
+  @WebSocketServer() server: Server;
+
+  constructor(
+    private readonly config: AppConfig,
+    private readonly jwt: JwtService,
+    private readonly chats: ChatsService,
+    private readonly groups: GroupsService,
+    private readonly feed: FeedService,
+    @InjectModel(User.name) private readonly users: Model<UserDocument>,
+    @InjectModel(MerchantProfile.name)
+    private readonly profiles: Model<MerchantProfileDocument>,
+  ) {}
+
+  afterInit(server: Server): void {
+    server.use(async (socket, next) => {
+      try {
+        const fromAuth = (socket.handshake.auth ?? {}) as { token?: string };
+        const token = fromAuth.token ?? (socket.handshake.query?.token as string | undefined);
+        if (!token) return next(new Error('MISSING_TOKEN'));
+
+        const payload = await this.jwt.verifyAsync(token, {
+          secret: this.config.jwt.accessSecret,
+        });
+        if (payload.typ !== 'access') return next(new Error('INVALID_TOKEN'));
+
+        const user = await this.users.findById(payload.sub).lean();
+        if (!user) return next(new Error('USER_NOT_FOUND'));
+
+        socket.data.user = {
+          id: String(user._id),
+          name: user.name ?? null,
+          role: user.role,
+        } satisfies SocketUser;
+        return next();
+      } catch (error) {
+        if ((error as Error)?.name === 'TokenExpiredError') return next(new Error('TOKEN_EXPIRED'));
+        return next(new Error('INVALID_TOKEN'));
+      }
+    });
+
+    // REST sends are pushed into the same rooms through this hook.
+    this.chats.setPublisher((chatId, payload) => {
+      this.server.to(roomFor(chatId)).emit('chat:message', payload);
+    });
+    this.groups.setPublisher((groupId, payload) => {
+      this.server.to(groupRoom(groupId)).emit('group:message', payload);
+    });
+    this.feed.setPublisher((audience, payload) => {
+      this.server.to(`feed:${audience}`).emit('feed:announcement', payload);
+    });
+  }
+
+  async handleConnection(socket: Socket): Promise<void> {
+    const user = socket.data.user as SocketUser | undefined;
+    if (!user) return;
+
+    let merchantStatus: string | null = null;
+    if (user.role === 'merchant') {
+      const profile = await this.profiles.findOne({ user: user.id }).select('status').lean();
+      merchantStatus = profile?.status ?? null;
+    }
+    socket.emit('session', { userId: user.id, role: user.role, merchantStatus });
+  }
+
+  @SubscribeMessage('chat:join')
+  async onJoin(@ConnectedSocket() socket: Socket, @MessageBody() payload: { chatId?: string }) {
+    const chatId = String(payload?.chatId ?? '');
+    if (!OBJECT_ID.test(chatId)) {
+      return { ok: false, error: { code: 'BAD_REQUEST', message: 'chatId is not a valid id' } };
+    }
+    const user = socket.data.user as SocketUser;
+    if (!(await this.chats.isParticipant(chatId, user.id))) {
+      const exists = await this.chats.getForUser(chatId, user.id).catch(() => null);
+      return {
+        ok: false,
+        error: exists
+          ? { code: 'BAD_REQUEST', message: 'Could not join this chat' }
+          : { code: 'NOT_A_PARTICIPANT', message: 'You are not a participant in this chat' },
+      };
+    }
+    await socket.join(roomFor(chatId));
+    return { ok: true, chatId };
+  }
+
+  @SubscribeMessage('chat:leave')
+  async onLeave(@ConnectedSocket() socket: Socket, @MessageBody() payload: { chatId?: string }) {
+    const chatId = String(payload?.chatId ?? '');
+    if (OBJECT_ID.test(chatId)) await socket.leave(roomFor(chatId));
+    return undefined;
+  }
+
+  @SubscribeMessage('chat:message')
+  async onMessage(
+    @ConnectedSocket() socket: Socket,
+    @MessageBody()
+    payload: { chatId?: string; body?: string; clientId?: string; attachments?: string[] },
+  ) {
+    const user = socket.data.user as SocketUser;
+    const chatId = String(payload?.chatId ?? '');
+    if (!OBJECT_ID.test(chatId)) {
+      return { ok: false, error: { code: 'BAD_REQUEST', message: 'chatId is not a valid id' } };
+    }
+
+    try {
+      await socket.join(roomFor(chatId));
+      const { payload: messagePayload } = await this.chats.send(
+        chatId,
+        user.id,
+        String(payload?.body ?? ''),
+        Array.isArray(payload?.attachments) ? payload.attachments : undefined,
+      );
+      return {
+        ok: true,
+        clientId: payload?.clientId ?? null,
+        message: (messagePayload as { message: unknown }).message,
+      };
+    } catch (error: any) {
+      return {
+        ok: false,
+        error: { code: error?.code ?? 'BAD_REQUEST', message: error?.message ?? 'Could not send' },
+      };
+    }
+  }
+
+  @SubscribeMessage('feed:join')
+  async onFeedJoin(@ConnectedSocket() socket: Socket) {
+    const user = socket.data.user as SocketUser;
+    const rooms = audiencesFor(user.role).map((audience) => `feed:${audience}`);
+    for (const room of rooms) await socket.join(room);
+    return { ok: true, audiences: audiencesFor(user.role) };
+  }
+
+  @SubscribeMessage('feed:leave')
+  async onFeedLeave(@ConnectedSocket() socket: Socket) {
+    for (const room of socket.rooms) {
+      if (room.startsWith('feed:')) await socket.leave(room);
+    }
+    return undefined;
+  }
+
+  @SubscribeMessage('group:join')
+  async onGroupJoin(@ConnectedSocket() socket: Socket) {
+    const user = socket.data.user as SocketUser;
+    try {
+      await this.groups.assertCanRead(this.asAuthUser(user));
+      await socket.join(groupRoom(MERCHANT_GROUP));
+      return { ok: true, groupId: MERCHANT_GROUP };
+    } catch (error: any) {
+      return {
+        ok: false,
+        error: { code: error?.code ?? 'FORBIDDEN_ROLE', message: error?.message ?? 'Not allowed' },
+      };
+    }
+  }
+
+  @SubscribeMessage('group:leave')
+  async onGroupLeave(@ConnectedSocket() socket: Socket) {
+    await socket.leave(groupRoom(MERCHANT_GROUP));
+    return undefined;
+  }
+
+  @SubscribeMessage('group:message')
+  async onGroupMessage(
+    @ConnectedSocket() socket: Socket,
+    @MessageBody() payload: { body?: string; clientId?: string; attachments?: string[] },
+  ) {
+    const user = socket.data.user as SocketUser;
+    try {
+      await socket.join(groupRoom(MERCHANT_GROUP));
+      const { message } = await this.groups.send(
+        this.asAuthUser(user),
+        String(payload?.body ?? ''),
+        Array.isArray(payload?.attachments) ? payload.attachments : undefined,
+      );
+      return { ok: true, clientId: payload?.clientId ?? null, message };
+    } catch (error: any) {
+      return {
+        ok: false,
+        error: { code: error?.code ?? 'BAD_REQUEST', message: error?.message ?? 'Could not send' },
+      };
+    }
+  }
+
+  @SubscribeMessage('group:typing')
+  async onGroupTyping(@ConnectedSocket() socket: Socket) {
+    const user = socket.data.user as SocketUser;
+    socket.to(groupRoom(MERCHANT_GROUP)).emit('group:typing', {
+      groupId: MERCHANT_GROUP,
+      userId: user.id,
+      name: user.name,
+    });
+    return undefined;
+  }
+
+  private asAuthUser(user: SocketUser): AuthUser {
+    return {
+      id: user.id,
+      role: user.role as AuthUser['role'],
+      permissions: [],
+      name: user.name,
+      mobile: '',
+      email: null,
+    };
+  }
+
+  @SubscribeMessage('chat:typing')
+  async onTyping(@ConnectedSocket() socket: Socket, @MessageBody() payload: { chatId?: string }) {
+    const chatId = String(payload?.chatId ?? '');
+    if (!OBJECT_ID.test(chatId)) return undefined;
+    const user = socket.data.user as SocketUser;
+    socket.to(roomFor(chatId)).emit('chat:typing', {
+      chatId,
+      userId: user.id,
+      name: user.name,
+    });
+    return undefined;
+  }
+}

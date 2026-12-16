@@ -1,0 +1,111 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Length,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+
+import { emptyToNull, trimUpper } from '../../common/utils/transforms';
+
+export class SetSellingPriceDto {
+  @ApiProperty({
+    example: 52500,
+    description: 'The price the distributor sells at. Not a wholesale price.',
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0, { message: 'sellingPrice cannot be negative' })
+  @Max(100000000)
+  sellingPrice: number;
+
+  @ApiPropertyOptional({ example: 'EGP', default: 'EGP' })
+  @IsOptional()
+  @Transform(emptyToNull)
+  @Transform(trimUpper)
+  @IsString()
+  @Length(3, 3, { message: 'currency must be a 3-letter code' })
+  currency?: string | null;
+
+  @ApiPropertyOptional({ example: 'سعر البيع للمستخدم النهائي' })
+  @IsOptional()
+  @Transform(emptyToNull)
+  @IsString()
+  @MaxLength(300)
+  note?: string | null;
+}
+
+export class CreateDistributorDto {
+  @ApiProperty({ example: '+201000000050', description: 'The mobile the distributor signs in with.' })
+  @IsString()
+  @MaxLength(20)
+  mobile: string;
+
+  @ApiProperty({ example: 'الموزع الرئيسي للهواتف' })
+  @IsString()
+  @Length(2, 120)
+  companyName: string;
+}
+
+export class AdminSellingPriceQueryDto {
+  @ApiPropertyOptional({ description: 'Only selling prices from this distributor id.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  distributorId?: string;
+
+  @ApiPropertyOptional({ description: 'Only selling prices for this phone model id.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  phoneModelId?: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @ApiPropertyOptional({ default: 50, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit: number = 50;
+}
+
+export class MarketQueryDto {
+  @ApiPropertyOptional({ example: 'ايفون' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+
+  @ApiPropertyOptional({ example: 'Apple' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  brand?: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @ApiPropertyOptional({ default: 20, maximum: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit: number = 20;
+}
