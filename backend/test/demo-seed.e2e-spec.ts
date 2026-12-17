@@ -61,9 +61,16 @@ describe('The rich demo seed (e2e)', () => {
 
   it('gives the merchant a market with a real range, and moves today', async () => {
     const session = await signIn(api, '+201500000021');
-    const prices = await api.get('/api/market-prices', { token: session.accessToken });
+    const prices = await api.get('/api/market-prices?limit=50', { token: session.accessToken });
     expect(prices.status).toBe(200);
     expect(prices.body.prices.length).toBeGreaterThanOrEqual(20);
+
+    // A card shows the brand and the model together, so a model name that repeats its
+    // brand reads twice ("Honor Honor X8b").
+    const repeatedBrand = prices.body.prices.filter((row: any) =>
+      row.phoneModel.model.startsWith(row.phoneModel.brand),
+    );
+    expect(repeatedBrand).toEqual([]);
 
     const withRange = prices.body.prices.filter(
       (row: any) => row.lowestSellingPrice !== null && row.highestSellingPrice > row.lowestSellingPrice,
@@ -75,6 +82,9 @@ describe('The rich demo seed (e2e)', () => {
     const changes = await api.get('/api/market-prices/changes/today', { token: session.accessToken });
     expect(changes.body.changed).toBeGreaterThan(0);
     expect(changes.body.changes[0].delta).not.toBe(0);
+    // The demo moves every variant of a model it moves, so the day's list holds only real
+    // moves and the header count is the number of rows under it.
+    expect(changes.body.changes.filter((row: any) => row.delta === 0)).toEqual([]);
   });
 
   it('shows the picked deal with its pictures and its voice note', async () => {

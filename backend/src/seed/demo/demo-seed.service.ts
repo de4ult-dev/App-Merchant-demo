@@ -230,7 +230,7 @@ const REQUESTS: SeedRequest[] = [
     key: 'vivo-cancelled',
     buyer: 2,
     brand: 'Vivo',
-    model: 'Vivo Y28',
+    model: 'Y28',
     storage: '128GB',
     condition: 'new',
     quantity: 1,
@@ -268,10 +268,10 @@ const POSTS: SeedPost[] = [
   { key: 'post-redmi', merchant: 5, type: 'sale', brand: 'Xiaomi', model: 'Redmi Note 13', storage: '128GB', colour: 'أسود', condition: 'new', quantity: 5, price: 8000, notes: 'سعر جملة لـ5 أجهزة أو أكتر.', views: 31, status: 'open', hoursAgo: 20 },
   { key: 'post-iphone13', merchant: 3, type: 'sale', brand: 'Apple', model: 'iPhone 13', storage: '128GB', colour: 'أزرق', condition: 'used', quantity: 1, price: 27000, notes: 'بطارية 88%، خدش بسيط، السعر قابل للنقاش.', views: 9, status: 'open', hoursAgo: 30 },
   { key: 'post-s24u-wanted', merchant: 2, type: 'wanted', brand: 'Samsung', model: 'Galaxy S24 Ultra', storage: '256GB', condition: 'new', quantity: 1, price: 50000, notes: 'محتاجه سيلد، ياريت لو حد عنده كمية.', views: 22, status: 'open', hoursAgo: 8 },
-  { key: 'post-honor-wanted', merchant: 4, type: 'wanted', brand: 'Honor', model: 'Honor X8b', storage: '256GB', condition: 'new', quantity: 2, price: 9500, notes: 'مطلوب جهازين للأحد.', views: 7, status: 'open', hoursAgo: 26 },
-  { key: 'post-hot40i-sold', merchant: 1, type: 'sale', brand: 'Infinix', model: 'Infinix Hot 40i', storage: '128GB', colour: 'ذهبي', condition: 'new', quantity: 3, price: 5500, notes: 'اتبيعوا كلهم، شكرًا لكل اللي سأل.', views: 55, status: 'closed', outcome: 'sold', outcomeUnits: 3, buyerKind: 'app_merchant', buyerMerchant: 2, hoursAgo: 50 },
-  { key: 'post-spark-sold', merchant: 5, type: 'sale', brand: 'Tecno', model: 'Tecno Spark 20', storage: '128GB', colour: 'أزرق', condition: 'new', quantity: 2, price: 5600, notes: 'اتبيعوا بره التطبيق لعميل من المحل.', views: 38, status: 'closed', outcome: 'sold', outcomeUnits: 2, buyerKind: 'outside', hoursAgo: 72 },
-  { key: 'post-oppo-unsold', merchant: 4, type: 'sale', brand: 'Oppo', model: 'Oppo A78', storage: '128GB', colour: 'أسود', condition: 'new', quantity: 1, price: 8700, notes: 'مفيش نصيب المرة دي، هرجع أنزله تاني.', views: 12, status: 'closed', outcome: 'not_sold', hoursAgo: 90 },
+  { key: 'post-honor-wanted', merchant: 4, type: 'wanted', brand: 'Honor', model: 'X8b', storage: '256GB', condition: 'new', quantity: 2, price: 9500, notes: 'مطلوب جهازين للأحد.', views: 7, status: 'open', hoursAgo: 26 },
+  { key: 'post-hot40i-sold', merchant: 1, type: 'sale', brand: 'Infinix', model: 'Hot 40i', storage: '128GB', colour: 'ذهبي', condition: 'new', quantity: 3, price: 5500, notes: 'اتبيعوا كلهم، شكرًا لكل اللي سأل.', views: 55, status: 'closed', outcome: 'sold', outcomeUnits: 3, buyerKind: 'app_merchant', buyerMerchant: 2, hoursAgo: 50 },
+  { key: 'post-spark-sold', merchant: 5, type: 'sale', brand: 'Tecno', model: 'Spark 20', storage: '128GB', colour: 'أزرق', condition: 'new', quantity: 2, price: 5600, notes: 'اتبيعوا بره التطبيق لعميل من المحل.', views: 38, status: 'closed', outcome: 'sold', outcomeUnits: 2, buyerKind: 'outside', hoursAgo: 72 },
+  { key: 'post-oppo-unsold', merchant: 4, type: 'sale', brand: 'Oppo', model: 'A78', storage: '128GB', colour: 'أسود', condition: 'new', quantity: 1, price: 8700, notes: 'مفيش نصيب المرة دي، هرجع أنزله تاني.', views: 12, status: 'closed', outcome: 'not_sold', hoursAgo: 90 },
   { key: 'post-iphone16-wanted', merchant: 0, type: 'wanted', brand: 'Apple', model: 'iPhone 16', storage: '128GB', condition: 'new', quantity: 3, price: 48000, notes: 'مطلوب كمية للعرض في المحل.', views: 15, status: 'closed', outcome: 'not_sold', hoursAgo: 100 },
 ];
 
@@ -722,7 +722,7 @@ export class DemoSeedService {
       // fills "اتغيّر النهارده" and gives the morning summary something to talk about.
       if (index % 3 === 0 || index % 5 === 0) {
         const when = index % 5 === 0 ? ago(20) : ago(3);
-        for (const row of variantPrices.slice(0, 4)) {
+        for (const row of variantPrices) {
           const previous = round(row.price + (index % 2 === 0 ? 500 : 900));
           await this.insertOnce(this.snapshots, `snapshot:${key}:${row.distributor}:${row.colour}:${row.storageGb}`, () => ({
             phoneModel: model.id,
@@ -999,9 +999,9 @@ export class DemoSeedService {
       { merchant: 0, models: [['Apple', 'iPhone 15 Pro'], ['Samsung', 'Galaxy S24 Ultra'], ['Xiaomi', 'Redmi Note 13']], brands: ['Samsung'] },
       { merchant: 1, models: [['Apple', 'iPhone 16']], brands: ['Apple', 'Xiaomi'] },
       { merchant: 2, models: [['Samsung', 'Galaxy A55']] },
-      { merchant: 3, models: [['Apple', 'iPhone 13'], ['Honor', 'Honor X8b']], paused: ['Honor|Honor X8b'] },
+      { merchant: 3, models: [['Apple', 'iPhone 13'], ['Honor', 'X8b']], paused: ['Honor|X8b'] },
       { merchant: 4, brands: ['Samsung', 'Oppo'] },
-      { merchant: 5, models: [['Tecno', 'Tecno Spark 20'], ['Infinix', 'Infinix Hot 40i']] },
+      { merchant: 5, models: [['Tecno', 'Spark 20'], ['Infinix', 'Hot 40i']] },
     ];
 
     for (const entry of plan) {

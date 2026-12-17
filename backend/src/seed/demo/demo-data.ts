@@ -442,7 +442,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
     brand: 'Oppo',
     models: [
       {
-        modelName: 'Oppo A78',
+        modelName: 'A78',
         aliases: ['اوبو A78'],
         releaseYear: 2023,
         colours: [A, BLUE, GOLD],
@@ -457,7 +457,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
         base: 9000,
       },
       {
-        modelName: 'Oppo Reno 11F',
+        modelName: 'Reno 11F',
         aliases: ['اوبو رينو 11 اف'],
         releaseYear: 2024,
         colours: [A, GREEN, PURPLE],
@@ -477,7 +477,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
     brand: 'Realme',
     models: [
       {
-        modelName: 'Realme C67',
+        modelName: 'C67',
         aliases: ['ريلمي C67'],
         releaseYear: 2024,
         colours: [A, GREEN, PURPLE],
@@ -492,7 +492,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
         base: 7800,
       },
       {
-        modelName: 'Realme Note 50',
+        modelName: 'Note 50',
         aliases: ['ريلمي نوت 50'],
         releaseYear: 2024,
         colours: [A, BLUE],
@@ -512,7 +512,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
     brand: 'Infinix',
     models: [
       {
-        modelName: 'Infinix Hot 40i',
+        modelName: 'Hot 40i',
         aliases: ['انفينيكس هوت 40'],
         releaseYear: 2023,
         colours: [A, BLUE, GOLD, GREEN],
@@ -527,7 +527,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
         base: 5800,
       },
       {
-        modelName: 'Infinix Note 40',
+        modelName: 'Note 40',
         aliases: ['انفينيكس نوت 40'],
         releaseYear: 2024,
         colours: [A, GOLD, BLUE],
@@ -547,7 +547,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
     brand: 'Vivo',
     models: [
       {
-        modelName: 'Vivo Y28',
+        modelName: 'Y28',
         aliases: ['فيفو Y28'],
         releaseYear: 2024,
         colours: [A, BLUE, GOLD],
@@ -562,7 +562,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
         base: 7200,
       },
       {
-        modelName: 'Vivo Y18',
+        modelName: 'Y18',
         aliases: ['فيفو Y18'],
         releaseYear: 2024,
         colours: [A, GREEN],
@@ -582,7 +582,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
     brand: 'Honor',
     models: [
       {
-        modelName: 'Honor X8b',
+        modelName: 'X8b',
         aliases: ['هونر X8b'],
         releaseYear: 2024,
         colours: [A, GREEN, PURPLE],
@@ -597,7 +597,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
         base: 10500,
       },
       {
-        modelName: 'Honor X7b',
+        modelName: 'X7b',
         aliases: ['هونر X7b'],
         releaseYear: 2024,
         colours: [A, BLUE, GOLD],
@@ -617,7 +617,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
     brand: 'Tecno',
     models: [
       {
-        modelName: 'Tecno Spark 20',
+        modelName: 'Spark 20',
         aliases: ['تكنو سبارك 20'],
         releaseYear: 2023,
         colours: [A, BLUE, GOLD, W],
@@ -632,7 +632,7 @@ export const DEMO_CATALOG: DemoBrand[] = [
         base: 5900,
       },
       {
-        modelName: 'Tecno Camon 20',
+        modelName: 'Camon 20',
         aliases: ['تكنو كامون 20'],
         releaseYear: 2023,
         colours: [A, GREY, BLUE],
