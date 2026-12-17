@@ -168,4 +168,41 @@ describe('Market posts (e2e)', () => {
     const badType = await api.get('/api/market/posts?type=rent', { token: sellerToken });
     expect(badType.status).toBe(400);
   });
+
+  it('opens one pre-deal thread per person per post, and counts it on my list', async () => {
+    const fresh = await api.post(
+      '/api/market/posts',
+      { type: 'sale', brand: 'Samsung', model: 'Galaxy S24 FE', quantity: 3, price: 33500 },
+      { token: sellerToken },
+    );
+    const postId = fresh.body.post.id;
+
+    const opened = await api.post(`/api/market/posts/${postId}/chat`, {}, { token: otherToken });
+    expect(opened.status).toBe(201);
+    expect(opened.body.created).toBe(true);
+    const chatId = opened.body.chat.id;
+    expect(opened.body.chat.post.id).toBe(postId);
+    expect(opened.body.chat.post.brand).toBe('Samsung');
+    expect(opened.body.chat.request).toEqual({ id: null });
+
+    // Tapping "كلّمه" again lands in the same thread.
+    const again = await api.post(`/api/market/posts/${postId}/chat`, {}, { token: otherToken });
+    expect(again.body.created).toBe(false);
+    expect(again.body.chat.id).toBe(chatId);
+
+    const mine = await api.get('/api/market/posts/mine', { token: sellerToken });
+    const row = mine.body.posts.find((entry: any) => entry.id === postId);
+    expect(row.chatCount).toBe(1);
+
+    // The thread behaves like any other chat.
+    await api.post(`/api/chats/${chatId}/messages`, { body: 'عايز ٢ من Galaxy S24 FE' }, { token: otherToken });
+    const sellerChats = await api.get('/api/chats', { token: sellerToken });
+    const chat = sellerChats.body.chats.find((entry: any) => entry.id === chatId);
+    expect(chat.unreadCount).toBe(1);
+    expect(chat.post.id).toBe(postId);
+
+    const ownPost = await api.post(`/api/market/posts/${postId}/chat`, {}, { token: sellerToken });
+    expect(ownPost.status).toBe(400);
+    expect(ownPost.body.error.code).toBe('CANNOT_CHAT_WITH_YOURSELF');
+  });
 });

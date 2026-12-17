@@ -16,11 +16,12 @@ export class Chat {
   })
   participants: Types.ObjectId[];
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'PhoneRequest', required: true, unique: true })
-  request: Types.ObjectId;
+  /** Null on a chat opened from a market post, before any deal exists. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'PhoneRequest', default: null })
+  request: Types.ObjectId | null;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'Offer', required: true })
-  offer: Types.ObjectId;
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Offer', default: null })
+  offer: Types.ObjectId | null;
 
   /** Set when the chat was opened from a market post (the design's "كلّمه"). */
   @Prop({ type: SchemaTypes.ObjectId, ref: 'MarketPost', default: null, index: true })
@@ -35,3 +36,7 @@ export class Chat {
 
 export const ChatSchema = SchemaFactory.createForClass(Chat);
 ChatSchema.index({ participants: 1, lastMessageAt: -1 });
+// One chat per request, and only for chats that have one.
+ChatSchema.index({ request: 1 }, { unique: true, sparse: true });
+// One chat per person per post, so "كلّمه" twice opens the same thread.
+ChatSchema.index({ post: 1, participants: 1 }, { sparse: true });

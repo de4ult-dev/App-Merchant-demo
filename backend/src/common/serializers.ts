@@ -121,6 +121,17 @@ export function serializeChat(
         }
       : { id: idOf(chat.request) },
     offer: idOf(chat.offer),
+    post:
+      chat.post && chat.post.brand !== undefined
+        ? {
+            id: idOf(chat.post),
+            brand: chat.post.brand ?? null,
+            model: chat.post.model ?? null,
+            price: chat.post.price ?? null,
+            currency: chat.post.currency ?? null,
+            status: chat.post.status ?? null,
+          }
+        : idOf(chat.post),
     lastMessage: chat.lastMessageAt
       ? { preview: chat.lastMessagePreview ?? null, at: chat.lastMessageAt }
       : null,

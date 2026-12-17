@@ -300,6 +300,26 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const clearedChat = sellerChatsAfter.body.chats.find((entry) => entry.id === chatId);
   check(clearedChat.unreadCount === 0, 'the badge stays cleared', clearedChat);
 
+  // --- the pre-deal chat from a post (patch 0014) ---
+  const secondPost = await call('POST', '/market/posts', {
+    token: seller.token,
+    body: { type: 'sale', brand: 'Samsung', model: 'Galaxy S24 FE', quantity: 3, price: 33500 },
+  });
+  check(secondPost.status === 201, 'seller published a second post', secondPost);
+  const secondPostId = secondPost.body.post.id;
+
+  const preDeal = await call('POST', `/market/posts/${secondPostId}/chat`, { token: saver.token, body: {} });
+  check(preDeal.status === 201 && preDeal.body.created === true, 'كلّمه opened a thread', preDeal.body);
+  const preDealChatId = preDeal.body.chat.id;
+  check(preDeal.body.chat.post && preDeal.body.chat.post.id === secondPostId, 'the thread carries the post', preDeal.body.chat);
+
+  const preDealAgain = await call('POST', `/market/posts/${secondPostId}/chat`, { token: saver.token, body: {} });
+  check(preDealAgain.body.created === false && preDealAgain.body.chat.id === preDealChatId, 'tapping again lands in the same thread', preDealAgain.body);
+
+  const withChat = await call('GET', '/market/posts/mine', { token: seller.token });
+  const secondRow = withChat.body.posts.find((entry) => entry.id === secondPostId);
+  check(secondRow.chatCount === 1, 'the post now counts its chat', secondRow);
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);

@@ -6,6 +6,7 @@ import { MarketPost, MarketPostDocument, POST_TYPES } from '../schemas/market-po
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
 import { User, UserDocument } from '../schemas/user.schema';
 import { Chat, ChatDocument } from '../schemas/chat.schema';
+import { ChatsService } from '../chats/chats.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { ClosePostDto, CreatePostDto, PostsQueryDto, UpdatePostDto } from './dto/market.dto';
@@ -23,6 +24,7 @@ export class MarketService {
     private readonly profiles: Model<MerchantProfileDocument>,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
+    private readonly chatsService: ChatsService,
   ) {}
 
   /**
@@ -233,6 +235,16 @@ export class MarketService {
 
     const updated = await this.posts.findByIdAndUpdate(id, { $set: fields }, { new: true }).lean();
     return { post: this.serialize(updated, { viewerId: user.id }) };
+  }
+
+  /** "كلّمه": open, or come back to, the thread with the seller of this post. */
+  async openChat(user: AuthUser, id: string) {
+    const post = await this.posts.findById(id).lean();
+    if (!post) throw notFound('POST_NOT_FOUND', 'مفيش عرض بالرقم ده');
+    if ((post as any).status !== 'open') {
+      throw badRequest('POST_CLOSED', 'العرض ده مقفول، مش هينفع تكلم صاحبه');
+    }
+    return this.chatsService.openForPost(user.id, post);
   }
 
   /** Screen 23: close it with what happened, how many units and who took them. */

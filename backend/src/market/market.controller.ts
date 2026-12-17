@@ -47,6 +47,16 @@ export class MarketController {
     return this.market.one(user, id);
   }
 
+  @Post(':id/chat')
+  @ApiOperation({
+    summary: 'Open the thread with the seller of this post',
+    description:
+      'One thread per person per post: calling it again returns the same chat. Screens 20 and 22.',
+  })
+  chat(@CurrentUser() user: AuthUser, @Param('id', new ParseObjectIdPipe('id')) id: string) {
+    return this.market.openChat(user, id);
+  }
+
   @Patch(':id')
   @UseGuards(MerchantApprovedGuard)
   @ApiOperation({ summary: 'Edit my open post: price, quantity, colour, area, notes' })

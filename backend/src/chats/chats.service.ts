@@ -81,6 +81,7 @@ export class ChatsService {
       .limit(100)
       .populate('participants', 'name role')
       .populate('request')
+      .populate('post', 'brand model price currency status')
       .lean();
     const unread = await this.unreadByChat(userId, chats.map((chat) => String((chat as any)._id)));
     const serialized = chats.map((chat) =>
@@ -102,6 +103,7 @@ export class ChatsService {
       .findById(chatId)
       .populate('participants', 'name role')
       .populate('request')
+      .populate('post', 'brand model price currency status')
       .lean();
     const unread = await this.unreadByChat(userId, [String(chatId)]);
     return {
@@ -229,6 +231,43 @@ export class ChatsService {
       });
     }
     return { chat, message, payload };
+  }
+
+  /**
+   * The pre-deal chat: opening a market post's "كلّمه" gives one thread per person per
+   * post, so tapping twice lands in the same conversation. No request, no offer yet.
+   */
+  async openForPost(userId: string, post: any) {
+    const ownerId = String(post.merchant?._id ?? post.merchant);
+    if (ownerId === String(userId)) {
+      throw badRequest('CANNOT_CHAT_WITH_YOURSELF', 'ده عرضك إنت، مش هتكلم نفسك');
+    }
+
+    const existing = await this.chats.findOne({
+      post: post._id,
+      participants: { $all: [userId, ownerId] },
+    });
+    if (existing) {
+      const chat = await this.chats
+        .findById(existing._id)
+        .populate('participants', 'name role')
+        .populate('post', 'brand model price currency status')
+        .lean();
+      return { chat: serializeChat(chat, { viewerId: userId }), created: false };
+    }
+
+    const created = await this.chats.create({
+      participants: [new Types.ObjectId(userId), new Types.ObjectId(ownerId)],
+      post: post._id,
+      request: null,
+      offer: null,
+    });
+    const chat = await this.chats
+      .findById(created._id)
+      .populate('participants', 'name role')
+      .populate('post', 'brand model price currency status')
+      .lean();
+    return { chat: serializeChat(chat, { viewerId: userId }), created: true };
   }
 
   /** One chat per request: picking is final. */
