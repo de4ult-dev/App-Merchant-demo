@@ -204,5 +204,20 @@ describe('Market posts (e2e)', () => {
     const ownPost = await api.post(`/api/market/posts/${postId}/chat`, {}, { token: sellerToken });
     expect(ownPost.status).toBe(400);
     expect(ownPost.body.error.code).toBe('CANNOT_CHAT_WITH_YOURSELF');
+
+    // A second thread opened from a post, with no request either. The unique index on
+    // request is sparse, so a chat without one must leave the field out entirely;
+    // otherwise it holds the index's single null slot and this call fails with
+    // DUPLICATE_KEY once any other post chat exists.
+    const secondPost = await api.post(
+      '/api/market/posts',
+      { type: 'sale', brand: 'Samsung', model: 'Galaxy S24 FE', quantity: 1, price: 33000 },
+      { token: sellerToken },
+    );
+    const secondChat = await api.post(`/api/market/posts/${secondPost.body.post.id}/chat`, {}, { token: otherToken });
+    expect(secondChat.status).toBe(201);
+    expect(secondChat.body.created).toBe(true);
+    expect(secondChat.body.chat.id).not.toBe(chatId);
+    expect(secondChat.body.chat.request).toEqual({ id: null });
   });
 });

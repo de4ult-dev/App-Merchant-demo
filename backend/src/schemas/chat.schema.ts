@@ -16,12 +16,19 @@ export class Chat {
   })
   participants: Types.ObjectId[];
 
-  /** Null on a chat opened from a market post, before any deal exists. */
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'PhoneRequest', default: null })
-  request: Types.ObjectId | null;
+  /**
+   * Absent on a chat opened from a market post, before any deal exists.
+   *
+   * Not `default: null`: the unique index below is sparse, and a sparse index still
+   * stores a field that is present with a null value. With a null default every chat
+   * without a request wrote the same indexed null, so the second post chat in the
+   * whole database failed with DUPLICATE_KEY. Leaving the field out keeps it unindexed.
+   */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'PhoneRequest' })
+  request?: Types.ObjectId | null;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'Offer', default: null })
-  offer: Types.ObjectId | null;
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Offer' })
+  offer?: Types.ObjectId | null;
 
   /** Set when the chat was opened from a market post (the design's "كلّمه"). */
   @Prop({ type: SchemaTypes.ObjectId, ref: 'MarketPost', default: null, index: true })

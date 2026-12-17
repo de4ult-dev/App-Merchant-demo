@@ -863,18 +863,26 @@ export class DemoSeedService {
     }
 
     const last = messages[messages.length - 1];
+    // The unique index on request is sparse, so a chat with no request must not carry
+    // request: null: it would take the index's only null slot and every later post chat
+    // would fail with DUPLICATE_KEY. Absent fields are unset instead of nulled.
+    const set: Record<string, unknown> = {
+      participants,
+      lastMessageAt: ago(1),
+      lastMessagePreview: last.body || (last.voice ? 'رسالة صوتية' : 'صورة'),
+      updatedAt: ago(1),
+    };
+    const unset: Record<string, ''> = {};
+    for (const field of ['request', 'offer', 'post'] as const) {
+      const value = links[field];
+      if (value) set[field] = value;
+      else unset[field] = '';
+    }
     await this.chats.collection.updateOne(
       { _id: chatId },
       {
-        $set: {
-          participants,
-          request: links.request ?? null,
-          offer: links.offer ?? null,
-          post: links.post ?? null,
-          lastMessageAt: ago(1),
-          lastMessagePreview: last.body || (last.voice ? 'رسالة صوتية' : 'صورة'),
-          updatedAt: ago(1),
-        },
+        $set: set,
+        ...(Object.keys(unset).length ? { $unset: unset } : {}),
         $setOnInsert: { createdAt: ago(messages.length + 2) },
       },
       { upsert: true },

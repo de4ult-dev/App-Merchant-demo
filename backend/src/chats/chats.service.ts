@@ -256,11 +256,11 @@ export class ChatsService {
       return { chat: serializeChat(chat, { viewerId: userId }), created: false };
     }
 
+    // No request and no offer yet: the fields are left out on purpose, not set to null,
+    // so the unique sparse index on request does not see this chat (see the schema).
     const created = await this.chats.create({
       participants: [new Types.ObjectId(userId), new Types.ObjectId(ownerId)],
       post: post._id,
-      request: null,
-      offer: null,
     });
     const chat = await this.chats
       .findById(created._id)
