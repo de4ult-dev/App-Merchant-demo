@@ -8,7 +8,7 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import { PresenceService } from '../presence/presence.service';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { userBrief } from '../common/serializers';
-import { MAX_MESSAGE_ATTACHMENTS } from '../common/attachment.schema';
+import { MAX_MESSAGE_ATTACHMENTS, serializeAttachments } from '../common/attachment.schema';
 import { KEY_SHAPE } from '../storage/file-key';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
 
@@ -22,12 +22,7 @@ function serializeGroupMessage(message: any, urlFor: (key: string) => string) {
     group: message.group,
     sender: userBrief(message.sender),
     body: message.body ?? '',
-    attachments: (message.attachments ?? []).map((attachment: any) => ({
-      key: attachment.key,
-      url: urlFor(attachment.key),
-      mimeType: attachment.mimeType,
-      size: attachment.size,
-    })),
+    attachments: serializeAttachments(message.attachments, urlFor),
     createdAt: message.createdAt,
   };
 }

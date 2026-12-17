@@ -84,6 +84,7 @@ export function serializeMessage(message: any, urlFor?: (key: string) => string)
       url: urlFor ? urlFor(attachment.key) : null,
       mimeType: attachment.mimeType,
       size: attachment.size,
+      kind: String(attachment.mimeType ?? '').startsWith('audio/') ? 'audio' : 'image',
     })),
     createdAt: message.createdAt,
   };

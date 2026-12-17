@@ -24,5 +24,6 @@ export function serializeAttachments(
     url: urlFor(attachment.key),
     mimeType: attachment.mimeType,
     size: attachment.size,
+    kind: String(attachment.mimeType ?? '').startsWith('audio/') ? 'audio' : 'image',
   }));
 }

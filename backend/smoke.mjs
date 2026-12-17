@@ -5,9 +5,9 @@
  *
  *   BASE_URL=http://127.0.0.1:3000 node smoke.mjs
  *
- * It walks the merchant journey and then the saved list (patch 0009): a merchant
- * keeps an offer and an article, the list resolves both, and unsaving one kind
- * leaves the other alone.
+ * It walks the merchant journey, the saved list (patch 0009), and every later patch
+ * up to voice notes (patch 0022): a note recorded on a phone uploads, rides a chat
+ * message and a market-room post, and reads back as audio on both sides.
  */
 import { io } from 'socket.io-client';
 
@@ -459,6 +459,41 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   await new Promise((resolve) => setTimeout(resolve, 300));
   const presenceAfter = await call('GET', '/groups/merchant/presence', { token: saver.token });
   check(presenceAfter.body.onlineCount === baselineOnline, 'closing the socket takes me offline again', presenceAfter.body.onlineCount);
+
+  // --- voice notes (patch 0022) ---
+  const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(400, 7)]);
+  const audioForm = new FormData();
+  audioForm.append('file', new Blob([WEBM], { type: 'audio/webm' }), 'note.webm');
+  const audioUpload = await call('POST', '/chat/attachments/audio', { token: buyerToken, form: audioForm });
+  check(audioUpload.status === 201 && audioUpload.body.attachment.kind === 'audio', 'a voice note uploads as audio', audioUpload);
+  check(audioUpload.body.attachment.mimeType === 'audio/webm', 'and keeps the container it was recorded in', audioUpload.body.attachment);
+  const audioKey = audioUpload.body.attachment.key;
+
+  const audioMessage = await call('POST', `/chats/${chatId}/messages`, { token: buyerToken, body: { attachments: [audioKey] } });
+  check(audioMessage.status === 201, 'the note rides a chat message', audioMessage);
+  const chatHistory = await call('GET', `/chats/${chatId}/messages`, { token: seller.token });
+  const chatNote = chatHistory.body.messages[chatHistory.body.messages.length - 1];
+  check(chatNote.attachments.length === 1 && chatNote.attachments[0].kind === 'audio', 'the other side reads it as audio', chatNote.attachments);
+  check(Boolean(chatNote.attachments[0].url), 'and gets a url to play it', chatNote.attachments[0]);
+
+  const roomForm = new FormData();
+  roomForm.append('file', new Blob([WEBM], { type: 'audio/webm' }), 'room.webm');
+  const roomUpload = await call('POST', '/chat/attachments/audio', { token: saver.token, form: roomForm });
+  check(roomUpload.status === 201, 'a merchant uploads one too', roomUpload);
+  const roomPost = await call('POST', '/groups/merchant/messages', {
+    token: saver.token,
+    body: { body: '', attachments: [roomUpload.body.attachment.key] },
+  });
+  check(roomPost.status === 201, 'and posts it in the market room', roomPost);
+  check(roomPost.body.message.attachments[0].kind === 'audio', 'the room marks it as audio', roomPost.body.message.attachments);
+
+  const pictureForm = new FormData();
+  pictureForm.append('file', new Blob([PNG], { type: 'image/png' }), 'photo.png');
+  const pictureToAudio = await call('POST', '/chat/attachments/audio', { token: buyerToken, form: pictureForm });
+  check(pictureToAudio.status === 400 && pictureToAudio.body.error.code === 'AUDIO_TYPE_NOT_SUPPORTED', 'a picture is refused on the audio field', pictureToAudio.body);
+
+  const foreignNote = await call('POST', `/chats/${chatId}/messages`, { token: buyerToken, body: { attachments: [roomUpload.body.attachment.key] } });
+  check(foreignNote.status === 403 && foreignNote.body.error.code === 'ATTACHMENT_NOT_YOURS', 'a note uploaded by someone else cannot be sent', foreignNote.body);
 
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {

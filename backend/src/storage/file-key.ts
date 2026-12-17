@@ -3,7 +3,8 @@ import { badRequest } from '../common/api-error';
 export const STORAGE_PREFIXES = ['registry', 'logo', 'shop', 'chat'] as const;
 export type StoragePrefix = (typeof STORAGE_PREFIXES)[number];
 
-const KEY_PATTERN = /^(registry|logo|shop|chat)\/([a-f0-9]{24})\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$/;
+const KEY_PATTERN =
+  /^(registry|logo|shop|chat)\/([a-f0-9]{24})\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp|webm|ogg|m4a|mp3|wav|aac)$/;
 
 /** The same shape, for the storage layer to test a key without throwing. */
 export const KEY_SHAPE = KEY_PATTERN;
@@ -14,6 +15,14 @@ export const EXTENSIONS: Record<string, string> = {
   'image/webp': '.webp',
   'image/heic': '.heic',
   'image/heif': '.heif',
+  // A voice note keeps the container the phone recorded, so it plays back as recorded.
+  'audio/webm': '.webm',
+  'audio/ogg': '.ogg',
+  'audio/mp4': '.m4a',
+  'audio/mpeg': '.mp3',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/aac': '.aac',
 };
 
 export const MIME_BY_EXTENSION: Record<string, string> = {
@@ -21,6 +30,12 @@ export const MIME_BY_EXTENSION: Record<string, string> = {
   jpeg: 'image/jpeg',
   png: 'image/png',
   webp: 'image/webp',
+  webm: 'audio/webm',
+  ogg: 'audio/ogg',
+  m4a: 'audio/mp4',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  aac: 'audio/aac',
 };
 
 export function isStoragePrefix(value: string): value is StoragePrefix {
