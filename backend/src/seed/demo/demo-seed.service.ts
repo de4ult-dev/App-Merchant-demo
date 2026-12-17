@@ -432,6 +432,29 @@ export class DemoSeedService {
     return id;
   }
 
+  /**
+   * Insert or refresh a row that carries a unique index of its own: a model's brand and
+   * name, a price's distributor and variant, a follow's pair, a saved item's target. The
+   * ordinary seed writes some of the same rows under ids of its own, so this adopts the
+   * row it finds by the natural key instead of inserting a second one the index would
+   * refuse. Adopting keeps that row's createdAt: the demo did not create it.
+   */
+  private async upsertNatural(
+    model: Model<any>,
+    key: string,
+    filter: Record<string, any>,
+    fields: Record<string, any>,
+  ): Promise<Types.ObjectId> {
+    const existing = await model.collection.findOne(filter, { projection: { _id: 1 } });
+    if (existing) {
+      this.track(model.collection.collectionName, existing._id as Types.ObjectId);
+      const { createdAt, ...rest } = fields;
+      await model.collection.updateOne({ _id: existing._id }, { $set: rest });
+      return existing._id as Types.ObjectId;
+    }
+    return this.upsert(model, key, fields);
+  }
+
   private async counts(): Promise<Record<string, number>> {
     const models: Record<string, Model<any>> = {
       users: this.users,
@@ -531,7 +554,7 @@ export class DemoSeedService {
         quietHoursEnd: 8,
       };
 
-      await this.upsert(this.profiles, `profile:${merchant.mobile}`, {
+      await this.upsertNatural(this.profiles, `profile:${merchant.mobile}`, { user: userId }, {
         user: userId,
         contactName: merchant.contactName,
         shopNameAr: merchant.shopNameAr,
@@ -602,7 +625,10 @@ export class DemoSeedService {
     for (const brand of DEMO_CATALOG) {
       for (const model of brand.models) {
         const key = `${brand.brand}|${model.modelName}`;
-        const id = await this.upsert(this.models, `model:${key}`, {
+        const id = await this.upsertNatural(this.models, `model:${key}`, {
+          brand: brand.brand,
+          modelName: model.modelName,
+        }, {
           brand: brand.brand,
           modelName: model.modelName,
           aliases: model.aliases,
@@ -669,9 +695,15 @@ export class DemoSeedService {
       });
 
       for (const row of variantPrices) {
-        await this.upsert(
+        await this.upsertNatural(
           this.prices,
           `price:${key}:${row.distributor}:${row.colour}:${row.storageGb}`,
+          {
+            distributor: row.distributor,
+            phoneModel: model.id,
+            colour: row.colour,
+            storageGb: row.storageGb,
+          },
           {
             distributor: row.distributor,
             phoneModel: model.id,
@@ -742,7 +774,11 @@ export class DemoSeedService {
       });
 
       for (const [offerIndex, offer] of request.offers.entries()) {
-        await this.upsert(this.offers, `offer:${request.key}:${offer.merchant}`, {
+        await this.upsertNatural(
+          this.offers,
+          `offer:${request.key}:${offer.merchant}`,
+          { request: requestId, merchant: merchants[offer.merchant] },
+          {
           request: requestId,
           merchant: merchants[offer.merchant],
           merchantAlias: `Merchant #${offerIndex + 1}`,
@@ -780,7 +816,13 @@ export class DemoSeedService {
     buyerId: Types.ObjectId,
     merchantId: Types.ObjectId,
   ) {
-    const chatId = idFor(key);
+    // A chat carries a unique index of its own: one per request, one per person per post.
+    // Adopt whatever is already there instead of inserting a second one.
+    const naturalFilter = links.request
+      ? { request: links.request }
+      : { post: links.post, participants: { $all: participants } };
+    const existingChat = await this.chats.collection.findOne(naturalFilter, { projection: { _id: 1 } });
+    const chatId = (existingChat?._id as Types.ObjectId) ?? idFor(key);
     this.track(this.chats.collection.collectionName, chatId);
 
     let sent = 0;
@@ -966,7 +1008,11 @@ export class DemoSeedService {
       for (const [brand, modelName] of entry.models ?? []) {
         const id = modelId(brand, modelName);
         if (!id) continue;
-        await this.upsert(this.modelFollows, `follow:model:${entry.merchant}:${brand}:${modelName}`, {
+        await this.upsertNatural(
+          this.modelFollows,
+          `follow:model:${entry.merchant}:${brand}:${modelName}`,
+          { merchant: merchants[entry.merchant], phoneModel: id },
+          {
           merchant: merchants[entry.merchant],
           phoneModel: id,
           alertThreshold: (entry.models ?? []).length % 2 === 0 ? 500 : null,
@@ -975,7 +1021,11 @@ export class DemoSeedService {
         });
       }
       for (const brand of entry.brands ?? []) {
-        await this.upsert(this.brandFollows, `follow:brand:${entry.merchant}:${brand}`, {
+        await this.upsertNatural(
+          this.brandFollows,
+          `follow:brand:${entry.merchant}:${brand}`,
+          { merchant: merchants[entry.merchant], brand },
+          {
           merchant: merchants[entry.merchant],
           brand,
           notify: true,
@@ -1000,7 +1050,15 @@ export class DemoSeedService {
         const request = REQUESTS.find((item) => item.key === requestKey);
         const offer = request?.offers[offerIndex];
         if (!offer) continue;
-        await this.upsert(this.saved, `saved:offer:${entry.merchant}:${requestKey}:${offerIndex}`, {
+        await this.upsertNatural(
+          this.saved,
+          `saved:offer:${entry.merchant}:${requestKey}:${offerIndex}`,
+          {
+            merchant: merchants[entry.merchant],
+            kind: 'offer',
+            target: idFor(`offer:${requestKey}:${offer.merchant}`),
+          },
+          {
           merchant: merchants[entry.merchant],
           kind: 'offer',
           target: idFor(`offer:${requestKey}:${offer.merchant}`),
@@ -1011,7 +1069,11 @@ export class DemoSeedService {
       for (const announcementKey of entry.announcements) {
         const target = announcements.get(announcementKey);
         if (!target) continue;
-        await this.upsert(this.saved, `saved:announcement:${entry.merchant}:${announcementKey}`, {
+        await this.upsertNatural(
+          this.saved,
+          `saved:announcement:${entry.merchant}:${announcementKey}`,
+          { merchant: merchants[entry.merchant], kind: 'announcement', target },
+          {
           merchant: merchants[entry.merchant],
           kind: 'announcement',
           target,
@@ -1206,7 +1268,7 @@ export class DemoSeedService {
   /** Most merchants said "تمام، فهمت" on the rules; one still has to. */
   private async acceptances(merchants: Types.ObjectId[]) {
     for (const index of [0, 1, 2, 3, 4, 6]) {
-      await this.upsert(this.legal, `legal:${index}`, {
+      await this.upsertNatural(this.legal, `legal:${index}`, { user: merchants[index], document: 'market_rules' }, {
         user: merchants[index],
         document: 'market_rules',
         version: '1.0.0',
