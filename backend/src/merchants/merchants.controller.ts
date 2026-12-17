@@ -52,6 +52,18 @@ export class MerchantsController {
     return this.merchants.apply(user.id, dto);
   }
 
+  @Get('me/counters')
+  @Roles('merchant')
+  @ApiOperation({
+    summary: 'The counters on the account screen',
+    description:
+      'cards: chats, following, activePosts. rows: posts open and closed, followed models ' +
+      'and brands, saved offers and articles, unread notifications. Screen 10.',
+  })
+  counters(@CurrentUser() user: AuthUser) {
+    return this.merchants.counters(user.id);
+  }
+
   @Get('me')
   @Roles('merchant')
   @ApiOperation({ summary: 'My shop profile, status and reason' })

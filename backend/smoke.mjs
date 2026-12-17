@@ -346,6 +346,13 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
     story.models,
   );
 
+  // --- account counters (patch 0016) ---
+  const counters = await call('GET', '/merchants/me/counters', { token: seller.token });
+  check(counters.status === 200, 'the account counters answer', counters);
+  check(counters.body.cards.chats >= 1, 'chats are counted', counters.body.cards);
+  check(counters.body.rows.postsClosed === 1, 'closed posts are counted', counters.body.rows);
+  check(counters.body.rows.unreadNotifications >= 1, 'unread notifications are counted', counters.body.rows);
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);

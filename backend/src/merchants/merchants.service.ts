@@ -4,6 +4,11 @@ import { Model, Types } from 'mongoose';
 
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
 import { User, UserDocument } from '../schemas/user.schema';
+import { SavedItem, SavedItemDocument } from '../schemas/saved-item.schema';
+import { ModelFollow, ModelFollowDocument, BrandFollow, BrandFollowDocument } from '../schemas/follow.schema';
+import { MarketPost, MarketPostDocument } from '../schemas/market-post.schema';
+import { Chat, ChatDocument } from '../schemas/chat.schema';
+import { Notification, NotificationDocument } from '../schemas/notification.schema';
 import { badRequest, conflict, notFound } from '../common/api-error';
 import { MAX_SHOP_PHOTOS, MERCHANT_STATUSES } from '../common/constants';
 import { ApplyMerchantDto, UpdateMerchantDto, UpdateSettingsDto } from './dto/merchant.dto';
@@ -16,6 +21,12 @@ export class MerchantsService {
     @InjectModel(MerchantProfile.name)
     private readonly profiles: Model<MerchantProfileDocument>,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
+    @InjectModel(SavedItem.name) private readonly savedItems: Model<SavedItemDocument>,
+    @InjectModel(ModelFollow.name) private readonly modelFollows: Model<ModelFollowDocument>,
+    @InjectModel(BrandFollow.name) private readonly brandFollows: Model<BrandFollowDocument>,
+    @InjectModel(MarketPost.name) private readonly posts: Model<MarketPostDocument>,
+    @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
+    @InjectModel(Notification.name) private readonly notifications: Model<NotificationDocument>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
   ) {}
 
@@ -293,5 +304,47 @@ export class MerchantsService {
       )
       .lean();
     return { merchant: await this.serialize(updated) };
+  }
+
+  /**
+   * The numbers on screen 10: the three cards on top and the row counters under them.
+   * Everything here is a count of what the merchant already has, so one call is enough.
+   */
+  async counters(userId: string) {
+    const [
+      chats,
+      followedModels,
+      followedBrands,
+      openPosts,
+      closedPosts,
+      savedItems,
+      savedOffers,
+      savedArticles,
+      unreadNotifications,
+    ] = await Promise.all([
+      this.chats.countDocuments({ participants: userId }),
+      this.modelFollows.countDocuments({ merchant: userId }),
+      this.brandFollows.countDocuments({ merchant: userId }),
+      this.posts.countDocuments({ merchant: userId, status: 'open' }),
+      this.posts.countDocuments({ merchant: userId, status: 'closed' }),
+      this.savedItems.countDocuments({ merchant: userId }),
+      this.savedItems.countDocuments({ merchant: userId, kind: 'offer' }),
+      this.savedItems.countDocuments({ merchant: userId, kind: 'announcement' }),
+      this.notifications.countDocuments({ recipient: userId, readAt: null }),
+    ]);
+
+    return {
+      cards: { chats, following: followedModels + followedBrands, activePosts: openPosts },
+      rows: {
+        postsOpen: openPosts,
+        postsClosed: closedPosts,
+        followedModels,
+        followedBrands,
+        saved: savedItems,
+        savedOffers,
+        savedArticles,
+        unreadNotifications,
+      },
+    };
   }
 }
