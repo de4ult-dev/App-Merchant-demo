@@ -234,6 +234,50 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const afterRead = await call('GET', '/notifications/counts', { token: saver.token });
   check(afterRead.body.all === 0, 'nothing unread after read-all', afterRead.body);
 
+  // --- the market post as an object (patch 0012) ---
+  const posted = await call('POST', '/market/posts', {
+    token: seller.token,
+    body: {
+      type: 'sale',
+      brand: 'Samsung',
+      model: 'Galaxy A55',
+      storage: '8/256',
+      colour: 'كحلي',
+      condition: 'new',
+      quantity: 10,
+      price: 24600,
+    },
+  });
+  check(posted.status === 201 && posted.body.post.status === 'open', 'merchant published a market post', posted);
+  const postId = posted.body.post.id;
+
+  const market = await call('GET', '/market/posts?type=sale', { token: saver.token });
+  const card = market.body.posts.find((entry) => entry.id === postId);
+  check(Boolean(card), 'the post is in the open market', market.body);
+  check(card.seller && card.seller.shopNameAr === 'الحرية فون', 'the seller shop name shows on the card', card.seller);
+  check(card.isMine === false, 'another merchant sees it as not theirs', card);
+
+  const opened = await call('GET', `/market/posts/${postId}`, { token: saver.token });
+  check(opened.body.post.views === 1, 'opening it counts a view', opened.body.post.views);
+
+  const myPosts = await call('GET', '/market/posts/mine', { token: seller.token });
+  check(myPosts.body.counts.open === 1 && myPosts.body.counts.closed === 0, 'my posts show the open count', myPosts.body.counts);
+
+  const closedPost = await call('POST', `/market/posts/${postId}/close`, {
+    token: seller.token,
+    body: { result: 'sold', units: 2, buyerKind: 'app_merchant' },
+  });
+  check(
+    closedPost.status === 201 && closedPost.body.post.status === 'closed' && closedPost.body.post.outcomeUnits === 2,
+    'closed with an outcome',
+    closedPost.body,
+  );
+
+  const afterClose = await call('GET', '/market/posts?type=sale', { token: saver.token });
+  check(!afterClose.body.posts.some((entry) => entry.id === postId), 'a closed post leaves the open market', afterClose.body);
+  const myAfter = await call('GET', '/market/posts/mine', { token: seller.token });
+  check(myAfter.body.counts.closed === 1, 'my posts move it to closed', myAfter.body.counts);
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);

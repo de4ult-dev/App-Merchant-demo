@@ -22,6 +22,10 @@ export class Chat {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'Offer', required: true })
   offer: Types.ObjectId;
 
+  /** Set when the chat was opened from a market post (the design's "كلّمه"). */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'MarketPost', default: null, index: true })
+  post: Types.ObjectId | null;
+
   @Prop({ type: Date, default: null })
   lastMessageAt: Date | null;
 

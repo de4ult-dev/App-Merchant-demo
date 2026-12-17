@@ -1,0 +1,272 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+
+import { MarketPost, MarketPostDocument, POST_TYPES } from '../schemas/market-post.schema';
+import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
+import { User, UserDocument } from '../schemas/user.schema';
+import { Chat, ChatDocument } from '../schemas/chat.schema';
+import { AuthUser } from '../common/decorators/current-user.decorator';
+import { badRequest, forbidden, notFound } from '../common/api-error';
+import { ClosePostDto, CreatePostDto, PostsQueryDto, UpdatePostDto } from './dto/market.dto';
+
+/**
+ * The open market: a merchant's own post, screen 05, the feed other merchants browse,
+ * screen 20, my own list with views and chat counts, screen 24, and closing with an
+ * outcome, screen 23. Buyer requests and private offers keep working beside it.
+ */
+@Injectable()
+export class MarketService {
+  constructor(
+    @InjectModel(MarketPost.name) private readonly posts: Model<MarketPostDocument>,
+    @InjectModel(MerchantProfile.name)
+    private readonly profiles: Model<MerchantProfileDocument>,
+    @InjectModel(User.name) private readonly users: Model<UserDocument>,
+    @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
+  ) {}
+
+  /**
+   * The seller as the market shows them: shop name and area from the merchant profile,
+   * nothing private. The design puts the shop name and a verified mark on every card.
+   */
+  private async sellersFor(merchants: any[]) {
+    const ids = [...new Set(merchants.filter(Boolean).map((entry) => String(entry._id ?? entry)))];
+    const sellers = new Map<string, any>();
+    if (!ids.length) return sellers;
+
+    const profiles = await this.profiles
+      .find({ user: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+      .lean();
+    const byUser = new Map((profiles as any[]).map((profile) => [String(profile.user), profile]));
+
+    for (const merchant of merchants) {
+      if (!merchant) continue;
+      const id = String(merchant._id ?? merchant);
+      const profile = byUser.get(id) ?? null;
+      sellers.set(id, {
+        id,
+        shopNameAr: profile?.shopNameAr ?? null,
+        shopNameEn: profile?.shopNameEn ?? null,
+        name: profile?.contactName ?? merchant.name ?? null,
+        area: profile?.area ?? null,
+        governorate: profile?.governorate ?? null,
+        verified: profile?.status === 'approved',
+      });
+    }
+    return sellers;
+  }
+
+  private serialize(post: any, options: { seller?: any; viewerId?: string; chatCount?: number } = {}) {
+    const sellerId = String(post.merchant?._id ?? post.merchant);
+    return {
+      id: String(post._id),
+      type: post.type,
+      phoneModelId: post.phoneModel ? String(post.phoneModel) : null,
+      brand: post.brand,
+      model: post.model,
+      storage: post.storage ?? null,
+      colour: post.colour ?? null,
+      condition: post.condition ?? null,
+      quantity: post.quantity ?? 1,
+      price: post.price,
+      currency: post.currency,
+      area: post.area ?? null,
+      notes: post.notes ?? null,
+      status: post.status,
+      outcome: post.outcome ?? null,
+      outcomeUnits: post.outcomeUnits ?? null,
+      buyerKind: post.buyerKind ?? null,
+      buyerMerchantId: post.buyerMerchant ? String(post.buyerMerchant) : null,
+      closedAt: post.closedAt ?? null,
+      views: post.views ?? 0,
+      chatCount: options.chatCount ?? 0,
+      isMine: options.viewerId ? sellerId === String(options.viewerId) : false,
+      seller: options.seller === undefined ? undefined : options.seller,
+      createdAt: post.createdAt,
+      updatedAt: post.updatedAt,
+    };
+  }
+
+  async create(user: AuthUser, dto: CreatePostDto) {
+    const profile = await this.profiles.findOne({ user: user.id }).lean();
+    const created = await this.posts.create({
+      merchant: new Types.ObjectId(user.id),
+      type: dto.type,
+      phoneModel: dto.phoneModelId ? new Types.ObjectId(dto.phoneModelId) : null,
+      brand: dto.brand.trim(),
+      model: dto.model.trim(),
+      storage: dto.storage ?? null,
+      colour: dto.colour ?? null,
+      condition: dto.condition ?? null,
+      quantity: dto.quantity ?? 1,
+      price: dto.price,
+      currency: 'EGP',
+      area: dto.area ?? (profile as any)?.area ?? null,
+      notes: dto.notes ?? null,
+      status: 'open',
+    });
+    return { post: this.serialize(created.toObject(), { viewerId: user.id }) };
+  }
+
+  /** The feed: open posts only, newest first, with the seller shown. */
+  async feed(user: AuthUser, query: PostsQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const filter: Record<string, unknown> = { status: 'open' };
+    if (query.type && query.type !== 'all') {
+      if (!(POST_TYPES as readonly string[]).includes(query.type)) {
+        throw badRequest('POST_TYPE_INVALID', 'النوع لازم يكون sale أو wanted');
+      }
+      filter.type = query.type;
+    }
+    if (query.brand) filter.brand = new RegExp(`^${query.brand.trim()}$`, 'i');
+    if (query.q) {
+      const term = new RegExp(query.q.trim(), 'i');
+      filter.$or = [{ brand: term }, { model: term }];
+    }
+
+    const [rows, total] = await Promise.all([
+      this.posts
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate('merchant', 'name shopNameAr shopNameEn area governorate status')
+        .lean(),
+      this.posts.countDocuments(filter),
+    ]);
+
+    const sellers = await this.sellersFor((rows as any[]).map((row) => row.merchant));
+
+    return {
+      page,
+      limit,
+      total,
+      posts: (rows as any[]).map((row) =>
+        this.serialize(row, {
+          viewerId: user.id,
+          seller: sellers.get(String(row.merchant?._id ?? row.merchant)) ?? null,
+        }),
+      ),
+    };
+  }
+
+  /** My own posts, closed ones included, with views and how many chats each opened. */
+  async mine(user: AuthUser, query: PostsQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const filter: Record<string, unknown> = { merchant: new Types.ObjectId(user.id) };
+    if (query.type && query.type !== 'all') filter.type = query.type;
+
+    const [rows, total] = await Promise.all([
+      this.posts
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      this.posts.countDocuments(filter),
+    ]);
+
+    const ids = (rows as any[]).map((row) => row._id);
+    const chatCounts = ids.length
+      ? await this.chats.aggregate([
+          { $match: { post: { $in: ids } } },
+          { $group: { _id: '$post', count: { $sum: 1 } } },
+        ])
+      : [];
+    const countByPost = new Map(chatCounts.map((row: any) => [String(row._id), row.count]));
+
+    return {
+      page,
+      limit,
+      total,
+      counts: {
+        open: await this.posts.countDocuments({ merchant: user.id, status: 'open' }),
+        closed: await this.posts.countDocuments({ merchant: user.id, status: 'closed' }),
+      },
+      posts: (rows as any[]).map((row) =>
+        this.serialize(row, { viewerId: user.id, chatCount: countByPost.get(String(row._id)) ?? 0 }),
+      ),
+    };
+  }
+
+  /** One post. Opening someone else's counts a view, screen 24 shows the number. */
+  async one(user: AuthUser, id: string) {
+    const post = await this.posts
+      .findById(id)
+      .populate('merchant', 'name shopNameAr shopNameEn area governorate status')
+      .lean();
+    if (!post) throw notFound('POST_NOT_FOUND', 'مفيش عرض بالرقم ده');
+
+    const isMine = String((post as any).merchant?._id ?? (post as any).merchant) === String(user.id);
+    if (!isMine) {
+      await this.posts.updateOne({ _id: id }, { $inc: { views: 1 } });
+      (post as any).views = ((post as any).views ?? 0) + 1;
+    }
+    const sellers = await this.sellersFor([(post as any).merchant]);
+    return {
+      post: this.serialize(post, {
+        viewerId: user.id,
+        seller: sellers.get(String((post as any).merchant?._id ?? (post as any).merchant)) ?? null,
+      }),
+    };
+  }
+
+  async update(user: AuthUser, id: string, dto: UpdatePostDto) {
+    const post = await this.posts.findById(id);
+    if (!post) throw notFound('POST_NOT_FOUND', 'مفيش عرض بالرقم ده');
+    if (String(post.merchant) !== String(user.id)) {
+      throw forbidden('NOT_YOUR_POST', 'العرض ده مش بتاعك');
+    }
+    if (post.status !== 'open') {
+      throw badRequest('POST_CLOSED', 'العرض ده مقفول، مش هينفع تعدله');
+    }
+
+    const fields: Record<string, unknown> = {};
+    if (dto.price !== undefined) fields.price = dto.price;
+    if (dto.quantity !== undefined) fields.quantity = dto.quantity;
+    if (dto.condition !== undefined) fields.condition = dto.condition;
+    if (dto.colour !== undefined) fields.colour = dto.colour;
+    if (dto.area !== undefined) fields.area = dto.area;
+    if (dto.notes !== undefined) fields.notes = dto.notes;
+
+    const updated = await this.posts.findByIdAndUpdate(id, { $set: fields }, { new: true }).lean();
+    return { post: this.serialize(updated, { viewerId: user.id }) };
+  }
+
+  /** Screen 23: close it with what happened, how many units and who took them. */
+  async close(user: AuthUser, id: string, dto: ClosePostDto) {
+    const post = await this.posts.findById(id);
+    if (!post) throw notFound('POST_NOT_FOUND', 'مفيش عرض بالرقم ده');
+    if (String(post.merchant) !== String(user.id)) {
+      throw forbidden('NOT_YOUR_POST', 'العرض ده مش بتاعك');
+    }
+    if (post.status === 'closed') {
+      throw badRequest('POST_ALREADY_CLOSED', 'العرض ده مقفول خلاص');
+    }
+    if (dto.buyerKind === 'merchant' && !dto.buyerMerchantId) {
+      throw badRequest('BUYER_MERCHANT_REQUIRED', 'اختار التاجر اللي اشترى');
+    }
+
+    const updated = await this.posts
+      .findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            status: 'closed',
+            outcome: dto.result,
+            outcomeUnits: dto.units ?? (dto.result === 'sold' ? post.quantity : 0),
+            buyerKind: dto.result === 'sold' ? (dto.buyerKind ?? null) : null,
+            buyerMerchant:
+              dto.buyerKind === 'merchant' ? new Types.ObjectId(dto.buyerMerchantId) : null,
+            closedAt: new Date(),
+          },
+        },
+        { new: true },
+      )
+      .lean();
+
+    return { post: this.serialize(updated, { viewerId: user.id }) };
+  }
+}

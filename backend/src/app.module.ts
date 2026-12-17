@@ -19,6 +19,7 @@ import { FeedModule } from './feed/feed.module';
 import { SavedModule } from './saved/saved.module';
 import { FollowingModule } from './following/following.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { MarketModule } from './market/market.module';
 import { DistributorModule } from './distributor/distributor.module';
 import { SeedModule } from './seed/seed.module';
 import { HealthController } from './app.controller';
@@ -49,6 +50,7 @@ import { HealthController } from './app.controller';
     SavedModule,
     FollowingModule,
     NotificationsModule,
+    MarketModule,
     DistributorModule,
     SeedModule,
   ],
