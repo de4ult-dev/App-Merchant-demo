@@ -12,6 +12,14 @@ export type MerchantStatus = (typeof MERCHANT_STATUSES)[number];
 export const ADMIN_PERMISSIONS = ['prices', 'announcements', 'merchant_reviews'] as const;
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
 
+/**
+ * The document a merchant supplies to be reviewed. A merchant with a shop sends the
+ * commercial registry; a merchant who trades without a shop sends a national ID, which
+ * stands in for the registry. Both go to the same reviewer.
+ */
+export const IDENTITY_DOCUMENTS = ['commercial_registry', 'national_id'] as const;
+export type IdentityDocument = (typeof IDENTITY_DOCUMENTS)[number];
+
 export const CONDITIONS = ['new', 'used'] as const;
 export type PhoneCondition = (typeof CONDITIONS)[number];
 

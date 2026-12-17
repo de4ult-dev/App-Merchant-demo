@@ -105,7 +105,7 @@ describe('Admin review and permissions over HTTP', () => {
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('refuses to approve a merchant with no registry number and no registry photo', async () => {
+  it('refuses to approve a merchant with no identity document at all', async () => {
     const merchant = await createMerchant(api, reviewToken, {
       mobile: '+201000000312',
       approve: false,
@@ -117,8 +117,11 @@ describe('Admin review and permissions over HTTP', () => {
     );
     expect(refused.status).toBe(400);
     expect(refused.body.error.code).toBe('MERCHANT_PROFILE_INCOMPLETE');
+    // Approval needs one identity document. With nothing on file the reviewer is told
+    // about both paths: the commercial registry, or a national ID photo.
     expect(refused.body.error.details.map((issue: any) => issue.field).sort()).toEqual([
       'commercialRegistryNumber',
+      'nationalIdPhoto',
       'registryPhoto',
     ]);
 
@@ -141,6 +144,7 @@ describe('Admin review and permissions over HTTP', () => {
     expect(refused.body.error.code).toBe('MERCHANT_PROFILE_INCOMPLETE');
     expect(refused.body.error.details).toEqual([
       expect.objectContaining({ field: 'registryPhoto' }),
+      expect.objectContaining({ field: 'nationalIdPhoto' }),
     ]);
   });
 
@@ -158,6 +162,7 @@ describe('Admin review and permissions over HTTP', () => {
     expect(refused.status).toBe(400);
     expect(refused.body.error.details).toEqual([
       expect.objectContaining({ field: 'commercialRegistryNumber' }),
+      expect.objectContaining({ field: 'nationalIdPhoto' }),
     ]);
   });
 

@@ -105,6 +105,8 @@ async function primeCodes() {
     TEST.merchant3,
     TEST.buyer,
     TEST.distributor,
+    TEST.shopless,
+    TEST.bare,
   ];
   await Promise.all(
     mobiles.map(async (mobile) => {
@@ -188,6 +190,8 @@ const TEST = {
   buyer: '+201599000004',
   distributor: '+201599000005',
   admin: '+201599000006',
+  shopless: '+201599000007',
+  bare: '+201599000008',
 };
 
 /** Apply, or take the profile that is already there; approve when asked. */
@@ -519,8 +523,153 @@ async function ensureMerchant(mobile, shopName, adminToken, approve) {
   await check('the rules are accepted', 'POST', '/legal/market-rules/accept', { token: testMerchant2.token, body: {} }, (r) => r.status === 201 && r.body.accepted === true);
   await check('and read back as accepted', 'GET', '/legal/market-rules', { token: testMerchant2.token }, (r) => r.body.accepted === true);
 
+  // --- a merchant without a shop (15b) -------------------------------------
+  section('16 · A merchant without a shop');
+  const shopless = await signIn(TEST.shopless, 'سلمى الاختبار');
+  const shoplessApplied = await check(
+    'a merchant applies with no shop name',
+    'POST',
+    '/merchants/apply',
+    { token: shopless.token, body: { contactName: 'سلمى الاختبار', governorate: 'القاهرة', area: 'المعادي' } },
+    oneOf(201, 409),
+    (r) => (r.status === 409 ? 'already there' : r.body.merchant?.displayName),
+  );
+  let shoplessId = shoplessApplied.body.merchant?.id;
+  if (!shoplessId) {
+    const me = await call('GET', '/merchants/me', { token: shopless.token });
+    shoplessId = me.body.merchant?.id;
+  }
+  await check(
+    'the profile says there is no shop',
+    'GET',
+    '/merchants/me',
+    { token: shopless.token },
+    (r) => r.status === 200 && r.body.merchant?.hasShop === false,
+    (r) => `display name: ${r.body.merchant?.displayName}`,
+  );
+  // A merchant who never supplies a document cannot be approved, whichever account it is.
+  const bare = await signIn(TEST.bare, 'حساب من غير مستند');
+  const bareApplied = await call('POST', '/merchants/apply', {
+    token: bare.token,
+    body: { contactName: 'حساب من غير مستند', area: 'المعادي' },
+  });
+  let bareId = bareApplied.body.merchant?.id;
+  if (!bareId) {
+    const me = await call('GET', '/merchants/me', { token: bare.token });
+    bareId = me.body.merchant?.id;
+  }
+  if (bareId) {
+    await check(
+      'approval needs an identity document',
+      'POST',
+      `/admin/merchants/${bareId}/approve`,
+      { token: admin.token, body: {} },
+      ok(400),
+      (r) => r.body.error?.code,
+    );
+  }
+  // Dropping the registry falls the account back to the ID document, which is what makes
+  // this section safe to run twice.
+  await check(
+    'a merchant can drop the registry and stand on the ID',
+    'PATCH',
+    '/merchants/me',
+    { token: shopless.token, body: { commercialRegistryNumber: null } },
+    (r) => r.status === 200,
+    (r) => r.body.merchant?.identityDocument,
+  );
+  const idPhoto = await check(
+    'the national ID photo uploads',
+    'POST',
+    '/merchants/me/national-id',
+    { token: shopless.token, form: imageForm() },
+    (r) => r.status === 201 && r.body.merchant?.identityDocument === 'national_id',
+    (r) => r.body.merchant?.identityDocument,
+  );
+  await check(
+    'the shop-less merchant is approved',
+    'POST',
+    `/admin/merchants/${shoplessId}/approve`,
+    { token: admin.token, body: {} },
+    (r) => r.status === 201 && r.body.merchant?.status === 'approved',
+  );
+  await check(
+    'and trades',
+    'GET',
+    '/merchants/me/trading-check',
+    { token: shopless.token },
+    (r) => r.status === 200,
+  );
+  const shoplessPost = await check(
+    'and posts in the market',
+    'POST',
+    '/market/posts',
+    {
+      token: shopless.token,
+      body: { type: 'sale', brand: 'TEST', model: 'TEST-PHONE', condition: 'new', quantity: 1, price: 17500 },
+    },
+    ok(201),
+  );
+  const shoplessPostId = shoplessPost.body.post?.id;
+  await check(
+    'the market card shows the display name',
+    'GET',
+    `/market/posts/${shoplessPostId}`,
+    { token: testMerchant2.token },
+    (r) => r.status === 200 && r.body.post?.seller?.displayName === 'سلمى الاختبار',
+    (r) => `${r.body.post?.seller?.displayName} · ${r.body.post?.seller?.area}`,
+  );
+  const idKey = idPhoto.body.merchant?.files?.nationalIdPhotoKey;
+  if (idKey) {
+    await check(
+      'another merchant cannot read the ID photo',
+      'GET',
+      `/files/${idKey}`,
+      { token: testMerchant2.token },
+      ok(403),
+      (r) => r.body.error?.code,
+    );
+    await check(
+      'its owner can',
+      'GET',
+      `/files/${idKey}`,
+      { token: shopless.token },
+      (r) => r.status === 200,
+    );
+    await check(
+      'and a merchant reviewer can',
+      'GET',
+      `/files/${idKey}`,
+      { token: admin.token },
+      (r) => r.status === 200,
+    );
+  }
+  await check(
+    'a registry added later sends it back to review',
+    'PATCH',
+    '/merchants/me',
+    { token: shopless.token, body: { commercialRegistryNumber: 'CR-TEST-9001' } },
+    (r) => r.status === 200 && r.body.sentBackToReview === true,
+    (r) => r.body.merchant?.status,
+  );
+  await check(
+    'the registry photo makes it a shop document',
+    'POST',
+    '/merchants/me/registry-photo',
+    { token: shopless.token, form: imageForm() },
+    (r) => r.status === 201 && r.body.merchant?.identityDocument === 'commercial_registry',
+    (r) => r.body.merchant?.identityDocument,
+  );
+  await check(
+    'and it is approved again',
+    'POST',
+    `/admin/merchants/${shoplessId}/approve`,
+    { token: admin.token, body: {} },
+    (r) => r.status === 201 && r.body.merchant?.status === 'approved',
+  );
+
   // --- the error envelope ---------------------------------------------------
-  section('16 · The error envelope');
+  section('17 · The error envelope');
   await check('an unknown path is a 404', 'GET', '/nope', { token: admin.token }, ok(404), (r) => r.body.error?.code);
   await check('a bad body is a 400', 'POST', '/requests', { token: testBuyer.token, body: { quantity: 0 } }, (r) => r.status === 400 && Boolean(r.body.error?.code && r.body.error?.message), (r) => r.body.error?.code);
   await check('the details name the field', 'POST', '/requests', { token: testBuyer.token, body: { quantity: 0 } }, (r) => Array.isArray(r.body.error?.details) && r.body.error.details.length > 0, (r) => JSON.stringify(r.body.error?.details?.[0] ?? {}));

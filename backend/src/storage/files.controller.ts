@@ -24,7 +24,8 @@ export class FilesController {
     summary: 'Fetch an uploaded file',
     description:
       'Shop logos and photos are readable by any signed-in account. A commercial registry ' +
-      'photo is readable only by its owner and by admins who can review merchants.',
+      'photo, and the national ID photo of a merchant who trades without a shop, are ' +
+      'readable only by their owner and by admins who can review merchants.',
   })
   async get(
     @Param('prefix') prefix: string,
@@ -45,13 +46,13 @@ export class FilesController {
       }
     }
 
-    if (prefixOfKey(key) === 'registry') {
+    if (prefixOfKey(key) === 'registry' || prefixOfKey(key) === 'identity') {
       const isOwner = ownerOfKey(key) === user.id;
       const isReviewer = hasPermission(user, 'merchant_reviews');
       if (!isOwner && !isReviewer) {
         throw forbidden(
           'FILE_FORBIDDEN',
-          'Only the shop owner and merchant reviewers can read this document',
+          'Only the account owner and merchant reviewers can read this document',
         );
       }
     }

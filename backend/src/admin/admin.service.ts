@@ -52,7 +52,9 @@ export class AdminService {
       const labels = missing.map((issue) =>
         issue.field === 'commercialRegistryNumber'
           ? 'the commercial registry number'
-          : 'the commercial registry photo',
+          : issue.field === 'registryPhoto'
+            ? 'the commercial registry photo'
+            : 'a national ID photo',
       );
       throw badRequest(
         'MERCHANT_PROFILE_INCOMPLETE',
@@ -65,10 +67,21 @@ export class AdminService {
     return { alreadyApproved: false, ...result };
   }
 
+  /**
+   * What approval needs is one identity document, whichever the merchant supplied: the
+   * commercial registry (number and photo) for a shop, or a national ID photo for a
+   * merchant who trades without one. Nothing about the shop itself is required, so a
+   * shop-less merchant is approved on the same footing.
+   */
   private missingApprovalRequirements(profile: {
     commercialRegistryNumber?: string | null;
     registryPhotoKey?: string | null;
+    nationalIdPhotoKey?: string | null;
   }): FieldIssue[] {
+    const hasRegistry =
+      Boolean((profile.commercialRegistryNumber ?? '').trim()) && Boolean(profile.registryPhotoKey);
+    if (hasRegistry || profile.nationalIdPhotoKey) return [];
+
     const missing: FieldIssue[] = [];
     if (!(profile.commercialRegistryNumber ?? '').trim()) {
       missing.push({
@@ -82,6 +95,11 @@ export class AdminService {
         message: 'the merchant has not uploaded the commercial registry photo yet',
       });
     }
+    missing.push({
+      field: 'nationalIdPhoto',
+      message:
+        'a merchant without a shop is reviewed on a national ID photo, and this one has not uploaded it yet',
+    });
     return missing;
   }
 

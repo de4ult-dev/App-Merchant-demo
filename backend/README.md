@@ -24,8 +24,10 @@ keeps that behaviour; what changed is listed under [Decisions worth knowing](#de
    `admin`, `super_admin`. A merchant registers and lands `under_review`; until an admin approves him he
    cannot browse requests, offer, or chat.
 2. **Admin approval of merchants**: queue by status, approve, reject with a reason, suspend,
-   reinstate. The reason is shown back to the merchant. A merchant cannot be approved until both
-   the commercial registry number and the photo of the registry are on the profile.
+   reinstate. The reason is shown back to the merchant. A merchant cannot be approved until one
+   identity document is on the profile: the commercial registry number and its photo for a shop, or
+   a national ID photo for a merchant who trades without a shop. The profile records which one it
+   was, and the review screen shows it.
 3. **Requests**: brand, model, storage, condition, quantity, price hint, notes. Every field is
    optional and an empty one means open.
 4. **Offers**: an approved merchant offers a price, condition, warranty, delivery time and notes.
@@ -42,8 +44,8 @@ keeps that behaviour; what changed is listed under [Decisions worth knowing](#de
    a fixed test code written to the log in the demo, and a real SMS adapter left unimplemented.
 8. **Merchant profile** as the team's data document describes it: shop account, status with its
    reason, and settings.
-9. **File uploads** for the commercial registry photo, the shop logo and up to five shop photos,
-   on local disk behind a storage interface.
+9. **File uploads** for the commercial registry photo, the national ID photo, the shop logo and up
+   to five shop photos, on local disk behind a storage interface.
 10. **Refresh tokens and signed-in devices**: each login opens a device session that can be listed,
     given a push token, and revoked on its own.
 11. **Super admin and granted permissions**: a super admin makes admins and decides what each one
@@ -303,7 +305,8 @@ Login response:
 | GET | `/api/merchants/me` | The profile, its status and the reason |
 | PATCH | `/api/merchants/me` | Shop fields: `contactName`, `shopNameAr`, `shopNameEn`, `commercialRegistryNumber`, `taxCardNumber`, `governorate`, `area`, `address`, `mapLocation` |
 | PATCH | `/api/merchants/me/settings` | `{ language, notifications: { newOffers, newMessages, announcements, quietHours: { from, to } } }` |
-| POST | `/api/merchants/me/registry-photo` | multipart, field `file`, JPEG/PNG/WebP |
+| POST | `/api/merchants/me/registry-photo` | multipart, field `file`, JPEG/PNG/WebP. The document a shop is reviewed on |
+| POST | `/api/merchants/me/national-id` | multipart, field `file`, JPEG/PNG/WebP. The document a merchant without a shop is reviewed on |
 | POST | `/api/merchants/me/logo` | multipart, field `file` |
 | POST | `/api/merchants/me/photos` | multipart, field `file`, up to 5 |
 | DELETE | `/api/merchants/me/photos?key=<key>` | Removes one shop photo |
@@ -320,6 +323,9 @@ Profile shape:
     "reviewedAt": "2026-12-16T11:50:02.114Z",
     "reviewedBy": "6b2281616a0dea147d283a00",
     "contactName": "كريم حسن",
+    "displayName": "موبايلات كريم",
+    "hasShop": true,
+    "identityDocument": "commercial_registry",
     "shopNameAr": "موبايلات كريم",
     "shopNameEn": "Karim Mobiles",
     "commercialRegistryNumber": "CR-2019-44571",
@@ -331,6 +337,8 @@ Profile shape:
     "files": {
       "registryPhoto": "http://localhost:4000/api/files/registry/6b2281.../m9x2k1ab.png",
       "registryPhotoKey": "registry/6b2281616a0dea147d283a7e/m9x2k1ab.png",
+      "nationalIdPhoto": null,
+      "nationalIdPhotoKey": null,
       "logo": null,
       "logoKey": null,
       "shopPhotos": [],
@@ -361,8 +369,8 @@ Every route needs an admin holding `merchant_reviews` (a super admin passes).
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/admin/merchants?status=&page=&limit=` | `status` is `under_review` (default), `approved`, `rejected`, `suspended` or `all` |
-| GET | `/api/admin/merchants/:id` | One merchant, including the registry photo link |
-| POST | `/api/admin/merchants/:id/approve` | Safe twice: the second call answers `alreadyApproved: true`. `400 MERCHANT_PROFILE_INCOMPLETE` while the commercial registry number or the registry photo is missing, listing every missing field. Approving a suspended merchant is a `409`; reinstate instead |
+| GET | `/api/admin/merchants/:id` | One merchant, including `identityDocument` and the document's link |
+| POST | `/api/admin/merchants/:id/approve` | Safe twice: the second call answers `alreadyApproved: true`. `400 MERCHANT_PROFILE_INCOMPLETE` while neither identity document is on the profile (a commercial registry number with its photo, or a national ID photo), listing every missing field. Approving a suspended merchant is a `409`; reinstate instead |
 | POST | `/api/admin/merchants/:id/reject` | `{ reason }` is **required** and is shown to the merchant. Rejecting an approved merchant revokes trading immediately |
 | POST | `/api/admin/merchants/:id/suspend` | `{ reason }` required. Only from `approved` |
 | POST | `/api/admin/merchants/:id/reinstate` | From `suspended` back to `approved` |
@@ -722,13 +730,16 @@ test/                         the 168 HTTP and socket tests
   in the message.
 - **Reject and suspend require a reason.** The data document makes the reason a field the merchant
   sees, so an empty one would leave him with nothing.
-- **The registry number and the registry photo block approval.** Both are checked together in
-  `src/admin/admin.service.ts`, and `test/admin.e2e-spec.ts` covers the number alone, the photo
-  alone, and both missing.
-- **The commercial registry number and its photo are conditions for approval.** The data document
-  marks the number "required to approve the account", and that rule is the agreement with the
-  client, so it wins; the photo is required with it, because the photo is what the admin matches the
-  number against. `approve` answers `400 MERCHANT_PROFILE_INCOMPLETE` listing every missing piece
+- **One identity document blocks approval, whichever it is.** A shop is reviewed on the commercial
+  registry number and its photo; a merchant who trades without a shop is reviewed on a national ID
+  photo. Both are checked in `src/admin/admin.service.ts`, and `test/admin.e2e-spec.ts` covers the
+  number alone, the photo alone, and nothing at all; `test/shopless-merchant.e2e-spec.ts` covers the
+  shop-less path end to end.
+- **A merchant may trade without a shop, and that is a normal account.** Decided on 17 December: no
+  shop name, no registry, the person is the account. Approval, rejection, suspension and
+  reinstatement work exactly as they do for a shop; the shop fields stay optional and the market
+  card shows the chosen display name. `approve` answers `400 MERCHANT_PROFILE_INCOMPLETE` listing
+  every missing piece
   until both are on file. Everything else on the profile (the tax card, the address, the location,
   the logo and the shop photos) stays optional, so the admin approves on what the merchant has.
 - **Admin is two roles now.** `admin` holds a granted set of permissions (`prices`,

@@ -33,7 +33,8 @@ export interface DemoMerchant {
   mobile: string;
   name: string;
   contactName: string;
-  shopNameAr: string;
+  /** Absent for a merchant who trades without a shop: the person is the account. */
+  shopNameAr?: string;
   shopNameEn?: string;
   commercialRegistryNumber?: string;
   taxCardNumber?: string;
@@ -46,6 +47,8 @@ export interface DemoMerchant {
   nameChanged?: boolean;
   /** A merchant who keeps price alerts off and reads the morning summary only. */
   quietPrices?: boolean;
+  /** No shop: reviewed on a national ID photo instead of a commercial registry. */
+  shopless?: boolean;
 }
 
 export const DEMO_MERCHANTS: DemoMerchant[] = [
@@ -168,6 +171,26 @@ export const DEMO_MERCHANTS: DemoMerchant[] = [
     address: 'شارع رمسيس، 8',
     status: 'suspended',
     statusReason: 'شكاوى متكررة من العملاء على وصف مخالف للمنتج',
+  },
+  {
+    // Trades without a shop: no shop name, no registry, reviewed on a national ID photo.
+    mobile: '+201500000032',
+    name: 'سلمى مبارك',
+    contactName: 'سلمى مبارك',
+    governorate: 'القاهرة',
+    area: 'المعادي',
+    status: 'approved',
+    shopless: true,
+  },
+  {
+    // The same, still waiting for a reviewer: the queue shows the ID photo, not a registry.
+    mobile: '+201500000033',
+    name: 'عمرو شعبان',
+    contactName: 'عمرو شعبان',
+    governorate: 'الجيزة',
+    area: 'فيصل',
+    status: 'under_review',
+    shopless: true,
   },
   {
     // Changed the shop name after approval, so the account went back to review.

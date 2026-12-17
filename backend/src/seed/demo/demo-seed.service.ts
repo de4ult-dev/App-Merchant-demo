@@ -557,7 +557,7 @@ export class DemoSeedService {
       await this.upsertNatural(this.profiles, `profile:${merchant.mobile}`, { user: userId }, {
         user: userId,
         contactName: merchant.contactName,
-        shopNameAr: merchant.shopNameAr,
+        shopNameAr: merchant.shopNameAr ?? null,
         shopNameEn: merchant.shopNameEn ?? null,
         commercialRegistryNumber: merchant.commercialRegistryNumber ?? null,
         taxCardNumber: merchant.taxCardNumber ?? null,
@@ -566,21 +566,49 @@ export class DemoSeedService {
         address: merchant.address ?? null,
         status: merchant.status,
         statusReason: merchant.statusReason ?? null,
+        // Which document a reviewer looks at: the registry for a shop, the national ID for
+        // a merchant who trades without one.
+        identityDocument: merchant.shopless
+          ? 'national_id'
+          : merchant.commercialRegistryNumber
+            ? 'commercial_registry'
+            : null,
         reviewedAt: merchant.status === 'approved' ? ago(24 * 30) : null,
         settings: { notifications, language: 'ar' },
         createdAt: ago(24 * 40),
       });
 
-      await this.attachShopFiles(userId, merchant.mobile, Boolean(merchant.commercialRegistryNumber));
+      await this.attachShopFiles(
+        userId,
+        merchant.mobile,
+        Boolean(merchant.commercialRegistryNumber),
+        Boolean(merchant.shopless),
+      );
     }
     return ids;
   }
 
   /** The registry photo an admin reviews, and the shop logo the cards show. */
-  private async attachShopFiles(userId: Types.ObjectId, mobile: string, registry: boolean) {
+  private async attachShopFiles(
+    userId: Types.ObjectId,
+    mobile: string,
+    registry: boolean,
+    shopless = false,
+  ) {
     const profile = await this.profiles.findOne({ user: userId }).lean();
     if (!profile) return;
     const patch: Record<string, any> = {};
+
+    if (shopless && !(profile as any).nationalIdPhotoKey) {
+      const image = await toWebp(await picture([200, 190, 175], 900, 600), 'image/png');
+      const stored = await this.storage.put({
+        buffer: image.buffer,
+        mimeType: image.mimeType,
+        prefix: 'identity',
+        ownerId: String(userId),
+      });
+      patch.nationalIdPhotoKey = stored.key;
+    }
 
     if (registry && !(profile as any).registryPhotoKey) {
       const image = await toWebp(await picture([210, 205, 190], 800, 600), 'image/png');

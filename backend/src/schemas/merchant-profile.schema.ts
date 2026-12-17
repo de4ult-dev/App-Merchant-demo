@@ -1,7 +1,14 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-import { LANGUAGES, Language, MERCHANT_STATUSES, MerchantStatus } from '../common/constants';
+import {
+  IDENTITY_DOCUMENTS,
+  IdentityDocument,
+  LANGUAGES,
+  Language,
+  MERCHANT_STATUSES,
+  MerchantStatus,
+} from '../common/constants';
 
 export type MerchantProfileDocument = HydratedDocument<MerchantProfile>;
 
@@ -135,6 +142,20 @@ export class MerchantProfile {
   /** Storage keys, not URLs. The file service turns them into endpoints. */
   @Prop({ type: String, default: null })
   registryPhotoKey: string | null;
+
+  /**
+   * The national ID photo, for a merchant who trades without a shop. It stands in for the
+   * commercial registry at review: same reviewer, same decision, different document.
+   */
+  @Prop({ type: String, default: null })
+  nationalIdPhotoKey: string | null;
+
+  /**
+   * Which document the reviewer is looking at, kept on the profile so the review screen
+   * never has to guess. Null until the merchant supplies one of the two.
+   */
+  @Prop({ type: String, enum: [...IDENTITY_DOCUMENTS, null], default: null, index: true })
+  identityDocument: IdentityDocument | null;
 
   @Prop({ type: String, default: null })
   logoKey: string | null;

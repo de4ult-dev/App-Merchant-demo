@@ -239,6 +239,10 @@ export async function createMerchant(
     approve?: boolean;
     /** Defaults to true whenever the merchant is approved: approval needs the photo. */
     registryPhoto?: boolean;
+    /** No shop: the application carries no shop name and no registry number. */
+    shopless?: boolean;
+    /** Upload the national ID photo, the document a shop-less merchant is reviewed on. */
+    nationalIdPhoto?: boolean;
   },
 ) {
   const session = await signIn(api, options.mobile, { name: options.contactName ?? 'Merchant' });
@@ -246,8 +250,10 @@ export async function createMerchant(
     '/api/merchants/apply',
     {
       contactName: options.contactName ?? 'صاحب المحل',
-      shopNameAr: options.shopNameAr ?? 'محل الموبايلات',
-      commercialRegistryNumber: options.commercialRegistryNumber ?? (options.approve === false ? undefined : 'CR-DEMO-0001'),
+      shopNameAr: options.shopless ? undefined : (options.shopNameAr ?? 'محل الموبايلات'),
+      commercialRegistryNumber: options.shopless
+        ? undefined
+        : (options.commercialRegistryNumber ?? (options.approve === false ? undefined : 'CR-DEMO-0001')),
     },
     { token: session.accessToken },
   );
@@ -261,7 +267,12 @@ export async function createMerchant(
     throw new Error(`apply failed: ${applied.status} ${JSON.stringify(applied.body)}`);
   }
 
-  if (options.registryPhoto ?? options.approve !== false) {
+  if (options.nationalIdPhoto) {
+    const uploaded = await api.upload('/api/merchants/me/national-id', { token: session.accessToken });
+    if (uploaded.status !== 201) {
+      throw new Error(`national ID upload failed: ${uploaded.status} ${JSON.stringify(uploaded.body)}`);
+    }
+  } else if (options.registryPhoto ?? options.approve !== false) {
     await uploadRegistryPhoto(api, session.accessToken);
   }
 

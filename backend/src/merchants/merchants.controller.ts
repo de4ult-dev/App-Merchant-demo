@@ -90,9 +90,30 @@ export class MerchantsController {
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
   @ApiConsumes('multipart/form-data')
   @ApiBody(imageBody)
-  @ApiOperation({ summary: 'Upload the commercial registry photo' })
+  @ApiOperation({
+    summary: 'Upload the commercial registry photo',
+    description:
+      'The document a merchant with a shop is reviewed on. Readable by its owner and by ' +
+      'merchant reviewers, never by another merchant.',
+  })
   registryPhoto(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage) {
     return this.merchants.setRegistryPhoto(user.id, file);
+  }
+
+  @Post('me/national-id')
+  @Roles('merchant')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody(imageBody)
+  @ApiOperation({
+    summary: 'Upload the national ID photo',
+    description:
+      'For a merchant who trades without a shop, this document stands in for the commercial ' +
+      'registry at review. Readable by its owner and by merchant reviewers, never by another ' +
+      'merchant. Replacing it on an approved account sends the account back to review.',
+  })
+  nationalId(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage) {
+    return this.merchants.setNationalIdPhoto(user.id, file);
   }
 
   @Post('me/logo')

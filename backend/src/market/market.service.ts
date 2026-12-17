@@ -47,6 +47,8 @@ export class MarketService {
       const profile = byUser.get(id) ?? null;
       sellers.set(id, {
         id,
+        /** What the card shows: the shop name, or the person's name when there is no shop. */
+        displayName: (profile?.shopNameAr ?? '').trim() || profile?.contactName || merchant.name || null,
         shopNameAr: profile?.shopNameAr ?? null,
         shopNameEn: profile?.shopNameEn ?? null,
         name: profile?.contactName ?? merchant.name ?? null,

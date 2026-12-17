@@ -40,6 +40,11 @@ export class MerchantsService {
       reviewedAt: profile.reviewedAt ?? null,
       reviewedBy: profile.reviewedBy ? String(profile.reviewedBy) : null,
       contactName: profile.contactName,
+      /** What other merchants see: the shop name if there is one, otherwise the person. */
+      displayName: (profile.shopNameAr ?? '').trim() || profile.contactName,
+      /** A merchant may trade without a shop; nothing about review depends on this. */
+      hasShop: Boolean((profile.shopNameAr ?? '').trim()),
+      identityDocument: profile.identityDocument ?? null,
       shopNameAr: profile.shopNameAr ?? null,
       shopNameEn: profile.shopNameEn ?? null,
       commercialRegistryNumber: profile.commercialRegistryNumber ?? null,
@@ -51,6 +56,10 @@ export class MerchantsService {
       files: {
         registryPhoto: profile.registryPhotoKey ? this.storage.url(profile.registryPhotoKey) : null,
         registryPhotoKey: profile.registryPhotoKey ?? null,
+        nationalIdPhoto: profile.nationalIdPhotoKey
+          ? this.storage.url(profile.nationalIdPhotoKey)
+          : null,
+        nationalIdPhotoKey: profile.nationalIdPhotoKey ?? null,
         logo: profile.logoKey ? this.storage.url(profile.logoKey) : null,
         logoKey: profile.logoKey ?? null,
         shopPhotos: (profile.shopPhotoKeys ?? []).map((key: string) => this.storage.url(key)),
@@ -101,6 +110,7 @@ export class MerchantsService {
       area: dto.area ?? null,
       address: dto.address ?? null,
       mapLocation: dto.mapLocation ?? null,
+      identityDocument: null,
       status: 'under_review',
       statusReason: null,
     });
@@ -166,13 +176,17 @@ export class MerchantsService {
     const touched = sensitive.filter(
       (field) => fields[field] !== undefined && fields[field] !== (profile as any)[field],
     );
-    const sentBackToReview = (profile as any).status === 'approved' && touched.length > 0;
+    let sentBackToReview = (profile as any).status === 'approved' && touched.length > 0;
     if (sentBackToReview) {
       fields.status = 'under_review';
       fields.statusReason = 'عدّلت بيانات المحل، فالحساب رجع للمراجعة تاني';
       fields.reviewedAt = null;
       fields.reviewedBy = null;
     }
+    // A registry number typed in later completes the commercial registry, which is a
+    // change of identity document: same rule, same reviewer.
+    const identityMoved = this.reviewAgainForIdentity(profile, fields);
+    if (identityMoved) sentBackToReview = true;
 
     const updated = await this.profiles.findByIdAndUpdate(profile._id, { $set: fields }, { new: true }).lean();
     return {
@@ -213,6 +227,65 @@ export class MerchantsService {
     assertAcceptedImage(file.buffer, file.mimetype);
   }
 
+  /**
+   * Which document the reviewer is looking at, derived from what the merchant supplied.
+   * A complete registry (number and photo) is the stronger document and wins; otherwise a
+   * national ID photo stands in for it. Null means nothing to review yet.
+   */
+  private identityOf(profile: {
+    commercialRegistryNumber?: string | null;
+    registryPhotoKey?: string | null;
+    nationalIdPhotoKey?: string | null;
+  }): 'commercial_registry' | 'national_id' | null {
+    const hasRegistry =
+      Boolean((profile.commercialRegistryNumber ?? '').trim()) && Boolean(profile.registryPhotoKey);
+    if (hasRegistry) return 'commercial_registry';
+    if (profile.nationalIdPhotoKey) return 'national_id';
+    return null;
+  }
+
+  /**
+   * Screen 27's rule, applied to the identity document: an approved merchant who replaces
+   * the document the reviewer approved goes back for review. The first upload, before any
+   * approval, changes nothing.
+   */
+  private reviewAgainForIdentity(profile: any, fields: Record<string, unknown>): boolean {
+    const before = profile.identityDocument ?? null;
+    const after = this.identityOf({
+      commercialRegistryNumber: (fields.commercialRegistryNumber as string) ?? profile.commercialRegistryNumber,
+      registryPhotoKey: (fields.registryPhotoKey as string) ?? profile.registryPhotoKey,
+      nationalIdPhotoKey: (fields.nationalIdPhotoKey as string) ?? profile.nationalIdPhotoKey,
+    });
+    fields.identityDocument = after;
+    if (profile.status !== 'approved') return false;
+    if (before === after) return false;
+    fields.status = 'under_review';
+    fields.statusReason = 'غيّرت مستند الهوية اللي اتراجع، فالحساب رجع للمراجعة تاني';
+    fields.reviewedAt = null;
+    fields.reviewedBy = null;
+    return true;
+  }
+
+  /** The national ID photo: the document a merchant without a shop is reviewed on. */
+  async setNationalIdPhoto(userId: string, file?: UploadedImage) {
+    this.assertImage(file);
+    const profile = await this.findMine(userId);
+    const image = await toWebp(file!.buffer, file!.mimetype);
+    const stored = await this.storage.put({
+      buffer: image.buffer,
+      mimeType: image.mimeType,
+      prefix: 'identity',
+      ownerId: userId,
+    });
+    const previous = profile.nationalIdPhotoKey;
+    const fields: Record<string, unknown> = { nationalIdPhotoKey: stored.key };
+    const sentBackToReview = this.reviewAgainForIdentity(profile, fields);
+    await this.profiles.updateOne({ _id: profile._id }, { $set: fields });
+    if (previous) await this.storage.remove(previous);
+    const mine = await this.getMine(userId);
+    return { ...mine, sentBackToReview };
+  }
+
   async setRegistryPhoto(userId: string, file?: UploadedImage) {
     this.assertImage(file);
     const profile = await this.findMine(userId);
@@ -224,9 +297,12 @@ export class MerchantsService {
       ownerId: userId,
     });
     const previous = profile.registryPhotoKey;
-    await this.profiles.updateOne({ _id: profile._id }, { $set: { registryPhotoKey: stored.key } });
+    const fields: Record<string, unknown> = { registryPhotoKey: stored.key };
+    const sentBackToReview = this.reviewAgainForIdentity(profile, fields);
+    await this.profiles.updateOne({ _id: profile._id }, { $set: fields });
     if (previous) await this.storage.remove(previous);
-    return this.getMine(userId);
+    const mine = await this.getMine(userId);
+    return { ...mine, sentBackToReview };
   }
 
   async setLogo(userId: string, file?: UploadedImage) {
