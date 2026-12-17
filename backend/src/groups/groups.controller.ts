@@ -12,6 +12,15 @@ import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
 export class GroupsController {
   constructor(private readonly groups: GroupsService) {}
 
+  @Get('presence')
+  @ApiOperation({
+    summary: 'Who is in the market room right now',
+    description: 'memberCount, onlineCount and the online ids, from the open sockets. Screen 04.',
+  })
+  presence(@CurrentUser() user: AuthUser) {
+    return this.groups.presenceNow(user);
+  }
+
   @Get()
   @ApiOperation({
     summary: 'The global merchant group: members, message count and whether you can post',

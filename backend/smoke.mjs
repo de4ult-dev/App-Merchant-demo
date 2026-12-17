@@ -9,6 +9,8 @@
  * keeps an offer and an article, the list resolves both, and unsaving one kind
  * leaves the other alone.
  */
+import { io } from 'socket.io-client';
+
 const BASE = (process.env.BASE_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
 const CODE = process.env.OTP_FIXED_CODE ?? '123456';
 const ADMIN_MOBILE = process.env.ADMIN_MOBILE ?? '+201000000000';
@@ -427,6 +429,36 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
     inheritedVariants,
   );
   check(variantRow.lowestSellingPrice === 33500, 'and the model price is that price', variantRow.lowestSellingPrice);
+
+  // --- market room presence (patch 0021) ---
+  const presenceBefore = await call('GET', '/groups/merchant/presence', { token: saver.token });
+  check(presenceBefore.status === 200 && presenceBefore.body.memberCount >= 1, 'the room reports its members', presenceBefore.body);
+  const baselineOnline = presenceBefore.body.onlineCount;
+
+  const socket = io(BASE, { auth: { token: saver.token }, transports: ['websocket'], forceNew: true, reconnection: false });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('socket connect timeout')), 8000);
+    socket.on('connect', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    socket.on('connect_error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+
+  const presenceOnline = await call('GET', '/groups/merchant/presence', { token: saver.token });
+  check(presenceOnline.body.youAreOnline === true, 'my own socket counts as online', presenceOnline.body);
+  check(presenceOnline.body.onlineCount === baselineOnline + 1, 'and the count went up by one', presenceOnline.body.onlineCount);
+  const overviewOnline = await call('GET', '/groups/merchant', { token: saver.token });
+  check(overviewOnline.body.group.onlineCount === baselineOnline + 1, 'the room overview shows it too', overviewOnline.body.group.onlineCount);
+
+  socket.close();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const presenceAfter = await call('GET', '/groups/merchant/presence', { token: saver.token });
+  check(presenceAfter.body.onlineCount === baselineOnline, 'closing the socket takes me offline again', presenceAfter.body.onlineCount);
 
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {

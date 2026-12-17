@@ -5,6 +5,7 @@ import { Model } from 'mongoose';
 import { GroupMessage, GroupMessageDocument } from './group-message.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
 import { AuthUser } from '../common/decorators/current-user.decorator';
+import { PresenceService } from '../presence/presence.service';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { userBrief } from '../common/serializers';
 import { MAX_MESSAGE_ATTACHMENTS } from '../common/attachment.schema';
@@ -45,6 +46,7 @@ export class GroupsService {
     @InjectModel(MerchantProfile.name)
     private readonly profiles: Model<MerchantProfileDocument>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+    private readonly presenceService: PresenceService,
   ) {}
 
   private async normalizeAttachments(senderId: string, keys?: string[]) {
@@ -124,10 +126,25 @@ export class GroupsService {
         id: MERCHANT_GROUP,
         name: 'Global merchant group',
         memberCount,
+        // Screen 04 shows "1,248 عضو · 36 أونلاين" next to the group name.
+        onlineCount: this.presenceService.onlineCount(),
         messageCount,
         lastMessageAt: last ? (last as any).createdAt : null,
         canPost: user.role === 'merchant',
       },
+    };
+  }
+
+  /** The presence strip on screen 04: how many members, how many are here now. */
+  async presenceNow(user: AuthUser) {
+    await this.assertCanRead(user);
+    const memberCount = await this.profiles.countDocuments({ status: 'approved' });
+    return {
+      groupId: MERCHANT_GROUP,
+      memberCount,
+      onlineCount: this.presenceService.onlineCount(),
+      onlineIds: this.presenceService.onlineIds(),
+      youAreOnline: this.presenceService.isOnline(user.id),
     };
   }
 

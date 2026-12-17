@@ -1,5 +1,6 @@
 import {
   ConnectedSocket,
+  OnGatewayDisconnect,
   MessageBody,
   OnGatewayConnection,
   OnGatewayInit,
@@ -19,6 +20,7 @@ import { ChatsService } from '../chats/chats.service';
 import { GroupsService, MERCHANT_GROUP } from '../groups/groups.service';
 import { FeedService, audiencesFor } from '../feed/feed.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PresenceService } from '../presence/presence.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 
 const roomFor = (chatId: string) => `chat:${chatId}`;
@@ -37,7 +39,7 @@ interface SocketUser {
  * the client puts in a "sender" field is ignored.
  */
 @WebSocketGateway({ transports: ['websocket', 'polling'] })
-export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
+export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server: Server;
 
   constructor(
@@ -47,6 +49,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     private readonly groups: GroupsService,
     private readonly feed: FeedService,
     private readonly notifications: NotificationsService,
+    private readonly presence: PresenceService,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel(MerchantProfile.name)
     private readonly profiles: Model<MerchantProfileDocument>,
@@ -105,7 +108,13 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
       merchantStatus = profile?.status ?? null;
     }
     await socket.join(`user:${user.id}`);
+    this.presence.add(user.id);
     socket.emit('session', { userId: user.id, role: user.role, merchantStatus });
+  }
+
+  handleDisconnect(socket: Socket): void {
+    const user = socket.data.user as SocketUser | undefined;
+    if (user) this.presence.remove(user.id);
   }
 
   @SubscribeMessage('chat:join')
