@@ -6,6 +6,7 @@ import { Chat, ChatDocument } from '../schemas/chat.schema';
 import { Message, MessageDocument } from '../schemas/message.schema';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { serializeChat, serializeMessage } from '../common/serializers';
+import { NotificationsService } from '../notifications/notifications.service';
 import { MAX_MESSAGE_ATTACHMENTS } from '../common/attachment.schema';
 import { KEY_SHAPE } from '../storage/file-key';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
@@ -21,6 +22,7 @@ export class ChatsService {
     @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
     @InjectModel(Message.name) private readonly messages: Model<MessageDocument>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Only images the sender uploaded, only ones that are really stored. */
@@ -157,6 +159,18 @@ export class ChatsService {
       message: serializeMessage(message.toObject(), (key) => this.storage.url(key)),
     };
     this.publisher?.(String(chat._id), payload);
+
+    // The other side of the deal hears about it, unless they muted messages.
+    const other = (chat.participants ?? []).find(
+      (participant: any) => String(participant) !== String(senderId),
+    );
+    if (other) {
+      await this.notifications.chatReply({
+        recipientId: String(other),
+        chatId: String(chat._id),
+        preview: text || 'بعتهالك صورة',
+      });
+    }
     return { chat, message, payload };
   }
 

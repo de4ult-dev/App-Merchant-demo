@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import {
@@ -14,6 +15,7 @@ import { User, UserSchema } from '../schemas/user.schema';
 
 @Module({
   imports: [
+    NotificationsModule,
     CatalogModule,
     MongooseModule.forFeature([
       { name: DistributorPrice.name, schema: DistributorPriceSchema },

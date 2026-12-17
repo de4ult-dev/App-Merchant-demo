@@ -59,6 +59,63 @@ export class NotificationSettingsDto {
   @ValidateNested()
   @Type(() => QuietHoursDto)
   quietHours?: QuietHoursDto | null;
+
+  // --- the granular switches screen 28 shows ---
+
+  @ApiPropertyOptional({ example: true, description: 'أسعار اللي بتتابعه' })
+  @IsOptional()
+  @IsBoolean()
+  prices?: boolean;
+
+  @ApiPropertyOptional({ example: true, description: 'ملخص الصبح' })
+  @IsOptional()
+  @IsBoolean()
+  dailyDigest?: boolean;
+
+  @ApiPropertyOptional({ example: true, description: 'الرسائل والردود' })
+  @IsOptional()
+  @IsBoolean()
+  directMessages?: boolean;
+
+  @ApiPropertyOptional({ example: true, description: 'حد رد على عرضك' })
+  @IsOptional()
+  @IsBoolean()
+  replyToMyOffer?: boolean;
+
+  @ApiPropertyOptional({ example: true, description: 'حد طلب موبايل إنت عارضه' })
+  @IsOptional()
+  @IsBoolean()
+  offersOnMyRequest?: boolean;
+
+  @ApiPropertyOptional({ example: false, description: 'كل رسايل السوق' })
+  @IsOptional()
+  @IsBoolean()
+  allMarketMessages?: boolean;
+
+  @ApiPropertyOptional({ example: true, description: 'حد عمل منشن ليك' })
+  @IsOptional()
+  @IsBoolean()
+  mentions?: boolean;
+
+  @ApiPropertyOptional({ example: true, description: 'الأخبار المهمة بس' })
+  @IsOptional()
+  @IsBoolean()
+  importantNewsOnly?: boolean;
+
+  @ApiPropertyOptional({ example: false, description: 'وقف الإشعارات بالليل' })
+  @IsOptional()
+  @IsBoolean()
+  quietHoursEnabled?: boolean;
+
+  @ApiPropertyOptional({ example: 23, description: 'بداية الهدوء، ساعة 0-23' })
+  @IsOptional()
+  @IsIn([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23])
+  quietHoursStart?: number;
+
+  @ApiPropertyOptional({ example: 8, description: 'نهاية الهدوء، ساعة 0-23' })
+  @IsOptional()
+  @IsIn([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23])
+  quietHoursEnd?: number;
 }
 
 export class UpdateSettingsDto {

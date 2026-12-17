@@ -8,6 +8,7 @@ import {
 } from './announcement.schema';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { badRequest, notFound } from '../common/api-error';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   CreateAnnouncementDto,
   FeedQueryDto,
@@ -44,6 +45,7 @@ export class FeedService {
   constructor(
     @InjectModel(Announcement.name)
     private readonly announcements: Model<AnnouncementDocument>,
+    private readonly notifications: NotificationsService,
   ) {}
 
   setPublisher(publisher: FeedPublisher | null): void {
@@ -93,6 +95,13 @@ export class FeedService {
       });
     }
 
+    if (!alreadyPublished) {
+      await this.notifications.newsPublished({
+        announcementId: String(announcement._id),
+        title: announcement.title,
+        audience: announcement.audience,
+      });
+    }
     return { alreadyPublished, announcement: serialize(announcement.toObject()) };
   }
 

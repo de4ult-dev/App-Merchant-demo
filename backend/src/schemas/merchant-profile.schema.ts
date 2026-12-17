@@ -38,6 +38,50 @@ export class NotificationSettings {
 
   @Prop({ type: QuietHours, default: null })
   quietHours: QuietHours | null;
+
+  // --- the granular switches screen 28 shows ---
+
+  /** أسعار اللي بتتابعه */
+  @Prop({ type: Boolean, default: true })
+  prices: boolean;
+
+  /** ملخص الصبح */
+  @Prop({ type: Boolean, default: true })
+  dailyDigest: boolean;
+
+  /** الرسائل والردود */
+  @Prop({ type: Boolean, default: true })
+  directMessages: boolean;
+
+  /** حد رد على عرضك */
+  @Prop({ type: Boolean, default: true })
+  replyToMyOffer: boolean;
+
+  /** حد طلب موبايل إنت عارضه */
+  @Prop({ type: Boolean, default: true })
+  offersOnMyRequest: boolean;
+
+  /** كل رسايل السوق */
+  @Prop({ type: Boolean, default: false })
+  allMarketMessages: boolean;
+
+  /** حد عمل منشن ليك */
+  @Prop({ type: Boolean, default: true })
+  mentions: boolean;
+
+  /** الأخبار المهمة بس */
+  @Prop({ type: Boolean, default: true })
+  importantNewsOnly: boolean;
+
+  /** وقف الإشعارات بالليل: نافذة من ساعة لساعة */
+  @Prop({ type: Boolean, default: false })
+  quietHoursEnabled: boolean;
+
+  @Prop({ type: Number, default: 23, min: 0, max: 23 })
+  quietHoursStart: number;
+
+  @Prop({ type: Number, default: 8, min: 0, max: 23 })
+  quietHoursEnd: number;
 }
 
 @Schema({ _id: false })

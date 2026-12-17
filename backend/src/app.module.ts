@@ -18,6 +18,7 @@ import { GroupsModule } from './groups/groups.module';
 import { FeedModule } from './feed/feed.module';
 import { SavedModule } from './saved/saved.module';
 import { FollowingModule } from './following/following.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { DistributorModule } from './distributor/distributor.module';
 import { SeedModule } from './seed/seed.module';
 import { HealthController } from './app.controller';
@@ -47,6 +48,7 @@ import { HealthController } from './app.controller';
     FeedModule,
     SavedModule,
     FollowingModule,
+    NotificationsModule,
     DistributorModule,
     SeedModule,
   ],

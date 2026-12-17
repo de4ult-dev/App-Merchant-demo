@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { ChatGateway } from './chat.gateway';
@@ -10,6 +11,7 @@ import { MerchantProfile, MerchantProfileSchema } from '../schemas/merchant-prof
 
 @Module({
   imports: [
+    NotificationsModule,
     ChatsModule,
     GroupsModule,
     FeedModule,

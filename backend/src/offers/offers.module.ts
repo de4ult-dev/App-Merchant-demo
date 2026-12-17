@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { OffersController } from './offers.controller';
@@ -9,6 +10,7 @@ import { PhoneRequest, PhoneRequestSchema } from '../schemas/phone-request.schem
 
 @Module({
   imports: [
+    NotificationsModule,
     RequestsModule,
     MongooseModule.forFeature([
       { name: Offer.name, schema: OfferSchema },

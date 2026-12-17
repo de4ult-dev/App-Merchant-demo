@@ -6,6 +6,7 @@ import { DistributorPrice, DistributorPriceDocument } from './distributor-price.
 import { PriceSnapshot, PriceSnapshotDocument } from './price-snapshot.schema';
 import { User, UserDocument } from '../schemas/user.schema';
 import { CatalogService } from '../catalog/catalog.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { conflict, notFound } from '../common/api-error';
 import { normalizeMobile } from '../auth/otp/otp.service';
@@ -32,6 +33,7 @@ export class DistributorService {
     private readonly snapshots: Model<PriceSnapshotDocument>,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     private readonly catalog: CatalogService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** A super admin turns an account into a distributor, with the company it prices for. */
@@ -146,6 +148,14 @@ export class DistributorService {
         currency: updated.currency,
         recordedAt: new Date(),
         changedBy: new Types.ObjectId(user.id),
+      });
+
+      await this.notifications.priceMoved({
+        phoneModelId,
+        price: dto.sellingPrice,
+        previousPrice,
+        currency: updated.currency,
+        exceptUserId: user.id,
       });
     }
 

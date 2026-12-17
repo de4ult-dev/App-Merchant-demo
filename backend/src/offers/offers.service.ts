@@ -6,6 +6,7 @@ import { Offer, OfferDocument } from '../schemas/offer.schema';
 import { PhoneRequest, PhoneRequestDocument } from '../schemas/phone-request.schema';
 import { conflict, forbidden, notFound } from '../common/api-error';
 import { serializeOffer } from '../common/serializers';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { RequestsService } from '../requests/requests.service';
 import { CreateOfferDto, UpdateOfferDto } from './dto/offer.dto';
@@ -17,6 +18,7 @@ export class OffersService {
     @InjectModel(PhoneRequest.name)
     private readonly requests: Model<PhoneRequestDocument>,
     private readonly requestService: RequestsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** An approved merchant offers on an open request. One live offer per merchant per request. */
@@ -63,6 +65,16 @@ export class OffersService {
         merchantAlias: `Merchant #${count + 1}`,
       });
     }
+
+    await this.notifications.offerOnRequest({
+      buyerId: String(request.buyer),
+      requestId: String(request._id),
+      offerId: String(offer._id),
+      price: offer.price,
+      currency: offer.currency,
+      brand: request.brand,
+      model: request.model,
+    });
 
     return { offer: serializeOffer(offer.toObject(), { viewerId: user.id }) };
   }

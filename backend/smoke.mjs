@@ -202,6 +202,38 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const withBrand = await call('GET', '/following', { token: saver.token });
   check(withBrand.body.brands[0].changedToday === 1, 'the brand row counts today moves', withBrand.body.brands[0]);
 
+  // --- notifications (patch 0011) ---
+  const droppedAgain = await call('PUT', `/distributor/selling-prices/${modelId}`, {
+    token: distributorToken,
+    body: { sellingPrice: 24000 },
+  });
+  check(droppedAgain.status === 200, 'distributor dropped it again to 24000', droppedAgain);
+
+  const alerts = await call('GET', '/notifications?category=prices', { token: saver.token });
+  check(alerts.body.total >= 1, 'the follower got a price alert', alerts.body);
+  check(/نزل/.test(alerts.body.items[0].title), 'the alert is in Egyptian Arabic', alerts.body.items[0].title);
+
+  const counts = await call('GET', '/notifications/counts', { token: saver.token });
+  check(counts.status === 200 && counts.body.all >= 1, 'unread counters answer', counts.body);
+  check(counts.body.account >= 1, 'the approval notification is there too', counts.body);
+
+  const news = await call('GET', '/notifications?category=news', { token: saver.token });
+  check(news.body.total >= 1 && /خبر جديد/.test(news.body.items[0].title), 'the published announcement reached the merchant', news.body);
+
+  const secondRequest = await call('POST', '/requests', {
+    token: buyerToken,
+    body: { brand: 'Samsung', model: 'Galaxy A55' },
+  });
+  const secondRequestId = secondRequest.body.request.id;
+  await call('POST', `/requests/${secondRequestId}/offers`, { token: seller.token, body: { price: 23000 } });
+  const buyerAlerts = await call('GET', '/notifications?category=offers', { token: buyerToken });
+  check(buyerAlerts.body.total >= 1, 'the buyer heard about the new offer', buyerAlerts.body);
+
+  const readAll = await call('POST', '/notifications/read-all', { token: saver.token, body: {} });
+  check(readAll.status === 201, 'read-all answers', readAll);
+  const afterRead = await call('GET', '/notifications/counts', { token: saver.token });
+  check(afterRead.body.all === 0, 'nothing unread after read-all', afterRead.body);
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);

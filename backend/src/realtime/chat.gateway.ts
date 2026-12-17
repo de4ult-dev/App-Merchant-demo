@@ -18,6 +18,7 @@ import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-pr
 import { ChatsService } from '../chats/chats.service';
 import { GroupsService, MERCHANT_GROUP } from '../groups/groups.service';
 import { FeedService, audiencesFor } from '../feed/feed.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 
 const roomFor = (chatId: string) => `chat:${chatId}`;
@@ -45,6 +46,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     private readonly chats: ChatsService,
     private readonly groups: GroupsService,
     private readonly feed: FeedService,
+    private readonly notifications: NotificationsService,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel(MerchantProfile.name)
     private readonly profiles: Model<MerchantProfileDocument>,
@@ -87,6 +89,10 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     this.feed.setPublisher((audience, payload) => {
       this.server.to(`feed:${audience}`).emit('feed:announcement', payload);
     });
+    // Every signed-in socket sits in its own room, which is where a notification lands.
+    this.notifications.setPublisher((recipientId, payload) => {
+      this.server.to(`user:${recipientId}`).emit('notification:new', payload);
+    });
   }
 
   async handleConnection(socket: Socket): Promise<void> {
@@ -98,6 +104,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
       const profile = await this.profiles.findOne({ user: user.id }).select('status').lean();
       merchantStatus = profile?.status ?? null;
     }
+    await socket.join(`user:${user.id}`);
     socket.emit('session', { userId: user.id, role: user.role, merchantStatus });
   }
 
