@@ -159,8 +159,27 @@ export class MerchantsService {
         { field: 'body', message: 'send at least one field to update' },
       ]);
     }
+
+    // Screen 27: changing what identifies the shop sends an approved account back to
+    // review. Prices stay visible meanwhile; trading waits until an admin looks again.
+    const sensitive = ['shopNameAr', 'shopNameEn', 'commercialRegistryNumber'] as const;
+    const touched = sensitive.filter(
+      (field) => fields[field] !== undefined && fields[field] !== (profile as any)[field],
+    );
+    const sentBackToReview = (profile as any).status === 'approved' && touched.length > 0;
+    if (sentBackToReview) {
+      fields.status = 'under_review';
+      fields.statusReason = 'عدّلت بيانات المحل، فالحساب رجع للمراجعة تاني';
+      fields.reviewedAt = null;
+      fields.reviewedBy = null;
+    }
+
     const updated = await this.profiles.findByIdAndUpdate(profile._id, { $set: fields }, { new: true }).lean();
-    return { merchant: await this.serialize(updated) };
+    return {
+      merchant: await this.serialize(updated),
+      sentBackToReview,
+      reviewFields: touched,
+    };
   }
 
   async updateSettings(userId: string, dto: UpdateSettingsDto) {

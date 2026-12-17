@@ -368,6 +368,17 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
     me.body.steps,
   );
 
+  // --- review again on a shop change (patch 0018) ---
+  const areaOnly = await call('PATCH', '/merchants/me', { token: seller.token, body: { area: 'مدينة نصر' } });
+  check(areaOnly.body.sentBackToReview === false && areaOnly.body.merchant.status === 'approved', 'changing the area keeps the account approved', areaOnly.body);
+
+  const renamed = await call('PATCH', '/merchants/me', { token: seller.token, body: { shopNameAr: 'الحرية فون وموبايلات' } });
+  check(renamed.body.sentBackToReview === true && renamed.body.merchant.status === 'under_review', 'changing the shop name sends it back to review', renamed.body);
+  const blocked = await call('POST', '/market/posts', { token: seller.token, body: { type: 'sale', brand: 'Samsung', model: 'Galaxy A55', price: 20000 } });
+  check(blocked.status === 403, 'and trading waits while under review', blocked.status);
+  const pricesWhileWaiting = await call('GET', '/market-prices', { token: seller.token });
+  check(pricesWhileWaiting.status === 200, 'prices stay readable meanwhile', pricesWhileWaiting.status);
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);
