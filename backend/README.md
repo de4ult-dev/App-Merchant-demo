@@ -97,6 +97,16 @@ npm start                   # http://localhost:4000
 - Swagger UI: <http://localhost:4000/docs> (the JSON is at `/docs-json`)
 - Health: <http://localhost:4000/health>
 - `npm run seed -- --reset` wipes the demo collections first and rebuilds the world from scratch.
+- `npm run seed:demo` fills the app with the **rich demo data**: 9 brands and 25 models with
+  colours and specs, four distributors pricing hundreds of variants, merchants in every review
+  state, buyer requests with competing offers, picked deals with chats (pictures and a voice
+  note), market posts, news in all four tabs, follows, saved items, notifications, support
+  threads and a busy market room. It prints the sign-in numbers for each kind of account.
+  Safe to run twice: every row has a stable id, so a second run refreshes the demo instead of
+  doubling it. `npm run seed:demo:dev` runs it from TypeScript.
+- `node smoke-demo.mjs` (after `npm run seed:demo`, with the server up) walks the demo data over
+  real HTTP: the market range, the inheritance rule, today's moves, the chat with its voice
+  note, the feed, the room and the admin side.
 - `npm run start:dev` runs `nest start --watch`.
 - `npm run seed:dev` seeds straight from TypeScript with `ts-node`.
 - On boot the server creates one **super admin** if the database has none, using `ADMIN_MOBILE` and

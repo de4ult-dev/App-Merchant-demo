@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { SeedService } from './seed.service';
+import { DemoSeedService } from './demo/demo-seed.service';
 import { EnsureSuperAdmin } from './ensure-super-admin';
 import { RequestsModule } from '../requests/requests.module';
 import { ChatsModule } from '../chats/chats.module';
@@ -15,6 +16,15 @@ import { DeviceSession, DeviceSessionSchema } from '../schemas/device-session.sc
 import { OtpCode, OtpCodeSchema } from '../schemas/otp-code.schema';
 import { PhoneModel, PhoneModelSchema } from '../catalog/phone-model.schema';
 import { DistributorPrice, DistributorPriceSchema } from '../distributor/distributor-price.schema';
+import { PriceSnapshot, PriceSnapshotSchema } from '../distributor/price-snapshot.schema';
+import { MarketPost, MarketPostSchema } from '../schemas/market-post.schema';
+import { Announcement, AnnouncementSchema } from '../feed/announcement.schema';
+import { SavedItem, SavedItemSchema } from '../schemas/saved-item.schema';
+import { BrandFollow, BrandFollowSchema, ModelFollow, ModelFollowSchema } from '../schemas/follow.schema';
+import { Notification, NotificationSchema } from '../schemas/notification.schema';
+import { SupportMessage, SupportMessageSchema } from '../schemas/support-message.schema';
+import { LegalAcceptance, LegalAcceptanceSchema } from '../schemas/legal-acceptance.schema';
+import { GroupMessage, GroupMessageSchema } from '../groups/group-message.schema';
 
 @Module({
   imports: [
@@ -31,9 +41,19 @@ import { DistributorPrice, DistributorPriceSchema } from '../distributor/distrib
       { name: OtpCode.name, schema: OtpCodeSchema },
       { name: PhoneModel.name, schema: PhoneModelSchema },
       { name: DistributorPrice.name, schema: DistributorPriceSchema },
+      { name: PriceSnapshot.name, schema: PriceSnapshotSchema },
+      { name: MarketPost.name, schema: MarketPostSchema },
+      { name: Announcement.name, schema: AnnouncementSchema },
+      { name: SavedItem.name, schema: SavedItemSchema },
+      { name: ModelFollow.name, schema: ModelFollowSchema },
+      { name: BrandFollow.name, schema: BrandFollowSchema },
+      { name: Notification.name, schema: NotificationSchema },
+      { name: SupportMessage.name, schema: SupportMessageSchema },
+      { name: LegalAcceptance.name, schema: LegalAcceptanceSchema },
+      { name: GroupMessage.name, schema: GroupMessageSchema },
     ]),
   ],
-  providers: [SeedService, EnsureSuperAdmin],
-  exports: [SeedService, EnsureSuperAdmin],
+  providers: [SeedService, DemoSeedService, EnsureSuperAdmin],
+  exports: [SeedService, DemoSeedService, EnsureSuperAdmin],
 })
 export class SeedModule {}

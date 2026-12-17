@@ -14,7 +14,9 @@
     "seed": "node dist/seed/run-seed.js",
     "seed:dev": "ts-node src/seed/run-seed.ts",
     "typecheck": "tsc --noEmit",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "seed:demo": "node dist/seed/run-demo-seed.js",
+    "seed:demo:dev": "ts-node src/seed/run-demo-seed.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.6",
