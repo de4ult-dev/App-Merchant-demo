@@ -57,6 +57,8 @@ export class AppConfig {
     maxUploadBytes: number;
     publicBaseUrl: string;
   };
+  /** Reconcile the database's indexes with the schemas on every boot. */
+  readonly syncIndexes: boolean;
   readonly digest: {
     enabled: boolean;
     hour: number;
@@ -118,6 +120,9 @@ export class AppConfig {
       maxUploadBytes: numberFrom(config, 'UPLOAD_MAX_BYTES', 5 * 1024 * 1024),
       publicBaseUrl: config.get<string>('PUBLIC_BASE_URL') ?? `http://localhost:${this.port}`,
     };
+
+    const syncFlag = (config.get<string>('SYNC_INDEXES') ?? 'true').trim().toLowerCase();
+    this.syncIndexes = syncFlag !== 'false' && syncFlag !== '0' && syncFlag !== 'off';
 
     // "اتغيّر النهارده" resets at midnight here, not at the server's midnight.
     const timeZone = config.get<string>('APP_TIMEZONE') ?? 'Africa/Cairo';

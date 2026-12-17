@@ -72,7 +72,9 @@ export interface ApiResponse {
   body: any;
 }
 
-export async function startServer(): Promise<TestServer> {
+export async function startServer(
+  options: { dropDatabase?: boolean } = {},
+): Promise<TestServer> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication();
   const config = app.get(AppConfig);
@@ -80,7 +82,8 @@ export async function startServer(): Promise<TestServer> {
 
   await app.init();
   const connection = app.get<Connection>(getConnectionToken());
-  await connection.dropDatabase();
+  // A suite that has to inspect a database it built by hand keeps it.
+  if (options.dropDatabase !== false) await connection.dropDatabase();
   await app.get(EnsureSuperAdmin).run();
 
   await app.listen(0, '127.0.0.1');
