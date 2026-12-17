@@ -4,6 +4,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DistributorService } from './distributor.service';
 import {
   AdminSellingPriceQueryDto,
+  ChangesQueryDto,
+  HistoryQueryDto,
   CreateDistributorDto,
   MarketQueryDto,
   SetSellingPriceDto,
@@ -99,6 +101,35 @@ export class MarketPricesController {
   })
   list(@Query() query: MarketQueryDto) {
     return this.distributor.market(query);
+  }
+
+  @Get('changes/today')
+  @ApiOperation({
+    summary: 'What moved today, biggest move first',
+    description:
+      'Per model: the market low at the start of the day, the market low now, the delta and ' +
+      'the direction. Filter with direction=up or down. This is screen 18.',
+  })
+  changes(@Query() query: ChangesQueryDto) {
+    return this.distributor.changesToday(query);
+  }
+
+  @Get('summary')
+  @ApiOperation({
+    summary: 'The three counters on the price page header',
+    description: 'How many models changed today, how many went up, how many went down, and the last update.',
+  })
+  summary() {
+    return this.distributor.summary();
+  }
+
+  @Get(':phoneModelId/history')
+  @ApiOperation({ summary: 'Per-day price history for one model' })
+  history(
+    @Param('phoneModelId', new ParseObjectIdPipe('phoneModelId')) phoneModelId: string,
+    @Query() query: HistoryQueryDto,
+  ) {
+    return this.distributor.history(phoneModelId, query.days ?? 30);
   }
 
   @Get(':phoneModelId')

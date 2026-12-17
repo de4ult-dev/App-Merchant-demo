@@ -17,6 +17,7 @@ import { CatalogModule } from './catalog/catalog.module';
 import { GroupsModule } from './groups/groups.module';
 import { FeedModule } from './feed/feed.module';
 import { SavedModule } from './saved/saved.module';
+import { FollowingModule } from './following/following.module';
 import { DistributorModule } from './distributor/distributor.module';
 import { SeedModule } from './seed/seed.module';
 import { HealthController } from './app.controller';
@@ -45,6 +46,7 @@ import { HealthController } from './app.controller';
     GroupsModule,
     FeedModule,
     SavedModule,
+    FollowingModule,
     DistributorModule,
     SeedModule,
   ],

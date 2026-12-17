@@ -1,12 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
   Length,
   Max,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -108,4 +110,41 @@ export class MarketQueryDto {
   @Min(1)
   @Max(50)
   limit: number = 20;
+}
+
+export class ChangesQueryDto {
+  @ApiPropertyOptional({ enum: ['all', 'up', 'down'], default: 'all' })
+  @IsOptional()
+  @IsIn(['all', 'up', 'down'])
+  direction?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-17', description: 'Day to report, defaults to today' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date?: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiPropertyOptional({ default: 20, maximum: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
+}
+
+export class HistoryQueryDto {
+  @ApiPropertyOptional({ default: 30, maximum: 365 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  days?: number;
 }

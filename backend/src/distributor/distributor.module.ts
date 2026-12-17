@@ -8,6 +8,7 @@ import {
 } from './distributor.controller';
 import { DistributorService } from './distributor.service';
 import { DistributorPrice, DistributorPriceSchema } from './distributor-price.schema';
+import { PriceSnapshot, PriceSnapshotSchema } from './price-snapshot.schema';
 import { CatalogModule } from '../catalog/catalog.module';
 import { User, UserSchema } from '../schemas/user.schema';
 
@@ -16,6 +17,7 @@ import { User, UserSchema } from '../schemas/user.schema';
     CatalogModule,
     MongooseModule.forFeature([
       { name: DistributorPrice.name, schema: DistributorPriceSchema },
+      { name: PriceSnapshot.name, schema: PriceSnapshotSchema },
       { name: User.name, schema: UserSchema },
     ]),
   ],

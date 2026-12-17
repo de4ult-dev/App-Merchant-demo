@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { DistributorPrice, DistributorPriceDocument } from './distributor-price.schema';
+import { PriceSnapshot, PriceSnapshotDocument } from './price-snapshot.schema';
 import { User, UserDocument } from '../schemas/user.schema';
 import { CatalogService } from '../catalog/catalog.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
@@ -10,15 +11,25 @@ import { conflict, notFound } from '../common/api-error';
 import { normalizeMobile } from '../auth/otp/otp.service';
 import {
   AdminSellingPriceQueryDto,
+  ChangesQueryDto,
   MarketQueryDto,
   SetSellingPriceDto,
 } from './dto/distributor.dto';
+
+/** The app counts a day from midnight UTC; the screen says "آخر تحديث 12 الصبح". */
+function startOfDay(date: Date): Date {
+  const copy = new Date(date);
+  copy.setUTCHours(0, 0, 0, 0);
+  return copy;
+}
 
 @Injectable()
 export class DistributorService {
   constructor(
     @InjectModel(DistributorPrice.name)
     private readonly prices: Model<DistributorPriceDocument>,
+    @InjectModel(PriceSnapshot.name)
+    private readonly snapshots: Model<PriceSnapshotDocument>,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     private readonly catalog: CatalogService,
   ) {}
@@ -105,7 +116,11 @@ export class DistributorService {
    */
   async setSellingPrice(user: AuthUser, phoneModelId: string, dto: SetSellingPriceDto) {
     const model = await this.catalog.getOne(phoneModelId).catch(() => null);
-    if (!model) throw notFound('PHONE_MODEL_NOT_FOUND', 'No phone model with this id');
+    if (!model) throw notFound('PHONE_MODEL_NOT_FOUND', 'مفيش موديل بالرقم ده');
+
+    const before = await this.prices
+      .findOne({ distributor: user.id, phoneModel: new Types.ObjectId(phoneModelId) })
+      .lean();
 
     const updated = await this.prices.findOneAndUpdate(
       { distributor: user.id, phoneModel: new Types.ObjectId(phoneModelId) },
@@ -119,6 +134,20 @@ export class DistributorService {
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
+
+    // Only a real move is history: saving the same number again is not a price change.
+    const previousPrice = before ? before.sellingPrice : null;
+    if (previousPrice === null || previousPrice !== dto.sellingPrice) {
+      await this.snapshots.create({
+        phoneModel: new Types.ObjectId(phoneModelId),
+        distributor: new Types.ObjectId(user.id),
+        price: dto.sellingPrice,
+        previousPrice,
+        currency: updated.currency,
+        recordedAt: new Date(),
+        changedBy: new Types.ObjectId(user.id),
+      });
+    }
 
     return {
       distributorPrice: {
@@ -265,5 +294,178 @@ export class DistributorService {
       brand: model.brand,
       model: model.modelName,
     };
+  }
+
+  // --- the price side the app reads: today against yesterday ---
+
+  /**
+   * The market low per model at the start of the day and now, for the models that
+   * moved today. A distributor that has not priced anything today opens at its
+   * current price, which is what keeps an unchanged competitor from looking like a move.
+   */
+  private async todayMoves(since: Date) {
+    const snapshots = await this.snapshots
+      .find({ recordedAt: { $gte: since } })
+      .sort({ recordedAt: 1 })
+      .lean();
+    if (!snapshots.length) return [];
+
+    const modelIds = [...new Set(snapshots.map((snap) => String(snap.phoneModel)))];
+    const current = await this.prices
+      .find({ phoneModel: { $in: modelIds.map((id) => new Types.ObjectId(id)) } })
+      .lean();
+
+    const currentByModel = new Map<string, any[]>();
+    for (const row of current as any[]) {
+      const key = String(row.phoneModel);
+      const list = currentByModel.get(key) ?? [];
+      list.push(row);
+      currentByModel.set(key, list);
+    }
+
+    const openingByDistributor = new Map<string, Map<string, number>>();
+    const lastChange = new Map<string, Date>();
+    for (const snap of snapshots as any[]) {
+      const model = String(snap.phoneModel);
+      const distributor = String(snap.distributor);
+      const perDistributor = openingByDistributor.get(model) ?? new Map<string, number>();
+      if (!perDistributor.has(distributor)) {
+        perDistributor.set(distributor, snap.previousPrice ?? snap.price);
+      }
+      openingByDistributor.set(model, perDistributor);
+      lastChange.set(model, snap.recordedAt);
+    }
+
+    return modelIds
+      .map((model) => {
+        const rows = currentByModel.get(model) ?? [];
+        const perDistributor = openingByDistributor.get(model) ?? new Map<string, number>();
+        let openLow: number | null = null;
+        let currentLow: number | null = null;
+        let currency = 'EGP';
+        for (const row of rows) {
+          const opening = perDistributor.has(String(row.distributor))
+            ? (perDistributor.get(String(row.distributor)) as number)
+            : row.sellingPrice;
+          openLow = openLow === null ? opening : Math.min(openLow, opening);
+          currentLow = currentLow === null ? row.sellingPrice : Math.min(currentLow, row.sellingPrice);
+          currency = row.currency ?? currency;
+        }
+        const delta = openLow === null || currentLow === null ? 0 : currentLow - openLow;
+        return {
+          phoneModelId: model,
+          openLow,
+          currentLow,
+          delta,
+          direction: delta > 0 ? 'up' : delta < 0 ? 'down' : 'same',
+          currency,
+          changedAt: lastChange.get(model) ?? null,
+        };
+      })
+      .filter((move) => move.openLow !== null && move.currentLow !== null);
+  }
+
+  /** Screen 18: what moved today, biggest move first, filterable by direction. */
+  async changesToday(query: ChangesQueryDto) {
+    const since = startOfDay(query.date ? new Date(query.date) : new Date());
+    const direction = query.direction ?? 'all';
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+
+    const moves = (await this.todayMoves(since))
+      .filter((move) => (direction === 'all' ? true : move.direction === direction))
+      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+    const pageRows = moves.slice((page - 1) * limit, (page - 1) * limit + limit);
+    const briefs = await Promise.all(
+      pageRows.map((move) => this.catalog.getOne(move.phoneModelId).catch(() => null)),
+    );
+
+    return {
+      date: since.toISOString().slice(0, 10),
+      page,
+      limit,
+      total: moves.length,
+      changed: moves.length,
+      up: moves.filter((move) => move.direction === 'up').length,
+      down: moves.filter((move) => move.direction === 'down').length,
+      changes: pageRows.map((move, index) => ({
+        phoneModel: (briefs[index] as any)?.phoneModel ?? { id: move.phoneModelId },
+        openPrice: move.openLow,
+        currentPrice: move.currentLow,
+        delta: move.delta,
+        direction: move.direction,
+        currency: move.currency,
+        changedAt: move.changedAt,
+      })),
+    };
+  }
+
+  /** The three counters and the stamp on the price page header. */
+  async summary() {
+    const moves = await this.todayMoves(startOfDay(new Date()));
+    const last = await this.prices.findOne().sort({ updatedAt: -1 }).lean();
+    return {
+      changedToday: moves.length,
+      up: moves.filter((move) => move.direction === 'up').length,
+      down: moves.filter((move) => move.direction === 'down').length,
+      lastUpdatedAt: last ? (last as any).updatedAt : null,
+    };
+  }
+
+  /** Per-day history for one model, newest day first. */
+  async history(phoneModelId: string, days: number) {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const rows = await this.snapshots.aggregate([
+      {
+        $match: {
+          phoneModel: new Types.ObjectId(phoneModelId),
+          recordedAt: { $gte: since },
+        },
+      },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$recordedAt' } },
+          low: { $min: '$price' },
+          high: { $max: '$price' },
+          changes: { $sum: 1 },
+          lastAt: { $max: '$recordedAt' },
+        },
+      },
+      { $sort: { _id: -1 } },
+    ]);
+    return {
+      phoneModelId,
+      days,
+      series: rows.map((row: any) => ({
+        date: row._id,
+        low: row.low,
+        high: row.high,
+        changes: row.changes,
+        lastAt: row.lastAt,
+      })),
+    };
+  }
+
+  /** Everything that moved today, for the follow list to read the deltas from. */
+  async todayMovesAll() {
+    return this.todayMoves(startOfDay(new Date()));
+  }
+
+  /** The current market low per model, including models that did not move today. */
+  async marketLowsFor(phoneModelIds: string[]) {
+    if (!phoneModelIds.length) return new Map<string, { low: number; currency: string }>();
+    const rows = await this.prices
+      .find({ phoneModel: { $in: phoneModelIds.map((id) => new Types.ObjectId(id)) } })
+      .lean();
+    const lows = new Map<string, { low: number; currency: string }>();
+    for (const row of rows as any[]) {
+      const key = String(row.phoneModel);
+      const current = lows.get(key);
+      if (!current || row.sellingPrice < current.low) {
+        lows.set(key, { low: row.sellingPrice, currency: row.currency });
+      }
+    }
+    return lows;
   }
 }

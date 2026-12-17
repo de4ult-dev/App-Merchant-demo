@@ -151,6 +151,57 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const anonymous = await call('GET', '/saved');
   check(anonymous.status === 401, 'no token is a 401', anonymous.status);
 
+  // --- price history, change-today and follows (patch 0010) ---
+  const model = await call('POST', '/admin/phone-models', {
+    token: adminToken,
+    body: { brand: 'Samsung', model: 'Galaxy A55', specs: { ramGb: 8, storageOptionsGb: [128, 256] } },
+  });
+  check(model.status === 201, 'admin added a phone model', model);
+  const modelId = model.body.phoneModel?.id ?? model.body.model?.id ?? model.body.id;
+
+  const distributor = await call('POST', '/admin/distributors', {
+    token: adminToken,
+    body: { mobile: '+201110000004', companyName: 'شركة الأسعار' },
+  });
+  check(distributor.status === 201, 'admin made a distributor', distributor);
+  const distributorToken = await signIn('+201110000004', 'Distributor');
+
+  const priced = await call('PUT', `/distributor/selling-prices/${modelId}`, {
+    token: distributorToken,
+    body: { sellingPrice: 25000 },
+  });
+  check(priced.status === 200, 'distributor set 25000', priced);
+  await call('PUT', `/distributor/selling-prices/${modelId}`, { token: distributorToken, body: { sellingPrice: 25000 } });
+  const moved = await call('PUT', `/distributor/selling-prices/${modelId}`, {
+    token: distributorToken,
+    body: { sellingPrice: 24500 },
+  });
+  check(moved.status === 200, 'distributor moved it to 24500', moved);
+
+  const history = await call('GET', `/market-prices/${modelId}/history?days=7`, { token: saver.token });
+  check(history.body.series.length === 1 && history.body.series[0].changes === 2, 'history keeps the two real moves only', history.body);
+
+  const changes = await call('GET', '/market-prices/changes/today', { token: saver.token });
+  check(changes.body.down === 1 && changes.body.up === 0, 'change today counts one drop', changes.body);
+  const move = changes.body.changes[0];
+  check(move.openPrice === 25000 && move.currentPrice === 24500 && move.delta === -500, 'the move reads as -500', move);
+
+  const summary = await call('GET', '/market-prices/summary', { token: saver.token });
+  check(summary.body.changedToday === 1 && Boolean(summary.body.lastUpdatedAt), 'summary counters answer', summary.body);
+
+  const followed = await call('PUT', `/following/models/${modelId}`, { token: saver.token, body: { alertThreshold: 500 } });
+  check(followed.status === 200 && followed.body.alertThreshold === 500, 'merchant followed the model with a threshold', followed.body);
+  const following = await call('GET', '/following', { token: saver.token });
+  check(
+    following.body.counts.models === 1 && following.body.models[0].todayDelta === -500 && following.body.models[0].direction === 'down',
+    'the follow row carries today move',
+    following.body.models[0],
+  );
+  const brand = await call('PUT', '/following/brands/Samsung', { token: saver.token, body: { notify: true } });
+  check(brand.status === 200, 'merchant followed the brand', brand);
+  const withBrand = await call('GET', '/following', { token: saver.token });
+  check(withBrand.body.brands[0].changedToday === 1, 'the brand row counts today moves', withBrand.body.brands[0]);
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);
