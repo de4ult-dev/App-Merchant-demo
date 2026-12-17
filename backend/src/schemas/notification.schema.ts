@@ -9,6 +9,7 @@ export const NOTIFICATION_TYPES = [
   'account_status',
   'mention',
   'support_reply',
+  'daily_digest',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

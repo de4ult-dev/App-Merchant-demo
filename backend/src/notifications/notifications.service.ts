@@ -26,6 +26,7 @@ const CATEGORY_OF: Record<NotificationType, NotificationCategory> = {
   account_status: 'account',
   mention: 'mentions',
   support_reply: 'messages',
+  daily_digest: 'prices',
 };
 
 export function serializeNotification(notification: any) {
@@ -109,7 +110,7 @@ export class NotificationsService {
     });
 
     const settings = await this.settingsFor(recipient);
-    if (this.categoryEnabled(settings, category) && !inQuietHours(settings)) {
+    if (this.categoryEnabled(settings, category, input.type) && !inQuietHours(settings)) {
       this.publisher?.(recipient, { notification: serializeNotification(created.toObject()) });
     }
     return created;
@@ -200,8 +201,15 @@ export class NotificationsService {
     return (profile as any)?.settings ?? null;
   }
 
-  private categoryEnabled(settings: any, category: NotificationCategory): boolean {
+  private categoryEnabled(
+    settings: any,
+    category: NotificationCategory,
+    type?: NotificationType,
+  ): boolean {
     const notifications = settings?.notifications ?? {};
+    // The morning summary has its own switch on screen 28; the price alerts switch
+    // does not silence it, and it does not silence the alerts.
+    if (type === 'daily_digest') return notifications.dailyDigest !== false;
     switch (category) {
       case 'prices':
         return notifications.prices !== false;

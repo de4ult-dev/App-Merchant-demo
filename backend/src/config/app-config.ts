@@ -54,6 +54,12 @@ export class AppConfig {
     maxUploadBytes: number;
     publicBaseUrl: string;
   };
+  readonly digest: {
+    enabled: boolean;
+    hour: number;
+    timezone: string;
+    tickSeconds: number;
+  };
 
   constructor(config: ConfigService) {
     this.nodeEnv = config.get<string>('NODE_ENV') ?? 'development';
@@ -109,6 +115,22 @@ export class AppConfig {
       localDir: config.get<string>('STORAGE_LOCAL_DIR') ?? './storage',
       maxUploadBytes: numberFrom(config, 'UPLOAD_MAX_BYTES', 5 * 1024 * 1024),
       publicBaseUrl: config.get<string>('PUBLIC_BASE_URL') ?? `http://localhost:${this.port}`,
+    };
+
+    // The morning summary, screen 28: "ملخص الصبح (كل يوم 9:00)". Off in tests unless a
+    // test asks for it, so a suite never races the clock.
+    const digestFlag = (config.get<string>('DIGEST_ENABLED') ?? (this.isTest ? 'false' : 'true'))
+      .trim()
+      .toLowerCase();
+    const digestHour = numberFrom(config, 'DIGEST_HOUR', 9);
+    if (!Number.isInteger(digestHour) || digestHour < 0 || digestHour > 23) {
+      throw new Error('DIGEST_HOUR must be an hour from 0 to 23');
+    }
+    this.digest = {
+      enabled: digestFlag !== 'false' && digestFlag !== '0' && digestFlag !== 'off',
+      hour: digestHour,
+      timezone: config.get<string>('DIGEST_TIMEZONE') ?? 'Africa/Cairo',
+      tickSeconds: Math.max(1, numberFrom(config, 'DIGEST_TICK_SECONDS', 60)),
     };
   }
 }

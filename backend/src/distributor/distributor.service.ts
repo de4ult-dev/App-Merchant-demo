@@ -434,7 +434,7 @@ export class DistributorService {
    * moved today. A distributor that has not priced anything today opens at its
    * current price, which is what keeps an unchanged competitor from looking like a move.
    */
-  private async todayMoves(since: Date) {
+  async movesSince(since: Date) {
     const snapshots = await this.snapshots
       .find({ recordedAt: { $gte: since } })
       .sort({ recordedAt: 1 })
@@ -508,7 +508,7 @@ export class DistributorService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
 
-    const moves = (await this.todayMoves(since))
+    const moves = (await this.movesSince(since))
       .filter((move) => (direction === 'all' ? true : move.direction === direction))
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
 
@@ -539,7 +539,7 @@ export class DistributorService {
 
   /** The three counters and the stamp on the price page header. */
   async summary() {
-    const moves = await this.todayMoves(startOfDay(new Date()));
+    const moves = await this.movesSince(startOfDay(new Date()));
     const last = await this.prices.findOne().sort({ updatedAt: -1 }).lean();
     return {
       changedToday: moves.length,
@@ -585,7 +585,7 @@ export class DistributorService {
 
   /** Everything that moved today, for the follow list to read the deltas from. */
   async todayMovesAll() {
-    return this.todayMoves(startOfDay(new Date()));
+    return this.movesSince(startOfDay(new Date()));
   }
 
   /** The current market low per model, including models that did not move today. */

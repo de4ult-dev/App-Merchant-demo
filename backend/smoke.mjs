@@ -6,8 +6,8 @@
  *   BASE_URL=http://127.0.0.1:3000 node smoke.mjs
  *
  * It walks the merchant journey, the saved list (patch 0009), and every later patch
- * up to voice notes (patch 0022): a note recorded on a phone uploads, rides a chat
- * message and a market-room post, and reads back as audio on both sides.
+ * up to the morning digest (patch 0023). Set DIGEST_HOUR to the current hour in Cairo
+ * and DIGEST_TICK_SECONDS=2 on the server to watch the digest job fire by itself.
  */
 import { io } from 'socket.io-client';
 
@@ -494,6 +494,41 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
 
   const foreignNote = await call('POST', `/chats/${chatId}/messages`, { token: buyerToken, body: { attachments: [roomUpload.body.attachment.key] } });
   check(foreignNote.status === 403 && foreignNote.body.error.code === 'ATTACHMENT_NOT_YOURS', 'a note uploaded by someone else cannot be sent', foreignNote.body);
+
+  // --- the morning digest (patch 0023) ---
+  // The job runs on its own clock; start the server with DIGEST_HOUR set to the hour
+  // you are running this, and DIGEST_TICK_SECONDS small, to watch it fire.
+  if (!process.env.DIGEST_HOUR) {
+    console.log('  --  digest section skipped (start the server with DIGEST_HOUR to run it)');
+  } else {
+    const movedAgain = await call('PUT', `/distributor/selling-prices/${variantModelId}`, {
+      token: distributorToken,
+      body: { sellingPrice: 33000, colour: 'كحلي', storageGb: 256 },
+    });
+    check(movedAgain.status === 200, 'a distributor moved that price again', movedAgain);
+
+    const follow = await call('PUT', `/following/models/${variantModelId}`, { token: saver.token, body: {} });
+    check(follow.status === 200, 'the merchant follows the model', follow);
+
+    let summary = null;
+    for (let attempt = 0; attempt < 20 && !summary; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const inbox = await call('GET', '/notifications?limit=50', { token: saver.token });
+      summary = (inbox.body.items ?? []).find((item) => item.type === 'daily_digest') ?? null;
+    }
+    check(Boolean(summary), 'the morning summary arrived on its own', summary);
+    check(summary.title.includes('ملخص الصبح'), 'it says what it is', summary.title);
+    check(summary.category === 'prices', 'and sits in the prices tab', summary.category);
+    const mover = (summary.data.movers ?? []).find((entry) => entry.phoneModelId === variantModelId);
+    check(Boolean(mover), 'it names the model that moved', summary.data);
+    check(mover.delta === -500, 'with the move it saw', mover);
+    check(summary.data.changed >= 1 && summary.data.down >= 1, 'and counts the day', summary.data);
+
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const after = await call('GET', '/notifications?limit=50', { token: saver.token });
+    const summaries = (after.body.items ?? []).filter((item) => item.type === 'daily_digest');
+    check(summaries.length === 1, 'once a day, not once a tick', summaries.length);
+  }
 
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
