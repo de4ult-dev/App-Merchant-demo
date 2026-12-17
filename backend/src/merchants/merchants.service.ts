@@ -120,7 +120,22 @@ export class MerchantsService {
   }
 
   async getMine(userId: string) {
-    return { merchant: await this.serialize(await this.findMine(userId)) };
+    const profile = await this.findMine(userId);
+    return { merchant: await this.serialize(profile), steps: this.stepsFor(profile) };
+  }
+
+  /**
+   * The four steps the stepper on screen 16 draws, derived from the status the admin
+   * flow already keeps, so the app never has to invent them.
+   */
+  private stepsFor(profile: any) {
+    const status = profile?.status ?? 'under_review';
+    return {
+      mobileVerified: 'done',
+      applicationReceived: profile ? 'done' : 'pending',
+      registryReview: status === 'under_review' ? 'in_progress' : 'done',
+      marketAccess: status === 'approved' ? 'open' : 'locked',
+    };
   }
 
   async updateMine(userId: string, dto: UpdateMerchantDto) {

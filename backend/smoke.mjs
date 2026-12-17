@@ -353,6 +353,21 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   check(counters.body.rows.postsClosed === 1, 'closed posts are counted', counters.body.rows);
   check(counters.body.rows.unreadNotifications >= 1, 'unread notifications are counted', counters.body.rows);
 
+  // --- market rules acceptance and the review steps (patch 0017) ---
+  const rules = await call('GET', '/legal/market-rules', { token: saver.token });
+  check(rules.status === 200 && rules.body.accepted === false, 'the rules start unaccepted', rules.body);
+  const accepted = await call('POST', '/legal/market-rules/accept', { token: saver.token, body: {} });
+  check(accepted.status === 201 && accepted.body.accepted === true, 'تمام فهمت is recorded', accepted.body);
+  const rulesAfter = await call('GET', '/legal/market-rules', { token: saver.token });
+  check(rulesAfter.body.accepted === true && rulesAfter.body.acceptedVersion === '1.0.0', 'and reads back', rulesAfter.body);
+
+  const me = await call('GET', '/merchants/me', { token: saver.token });
+  check(
+    me.body.steps && me.body.steps.marketAccess === 'open' && me.body.steps.registryReview === 'done',
+    'the review steps say the account is open',
+    me.body.steps,
+  );
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);
