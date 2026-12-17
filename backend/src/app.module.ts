@@ -16,6 +16,7 @@ import { RealtimeModule } from './realtime/realtime.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { GroupsModule } from './groups/groups.module';
 import { FeedModule } from './feed/feed.module';
+import { SavedModule } from './saved/saved.module';
 import { DistributorModule } from './distributor/distributor.module';
 import { SeedModule } from './seed/seed.module';
 import { HealthController } from './app.controller';
@@ -43,6 +44,7 @@ import { HealthController } from './app.controller';
     CatalogModule,
     GroupsModule,
     FeedModule,
+    SavedModule,
     DistributorModule,
     SeedModule,
   ],
