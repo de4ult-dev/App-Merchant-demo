@@ -9,6 +9,8 @@ import { CatalogService } from '../catalog/catalog.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { conflict, notFound } from '../common/api-error';
+import { dayFromDateString, startOfZoneDay, zoneParts } from '../common/utils/day';
+import { AppConfig } from '../config/app-config';
 import { normalizeMobile } from '../auth/otp/otp.service';
 import {
   AdminSellingPriceQueryDto,
@@ -16,13 +18,6 @@ import {
   MarketQueryDto,
   SetSellingPriceDto,
 } from './dto/distributor.dto';
-
-/** The app counts a day from midnight UTC; the screen says "آخر تحديث 12 الصبح". */
-function startOfDay(date: Date): Date {
-  const copy = new Date(date);
-  copy.setUTCHours(0, 0, 0, 0);
-  return copy;
-}
 
 @Injectable()
 export class DistributorService {
@@ -34,7 +29,17 @@ export class DistributorService {
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     private readonly catalog: CatalogService,
     private readonly notifications: NotificationsService,
+    private readonly config: AppConfig,
   ) {}
+
+  /** The app counts a day from midnight in its own timezone, not the server's. */
+  private startOfDay(date: Date): Date {
+    return startOfZoneDay(date, this.config.timezone);
+  }
+
+  private dayKey(date: Date): string {
+    return zoneParts(date, this.config.timezone).dateKey;
+  }
 
   /** A super admin turns an account into a distributor, with the company it prices for. */
   async createDistributor(dto: { mobile: string; companyName: string }) {
@@ -503,7 +508,9 @@ export class DistributorService {
 
   /** Screen 18: what moved today, biggest move first, filterable by direction. */
   async changesToday(query: ChangesQueryDto) {
-    const since = startOfDay(query.date ? new Date(query.date) : new Date());
+    const since = query.date
+      ? dayFromDateString(query.date, this.config.timezone)
+      : this.startOfDay(new Date());
     const direction = query.direction ?? 'all';
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
@@ -518,7 +525,7 @@ export class DistributorService {
     );
 
     return {
-      date: since.toISOString().slice(0, 10),
+      date: this.dayKey(since),
       page,
       limit,
       total: moves.length,
@@ -539,7 +546,7 @@ export class DistributorService {
 
   /** The three counters and the stamp on the price page header. */
   async summary() {
-    const moves = await this.movesSince(startOfDay(new Date()));
+    const moves = await this.movesSince(this.startOfDay(new Date()));
     const last = await this.prices.findOne().sort({ updatedAt: -1 }).lean();
     return {
       changedToday: moves.length,
@@ -561,7 +568,13 @@ export class DistributorService {
       },
       {
         $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$recordedAt' } },
+          _id: {
+            $dateToString: {
+              format: '%Y-%m-%d',
+              date: '$recordedAt',
+              timezone: this.config.timezone,
+            },
+          },
           low: { $min: '$price' },
           high: { $max: '$price' },
           changes: { $sum: 1 },
@@ -585,7 +598,7 @@ export class DistributorService {
 
   /** Everything that moved today, for the follow list to read the deltas from. */
   async todayMovesAll() {
-    return this.movesSince(startOfDay(new Date()));
+    return this.movesSince(this.startOfDay(new Date()));
   }
 
   /** The current market low per model, including models that did not move today. */

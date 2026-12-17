@@ -6,8 +6,9 @@
  *   BASE_URL=http://127.0.0.1:3000 node smoke.mjs
  *
  * It walks the merchant journey, the saved list (patch 0009), and every later patch
- * up to the morning digest (patch 0023). Set DIGEST_HOUR to the current hour in Cairo
- * and DIGEST_TICK_SECONDS=2 on the server to watch the digest job fire by itself.
+ * up to the Cairo day the price screens count from (patch 0024). Set DIGEST_HOUR to
+ * the current hour in Cairo and DIGEST_TICK_SECONDS=2 on the server to watch the
+ * digest job fire by itself.
  */
 import { io } from 'socket.io-client';
 
@@ -529,6 +530,26 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
     const summaries = (after.body.items ?? []).filter((item) => item.type === 'daily_digest');
     check(summaries.length === 1, 'once a day, not once a tick', summaries.length);
   }
+
+  // --- the day the price screens count from (patch 0024) ---
+  const cairoToday = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const todayPage = await call('GET', '/market-prices/changes/today', { token: saver.token });
+  check(todayPage.status === 200 && todayPage.body.date === cairoToday, 'the price page reports the Cairo day', todayPage.body.date);
+  const movedToday = (todayPage.body.changes ?? []).find((row) => row.phoneModel.id === variantModelId);
+  check(Boolean(movedToday), 'a move made today sits on today', todayPage.body.changes?.length);
+  const yesterday = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  const oldPage = await call('GET', `/market-prices/changes/today?date=${yesterday}`, { token: saver.token });
+  check(oldPage.status === 200 && oldPage.body.date === yesterday, 'and a named day reports that day', oldPage.body.date);
 
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {

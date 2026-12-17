@@ -14,54 +14,10 @@ import { PhoneModel, PhoneModelDocument } from '../catalog/phone-model.schema';
 import { DistributorService } from '../distributor/distributor.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AppConfig } from '../config/app-config';
+import { startOfZoneDay, zoneParts } from '../common/utils/day';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MOVERS_IN_BODY = 3;
-
-/** The wall clock in the digest's own timezone, whatever the server is set to. */
-export function localParts(now: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(now);
-  const pick = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? '0');
-  const year = pick('year');
-  const month = pick('month');
-  const day = pick('day');
-  return {
-    year,
-    month,
-    day,
-    hour: pick('hour') % 24,
-    dateKey: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-  };
-}
-
-/** The instant the local day began, so "already sent today" means the merchant's today. */
-export function startOfLocalDay(now: Date, timeZone: string): Date {
-  const { year, month, day } = localParts(now, timeZone);
-  const clock = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(now);
-  const at = (type: string) => Number(clock.find((part) => part.type === type)?.value ?? '0');
-  // How far the zone's clock is ahead of UTC at this moment, in milliseconds.
-  const zoneNow = Date.UTC(at('year'), at('month') - 1, at('day'), at('hour') % 24, at('minute'), at('second'));
-  const offset = zoneNow - (now.getTime() - now.getMilliseconds());
-  return new Date(Date.UTC(year, month - 1, day) - offset);
-}
 
 /**
  * The morning summary the design puts at 9:00 on screen 28: one notification saying
@@ -109,7 +65,7 @@ export class DigestService implements OnModuleInit, OnModuleDestroy {
    * noon does not send a late morning summary, and a tick every minute cannot send two.
    */
   async tick(now: Date = new Date()) {
-    const { hour, dateKey } = localParts(now, this.config.digest.timezone);
+    const { hour, dateKey } = zoneParts(now, this.config.timezone);
     if (hour !== this.config.digest.hour) return { date: dateKey, skipped: 'outside the hour' };
     return this.run(now);
   }
@@ -147,7 +103,7 @@ export class DigestService implements OnModuleInit, OnModuleDestroy {
    * a restart from sending a second one.
    */
   async run(now: Date = new Date()) {
-    const { dateKey } = localParts(now, this.config.digest.timezone);
+    const { dateKey } = zoneParts(now, this.config.timezone);
     const moves = await this.distributor.movesSince(new Date(now.getTime() - DAY_MS));
     const moved = new Map(
       moves.filter((move) => move.delta !== 0).map((move) => [move.phoneModelId, move]),
@@ -156,7 +112,7 @@ export class DigestService implements OnModuleInit, OnModuleDestroy {
     const recipients = await this.people();
     if (!moved.size) return { date: dateKey, changed: 0, candidates: recipients.length, sent: 0 };
 
-    const dayStart = startOfLocalDay(now, this.config.digest.timezone);
+    const dayStart = startOfZoneDay(now, this.config.timezone);
     let sent = 0;
 
     for (const recipient of recipients) {

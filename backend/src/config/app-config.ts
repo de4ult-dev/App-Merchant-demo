@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { durationToSeconds } from '../common/utils/duration';
+import { isKnownTimeZone } from '../common/utils/day';
 
 function required(config: ConfigService, name: string): string {
   const value = config.get<string>(name);
@@ -48,6 +49,8 @@ export class AppConfig {
     resendCooldownSeconds: number;
   };
   readonly admin: { name: string; mobile: string; email: string };
+  /** The app's own clock: the day the price screens count from, and the digest's hour. */
+  readonly timezone: string;
   readonly storage: {
     driver: 'local' | 'r2';
     localDir: string;
@@ -57,7 +60,6 @@ export class AppConfig {
   readonly digest: {
     enabled: boolean;
     hour: number;
-    timezone: string;
     tickSeconds: number;
   };
 
@@ -117,6 +119,13 @@ export class AppConfig {
       publicBaseUrl: config.get<string>('PUBLIC_BASE_URL') ?? `http://localhost:${this.port}`,
     };
 
+    // "اتغيّر النهارده" resets at midnight here, not at the server's midnight.
+    const timeZone = config.get<string>('APP_TIMEZONE') ?? 'Africa/Cairo';
+    if (!isKnownTimeZone(timeZone)) {
+      throw new Error(`APP_TIMEZONE is not a timezone the runtime knows: ${timeZone}`);
+    }
+    this.timezone = timeZone;
+
     // The morning summary, screen 28: "ملخص الصبح (كل يوم 9:00)". Off in tests unless a
     // test asks for it, so a suite never races the clock.
     const digestFlag = (config.get<string>('DIGEST_ENABLED') ?? (this.isTest ? 'false' : 'true'))
@@ -129,7 +138,6 @@ export class AppConfig {
     this.digest = {
       enabled: digestFlag !== 'false' && digestFlag !== '0' && digestFlag !== 'off',
       hour: digestHour,
-      timezone: config.get<string>('DIGEST_TIMEZONE') ?? 'Africa/Cairo',
       tickSeconds: Math.max(1, numberFrom(config, 'DIGEST_TICK_SECONDS', 60)),
     };
   }
