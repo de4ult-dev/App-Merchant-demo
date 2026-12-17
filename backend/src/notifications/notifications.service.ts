@@ -25,6 +25,7 @@ const CATEGORY_OF: Record<NotificationType, NotificationCategory> = {
   news: 'news',
   account_status: 'account',
   mention: 'mentions',
+  support_reply: 'messages',
 };
 
 export function serializeNotification(notification: any) {

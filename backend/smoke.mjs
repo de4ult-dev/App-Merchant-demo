@@ -379,6 +379,20 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const pricesWhileWaiting = await call('GET', '/market-prices', { token: seller.token });
   check(pricesWhileWaiting.status === 200, 'prices stay readable meanwhile', pricesWhileWaiting.status);
 
+  // --- the support thread (patch 0019) ---
+  const supportSent = await call('POST', '/support/messages', { token: saver.token, body: { body: 'مش لاقي عرضي في السوق' } });
+  check(supportSent.status === 201 && supportSent.body.message.from === 'merchant', 'the merchant wrote to support', supportSent.body);
+  const inbox = await call('GET', '/admin/support', { token: adminToken });
+  check(inbox.status === 200 && inbox.body.count >= 1, 'the admin inbox has it', inbox.body);
+  const adminThread = inbox.body.threads[0];
+  const supportReply = await call('POST', `/admin/support/${adminThread.userId}/reply`, {
+    token: adminToken,
+    body: { body: 'العرض محتاج مراجعة، هيتفتح بكرة' },
+  });
+  check(supportReply.status === 201 && supportReply.body.message.from === 'support', 'the admin answered', supportReply.body);
+  const myThread = await call('GET', '/support/messages', { token: saver.token });
+  check(myThread.body.count >= 2 && myThread.body.messages[1].from === 'support', 'the merchant sees the answer', myThread.body);
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);
