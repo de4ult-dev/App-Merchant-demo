@@ -40,6 +40,37 @@ export class SetSellingPriceDto {
   @IsString()
   @MaxLength(300)
   note?: string | null;
+
+  @ApiPropertyOptional({ example: 'كحلي', description: 'The variant colour; omit for a model-level price' })
+  @IsOptional()
+  @Transform(emptyToNull)
+  @IsString()
+  @MaxLength(30)
+  colour?: string | null;
+
+  @ApiPropertyOptional({ example: 256, description: 'The variant storage in GB; omit for a model-level price' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(4096)
+  storageGb?: number | null;
+}
+
+export class SellingPriceVariantQueryDto {
+  @ApiPropertyOptional({ example: 'كحلي' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  colour?: string;
+
+  @ApiPropertyOptional({ example: 256 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(4096)
+  storageGb?: number;
 }
 
 export class CreateDistributorDto {

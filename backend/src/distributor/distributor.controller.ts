@@ -4,6 +4,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DistributorService } from './distributor.service';
 import {
   AdminSellingPriceQueryDto,
+  SellingPriceVariantQueryDto,
   ChangesQueryDto,
   HistoryQueryDto,
   CreateDistributorDto,
@@ -38,11 +39,11 @@ export class DistributorController {
 
   @Put('selling-prices/:phoneModelId')
   @ApiOperation({
-    summary: 'Set or replace my selling price for a phone model',
+    summary: 'Set or replace my selling price for a model, or for one of its variants',
     description:
-      'The selling price is what the distributor sells at, not a wholesale price. One per phone ' +
-      'model: sending it again replaces the number instead of adding a row. This is the write ' +
-      'path the Excel import will use later.',
+      'The selling price is what the distributor sells at, not a wholesale price. Send colour and ' +
+      'storageGb to price one variant; send neither for the model-level price, which is how every ' +
+      'row written before variants looks. Sending the same variant again replaces the number.',
   })
   set(
     @CurrentUser() user: AuthUser,
@@ -53,12 +54,16 @@ export class DistributorController {
   }
 
   @Delete('selling-prices/:phoneModelId')
-  @ApiOperation({ summary: 'Remove my selling price for a phone model' })
+  @ApiOperation({
+    summary: 'Remove my selling price for a model, or for one of its variants',
+    description: 'Pass colour and storageGb to remove one variant; omit both to remove the model-level price.',
+  })
   remove(
     @CurrentUser() user: AuthUser,
     @Param('phoneModelId', new ParseObjectIdPipe('phoneModelId')) phoneModelId: string,
+    @Query() query: SellingPriceVariantQueryDto,
   ) {
-    return this.distributor.removeSellingPrice(user, phoneModelId);
+    return this.distributor.removeSellingPrice(user, phoneModelId, query);
   }
 }
 

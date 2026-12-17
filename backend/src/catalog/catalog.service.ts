@@ -19,6 +19,7 @@ function serialize(model: any) {
     model: model.modelName,
     aliases: model.aliases ?? [],
     releaseYear: model.releaseYear ?? null,
+    colours: model.colours ?? [],
     specs: {
       screen: model.specs?.screen ?? null,
       chipset: model.specs?.chipset ?? null,
@@ -53,6 +54,7 @@ export class CatalogService {
       aliases: dto.aliases ?? [],
       releaseYear: dto.releaseYear ?? null,
       specs: dto.specs ?? {},
+      colours: dto.colours ?? [],
       createdBy: adminId,
     });
     return { phoneModel: serialize(created.toObject()) };
@@ -66,6 +68,7 @@ export class CatalogService {
     if (dto.model !== undefined) model.modelName = dto.model.trim();
     if (dto.aliases !== undefined) model.aliases = dto.aliases;
     if (dto.releaseYear !== undefined) model.releaseYear = dto.releaseYear;
+    if (dto.colours !== undefined) model.colours = dto.colours;
     if (dto.specs !== undefined) {
       model.specs = { ...(model.specs as any), ...(dto.specs as any) };
       model.markModified('specs');

@@ -104,6 +104,8 @@ export class DistributorService {
       count: rows.length,
       prices: rows.map((row) => ({
         phoneModel: this.modelBrief(row.phoneModel),
+        colour: row.colour ?? null,
+        storageGb: row.storageGb ?? null,
         sellingPrice: row.sellingPrice,
         currency: row.currency,
         note: row.note ?? null,
@@ -120,13 +122,34 @@ export class DistributorService {
     const model = await this.catalog.getOne(phoneModelId).catch(() => null);
     if (!model) throw notFound('PHONE_MODEL_NOT_FOUND', 'مفيش موديل بالرقم ده');
 
+    // A variant is a colour plus a storage. Sending neither keeps the model-level price
+    // that every row written before variants uses.
+    const colour = dto.colour ? String(dto.colour).trim() : null;
+    const storageGb = dto.storageGb ?? null;
+    const variantKey = { colour, storageGb };
+
     const before = await this.prices
-      .findOne({ distributor: user.id, phoneModel: new Types.ObjectId(phoneModelId) })
+      .findOne({
+        distributor: user.id,
+        phoneModel: new Types.ObjectId(phoneModelId),
+        colour,
+        storageGb,
+      })
       .lean();
 
     const updated = await this.prices.findOneAndUpdate(
-      { distributor: user.id, phoneModel: new Types.ObjectId(phoneModelId) },
       {
+        distributor: user.id,
+        phoneModel: new Types.ObjectId(phoneModelId),
+        colour,
+        storageGb,
+      },
+      {
+        $setOnInsert: {
+          distributor: user.id,
+          phoneModel: new Types.ObjectId(phoneModelId),
+          ...variantKey,
+        },
         $set: {
           sellingPrice: dto.sellingPrice,
           currency: dto.currency ?? 'EGP',
@@ -143,6 +166,8 @@ export class DistributorService {
       await this.snapshots.create({
         phoneModel: new Types.ObjectId(phoneModelId),
         distributor: new Types.ObjectId(user.id),
+        colour,
+        storageGb,
         price: dto.sellingPrice,
         previousPrice,
         currency: updated.currency,
@@ -162,6 +187,8 @@ export class DistributorService {
     return {
       distributorPrice: {
         phoneModel: (model as any).phoneModel,
+        colour: updated.colour ?? null,
+        storageGb: updated.storageGb ?? null,
         sellingPrice: updated.sellingPrice,
         currency: updated.currency,
         note: updated.note ?? null,
@@ -170,10 +197,16 @@ export class DistributorService {
     };
   }
 
-  async removeSellingPrice(user: AuthUser, phoneModelId: string) {
+  async removeSellingPrice(
+    user: AuthUser,
+    phoneModelId: string,
+    query: { colour?: string; storageGb?: number } = {},
+  ) {
     const removed = await this.prices.findOneAndDelete({
       distributor: user.id,
       phoneModel: phoneModelId,
+      colour: query.colour ? String(query.colour).trim() : null,
+      storageGb: query.storageGb ?? null,
     });
     if (!removed) {
       throw notFound('SELLING_PRICE_NOT_FOUND', 'You have no selling price for this phone model');
@@ -223,6 +256,67 @@ export class DistributorService {
     };
   }
 
+  /**
+   * The variants of one model with their prices. Every colour and storage the model lists
+   * is here. A variant nobody priced explicitly inherits the price the model already
+   * shows - the model-level price when there is one, otherwise the cheapest priced
+   * variant - and says so with inherited: true, so the app can label it.
+   */
+  private variantSummary(model: any, priced: any[]) {
+    const storageOptions: number[] = model?.specs?.storageOptionsGb ?? [];
+    const colours: string[] = model?.colours ?? [];
+
+    const known = priced.map((row) => ({
+      colour: row._id?.colour ?? row.colour ?? null,
+      storageGb: row._id?.storageGb ?? row.storageGb ?? null,
+      lowestSellingPrice: row.lowestSellingPrice ?? row.sellingPrice ?? null,
+      highestSellingPrice: row.highestSellingPrice ?? row.sellingPrice ?? null,
+      distributorCount: row.distributorCount ?? 1,
+      currency: row.currency ?? null,
+      updatedAt: row.updatedAt ?? null,
+    }));
+
+    // A model with no colours or no storages listed cannot name its variants, so the
+    // priced rows are the whole answer.
+    if (!colours.length || !storageOptions.length) return known;
+
+    const seen = new Set(known.map((row) => `${row.colour ?? ''}|${row.storageGb ?? ''}`));
+    const modelLevel = known.find((row) => row.colour === null && row.storageGb === null) ?? null;
+    const explicit = known.filter((row) => !(row.colour === null && row.storageGb === null));
+    const cheapest = explicit.reduce<any | null>(
+      (best, row) =>
+        row.lowestSellingPrice !== null && (best === null || row.lowestSellingPrice < best.lowestSellingPrice)
+          ? row
+          : best,
+      null,
+    );
+    // The rule the owner set: price one colour and the rest of the colours take the same
+    // price. A variant never comes back empty while the model has any price at all.
+    const fallback = modelLevel ?? cheapest;
+
+    const missing: any[] = [];
+    for (const colour of colours) {
+      for (const storageGb of storageOptions) {
+        if (seen.has(`${colour}|${storageGb}`)) continue;
+        missing.push({
+          colour,
+          storageGb,
+          lowestSellingPrice: fallback?.lowestSellingPrice ?? null,
+          highestSellingPrice: fallback?.highestSellingPrice ?? null,
+          distributorCount: fallback?.distributorCount ?? 0,
+          currency: fallback?.currency ?? null,
+          updatedAt: fallback?.updatedAt ?? null,
+          inherited: Boolean(fallback),
+          inheritedFrom: fallback ? (modelLevel ? 'model' : 'cheapest_variant') : null,
+        });
+      }
+    }
+    return [
+      ...known.map((row) => ({ ...row, inherited: false, inheritedFrom: null })),
+      ...missing,
+    ];
+  }
+
   /** What the app's price page reads: the selling-price range across distributors. */
   async market(query: MarketQueryDto) {
     const search = await this.catalog.search({
@@ -250,6 +344,29 @@ export class DistributorService {
       : [];
     const byModel = new Map(grouped.map((row) => [String(row._id), row]));
 
+    const variantGroups = ids.length
+      ? await this.prices.aggregate([
+          { $match: { phoneModel: { $in: ids } } },
+          {
+            $group: {
+              _id: { phoneModel: '$phoneModel', colour: '$colour', storageGb: '$storageGb' },
+              lowestSellingPrice: { $min: '$sellingPrice' },
+              highestSellingPrice: { $max: '$sellingPrice' },
+              distributorCount: { $sum: 1 },
+              currency: { $first: '$currency' },
+              updatedAt: { $max: '$updatedAt' },
+            },
+          },
+        ])
+      : [];
+    const variantsByModel = new Map<string, any[]>();
+    for (const row of variantGroups as any[]) {
+      const key = String(row._id.phoneModel);
+      const list = variantsByModel.get(key) ?? [];
+      list.push(row);
+      variantsByModel.set(key, list);
+    }
+
     return {
       count: search.phoneModels.length,
       total: search.total,
@@ -258,7 +375,8 @@ export class DistributorService {
       prices: search.phoneModels.map((model: any) => {
         const group = byModel.get(model.id);
         return {
-          phoneModel: { id: model.id, brand: model.brand, model: model.model },
+          phoneModel: { id: model.id, brand: model.brand, model: model.model, colours: model.colours ?? [] },
+          variants: this.variantSummary(model, variantsByModel.get(model.id) ?? []),
           lowestSellingPrice: group ? group.lowestSellingPrice : null,
           highestSellingPrice: group ? group.highestSellingPrice : null,
           distributorCount: group ? group.distributorCount : 0,
@@ -281,6 +399,7 @@ export class DistributorService {
 
     return {
       phoneModel: (model as any).phoneModel,
+      variants: this.variantSummary((model as any).phoneModel, rows as any[]),
       distributorCount: rows.length,
       lowestSellingPrice: rows.length ? rows[0].sellingPrice : null,
       highestSellingPrice: rows.length ? rows[rows.length - 1].sellingPrice : null,
@@ -289,6 +408,8 @@ export class DistributorService {
           companyName: (row.distributor as any)?.companyName ?? null,
           name: (row.distributor as any)?.name ?? null,
         },
+        colour: row.colour ?? null,
+        storageGb: row.storageGb ?? null,
         sellingPrice: row.sellingPrice,
         currency: row.currency,
         note: row.note ?? null,
@@ -333,14 +454,19 @@ export class DistributorService {
       currentByModel.set(key, list);
     }
 
+    // The opening price is tracked per distributor and per variant: one distributor can
+    // price several variants of the same model, and each has its own day-start number.
+    const variantKeyOf = (row: any) =>
+      `${String(row.distributor)}|${row.colour ?? ''}|${row.storageGb ?? ''}`;
+
     const openingByDistributor = new Map<string, Map<string, number>>();
     const lastChange = new Map<string, Date>();
     for (const snap of snapshots as any[]) {
       const model = String(snap.phoneModel);
-      const distributor = String(snap.distributor);
       const perDistributor = openingByDistributor.get(model) ?? new Map<string, number>();
-      if (!perDistributor.has(distributor)) {
-        perDistributor.set(distributor, snap.previousPrice ?? snap.price);
+      const key = variantKeyOf(snap);
+      if (!perDistributor.has(key)) {
+        perDistributor.set(key, snap.previousPrice ?? snap.price);
       }
       openingByDistributor.set(model, perDistributor);
       lastChange.set(model, snap.recordedAt);
@@ -354,8 +480,8 @@ export class DistributorService {
         let currentLow: number | null = null;
         let currency = 'EGP';
         for (const row of rows) {
-          const opening = perDistributor.has(String(row.distributor))
-            ? (perDistributor.get(String(row.distributor)) as number)
+          const opening = perDistributor.has(variantKeyOf(row))
+            ? (perDistributor.get(variantKeyOf(row)) as number)
             : row.sellingPrice;
           openLow = openLow === null ? opening : Math.min(openLow, opening);
           currentLow = currentLow === null ? row.sellingPrice : Math.min(currentLow, row.sellingPrice);

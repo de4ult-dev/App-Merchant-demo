@@ -53,6 +53,13 @@ export class PhoneModel {
   @Prop({ type: PhoneSpecs, default: () => ({}) })
   specs: PhoneSpecs;
 
+  /**
+   * The colours the design shows as dots under the model. A variant is one of these
+   * paired with one of specs.storageOptionsGb, and a distributor price hangs off the pair.
+   */
+  @Prop({ type: [String], default: [] })
+  colours: string[];
+
   @Prop({ type: Types.ObjectId, ref: 'User', default: null })
   createdBy: Types.ObjectId | null;
 }

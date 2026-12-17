@@ -20,6 +20,13 @@ export class PriceSnapshot {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true, index: true })
   distributor: Types.ObjectId;
 
+  /** The variant this move belongs to; null for a model-level price. */
+  @Prop({ type: String, trim: true, maxlength: 30, default: null })
+  colour: string | null;
+
+  @Prop({ type: Number, default: null, min: 1, max: 4096 })
+  storageGb: number | null;
+
   /** The price after the change. */
   @Prop({ type: Number, required: true, min: 0 })
   price: number;

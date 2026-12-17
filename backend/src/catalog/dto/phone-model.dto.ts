@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsInt,
   IsNumber,
@@ -106,6 +107,14 @@ export class CreatePhoneModelDto {
   @IsOptional()
   @Type(() => PhoneSpecsDto)
   specs?: PhoneSpecsDto;
+
+  @ApiPropertyOptional({ type: [String], example: ['كحلي', 'أبيض'], description: 'The colours the model comes in' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(30, { each: true })
+  colours?: string[];
 }
 
 export class UpdatePhoneModelDto extends PartialType(CreatePhoneModelDto) {}

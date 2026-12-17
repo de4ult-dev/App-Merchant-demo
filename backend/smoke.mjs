@@ -393,6 +393,41 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const myThread = await call('GET', '/support/messages', { token: saver.token });
   check(myThread.body.count >= 2 && myThread.body.messages[1].from === 'support', 'the merchant sees the answer', myThread.body);
 
+  // --- variant pricing: colour and storage (patch 0020) ---
+  const variantModel = await call('POST', '/admin/phone-models', {
+    token: adminToken,
+    body: {
+      brand: 'Samsung',
+      model: 'Galaxy S24 FE',
+      colours: ['كحلي', 'أبيض'],
+      specs: { ramGb: 8, storageOptionsGb: [128, 256] },
+    },
+  });
+  check(variantModel.status === 201, 'admin added a model with colours', variantModel);
+  const variantModelId = variantModel.body.phoneModel?.id ?? variantModel.body.model?.id ?? variantModel.body.id;
+
+  const oneColour = await call('PUT', `/distributor/selling-prices/${variantModelId}`, {
+    token: distributorToken,
+    body: { sellingPrice: 33500, colour: 'كحلي', storageGb: 256 },
+  });
+  check(oneColour.status === 200 && oneColour.body.distributorPrice.colour === 'كحلي', 'distributor priced one colour', oneColour.body);
+
+  const variantMarket = await call('GET', '/market-prices', { token: saver.token });
+  const variantRow = variantMarket.body.prices.find((entry) => entry.phoneModel.id === variantModelId);
+  check(variantRow.variants.length === 4, 'the model lists its four variants', variantRow.variants);
+  check(
+    variantRow.variants.every((entry) => entry.lowestSellingPrice !== null),
+    'no variant is left without a price',
+    variantRow.variants,
+  );
+  const inheritedVariants = variantRow.variants.filter((entry) => entry.inherited === true);
+  check(
+    inheritedVariants.length === 3 && inheritedVariants.every((entry) => entry.lowestSellingPrice === 33500),
+    'the other colours take the same price',
+    inheritedVariants,
+  );
+  check(variantRow.lowestSellingPrice === 33500, 'and the model price is that price', variantRow.lowestSellingPrice);
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);
