@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import {
   Announcement,
@@ -9,6 +9,10 @@ import {
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { badRequest, notFound } from '../common/api-error';
 import { NotificationsService } from '../notifications/notifications.service';
+import { Inject } from '@nestjs/common';
+import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
+import { DistributorService } from '../distributor/distributor.service';
+import { CatalogService } from '../catalog/catalog.service';
 import {
   CreateAnnouncementDto,
   FeedQueryDto,
@@ -25,16 +29,30 @@ export function audiencesFor(role: string): string[] {
   return ['all', 'merchants', 'users'];
 }
 
-function serialize(announcement: any) {
+/** Arabic or English, the app reads about 200 words a minute. */
+function readMinutes(body: string): number {
+  const words = String(body ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}
+
+function serialize(announcement: any, extras: Record<string, unknown> = {}) {
   return {
     id: String(announcement._id),
     title: announcement.title,
     body: announcement.body,
+    category: announcement.category ?? 'market',
+    coverKey: announcement.coverKey ?? null,
+    readMinutes: readMinutes(announcement.body),
+    models: (announcement.models ?? []).map((model: any) => String(model)),
     audience: announcement.audience,
     status: announcement.status,
     publishedAt: announcement.publishedAt ?? null,
     createdAt: announcement.createdAt,
     updatedAt: announcement.updatedAt,
+    ...extras,
   };
 }
 
@@ -46,6 +64,9 @@ export class FeedService {
     @InjectModel(Announcement.name)
     private readonly announcements: Model<AnnouncementDocument>,
     private readonly notifications: NotificationsService,
+    @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+    private readonly distributor: DistributorService,
+    private readonly catalog: CatalogService,
   ) {}
 
   setPublisher(publisher: FeedPublisher | null): void {
@@ -59,6 +80,9 @@ export class FeedService {
       title: dto.title.trim(),
       body: dto.body.trim(),
       audience: dto.audience ?? 'all',
+      category: dto.category ?? 'market',
+      coverKey: dto.coverKey ?? null,
+      models: (dto.models ?? []).map((id) => new Types.ObjectId(id)),
       status: 'draft',
       createdBy: adminId,
       updatedBy: adminId,
@@ -71,6 +95,9 @@ export class FeedService {
     if (dto.title !== undefined) fields.title = dto.title.trim();
     if (dto.body !== undefined) fields.body = dto.body.trim();
     if (dto.audience !== undefined) fields.audience = dto.audience;
+    if (dto.category !== undefined) fields.category = dto.category;
+    if (dto.coverKey !== undefined) fields.coverKey = dto.coverKey;
+    if (dto.models !== undefined) fields.models = dto.models.map((id) => new Types.ObjectId(id));
 
     const updated = await this.announcements
       .findByIdAndUpdate(id, { $set: fields }, { new: true })
@@ -128,7 +155,7 @@ export class FeedService {
       this.announcements.countDocuments(filter),
     ]);
 
-    return { count: rows.length, total, page, limit, announcements: rows.map(serialize) };
+    return { count: rows.length, total, page, limit, announcements: rows.map((row: any) => serialize(row)) };
   }
 
   // --- reader side ---
@@ -138,6 +165,7 @@ export class FeedService {
       status: 'published',
       audience: { $in: audiencesFor(user.role) },
     };
+    if (query.category && query.category !== 'all') filter.category = query.category;
 
     if (query.before) {
       const cursor = await this.announcements
@@ -162,7 +190,44 @@ export class FeedService {
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
 
-    return { count: page.length, hasMore, announcements: page.map(serialize) };
+    return { count: page.length, hasMore, announcements: await this.withExtras(page) };
+  }
+
+  /**
+   * The article's cover link and the model cards under it, with the market low for each
+   * model. Screen 09 shows the models with prices; screen 08 shows the cover.
+   */
+  private async withExtras(announcements: any[]) {
+    const modelIds = [
+      ...new Set(announcements.flatMap((item) => (item.models ?? []).map((model: any) => String(model)))),
+    ];
+    const [lows, briefs] = await Promise.all([
+      this.distributor.marketLowsFor(modelIds),
+      Promise.all(modelIds.map((id) => this.catalog.getOne(id).catch(() => null))),
+    ]);
+    const byId = new Map<string, any>();
+    for (const brief of briefs) {
+      const doc = (brief as any)?.phoneModel;
+      if (doc?.id) byId.set(String(doc.id), doc);
+    }
+
+    return announcements.map((item) =>
+      serialize(item, {
+        coverUrl: item.coverKey ? this.storage.url(item.coverKey) : null,
+        models: (item.models ?? []).map((model: any) => {
+          const id = String(model);
+          const low = lows.get(id) ?? null;
+          const doc = byId.get(id) ?? null;
+          return {
+            id,
+            brand: doc?.brand ?? null,
+            model: doc?.model ?? null,
+            lowestSellingPrice: low ? low.low : null,
+            currency: low ? low.currency : null,
+          };
+        }),
+      }),
+    );
   }
 
   async getOne(user: AuthUser, id: string) {
@@ -172,6 +237,7 @@ export class FeedService {
     if (!announcement) {
       throw notFound('ANNOUNCEMENT_NOT_FOUND', 'No announcement with this id');
     }
-    return { announcement: serialize(announcement) };
+    const [one] = await this.withExtras([announcement]);
+    return { announcement: one };
   }
 }

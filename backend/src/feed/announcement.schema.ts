@@ -4,6 +4,9 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 export const ANNOUNCEMENT_AUDIENCES = ['all', 'merchants', 'users'] as const;
 export type AnnouncementAudience = (typeof ANNOUNCEMENT_AUDIENCES)[number];
 
+export const ANNOUNCEMENT_CATEGORIES = ['releases', 'market', 'rules', 'tips'] as const;
+export type AnnouncementCategory = (typeof ANNOUNCEMENT_CATEGORIES)[number];
+
 export const ANNOUNCEMENT_STATUSES = ['draft', 'published'] as const;
 export type AnnouncementStatus = (typeof ANNOUNCEMENT_STATUSES)[number];
 
@@ -17,6 +20,18 @@ export class Announcement {
 
   @Prop({ type: String, required: true, trim: true, maxlength: 5000 })
   body: string;
+
+  /** The tabs on screen 08: إطلاقات، السوق، قوانين، نصائح. */
+  @Prop({ type: String, enum: ANNOUNCEMENT_CATEGORIES, default: 'market', index: true })
+  category: AnnouncementCategory;
+
+  /** Storage key for the cover image the cards show. */
+  @Prop({ type: String, default: null, maxlength: 300 })
+  coverKey: string | null;
+
+  /** The "موديلات في الخبر" block on screen 09. */
+  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'PhoneModel' }], default: [] })
+  models: Types.ObjectId[];
 
   @Prop({ type: String, enum: ANNOUNCEMENT_AUDIENCES, default: 'all', index: true })
   audience: AnnouncementAudience;

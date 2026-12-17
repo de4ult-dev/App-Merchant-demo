@@ -320,6 +320,32 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const secondRow = withChat.body.posts.find((entry) => entry.id === secondPostId);
   check(secondRow.chatCount === 1, 'the post now counts its chat', secondRow);
 
+  // --- article fields: category, cover, read time, linked models (patch 0015) ---
+  const article = await call('POST', '/admin/announcements', {
+    token: adminToken,
+    body: {
+      title: 'موعد نزول Galaxy A55 الجديد',
+      body: 'كلام كتير عن الموبايل. '.repeat(120),
+      audience: 'all',
+      category: 'releases',
+      coverKey: 'feed/cover-a55.png',
+      models: [modelId],
+    },
+  });
+  check(article.status === 201 && article.body.announcement.category === 'releases', 'admin wrote an article with a category', article.body);
+  await call('POST', `/admin/announcements/${article.body.announcement.id}/publish`, { token: adminToken, body: {} });
+
+  const releases = await call('GET', '/feed?category=releases', { token: saver.token });
+  const story = releases.body.announcements[0];
+  check(Boolean(story), 'the article is under إطلاقات', releases.body);
+  check(story.readMinutes >= 1, 'it carries a read time', story.readMinutes);
+  check(typeof story.coverUrl === 'string' && story.coverUrl.includes('cover-a55'), 'and a cover link', story.coverUrl);
+  check(
+    story.models.length === 1 && story.models[0].id === modelId && story.models[0].lowestSellingPrice === 24000,
+    'the linked model comes with its market price',
+    story.models,
+  );
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);

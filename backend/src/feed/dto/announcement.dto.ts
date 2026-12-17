@@ -1,7 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsIn,
+  IsMongoId,
   IsInt,
   IsOptional,
   IsString,
@@ -12,7 +15,11 @@ import {
   Min,
 } from 'class-validator';
 
-import { ANNOUNCEMENT_AUDIENCES, ANNOUNCEMENT_STATUSES } from '../announcement.schema';
+import {
+  ANNOUNCEMENT_AUDIENCES,
+  ANNOUNCEMENT_CATEGORIES,
+  ANNOUNCEMENT_STATUSES,
+} from '../announcement.schema';
 
 export class CreateAnnouncementDto {
   @ApiProperty({ example: 'تحديث أسعار السوق' })
@@ -29,6 +36,24 @@ export class CreateAnnouncementDto {
   @IsOptional()
   @IsIn(ANNOUNCEMENT_AUDIENCES)
   audience?: string;
+
+  @ApiPropertyOptional({ enum: ANNOUNCEMENT_CATEGORIES, default: 'market' })
+  @IsOptional()
+  @IsIn(ANNOUNCEMENT_CATEGORIES)
+  category?: string;
+
+  @ApiPropertyOptional({ example: 'feed/cover-1.png', description: 'Storage key of the cover image' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  coverKey?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Phone models the article is about' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsMongoId({ each: true })
+  models?: string[];
 }
 
 export class UpdateAnnouncementDto {
@@ -48,6 +73,24 @@ export class UpdateAnnouncementDto {
   @IsOptional()
   @IsIn(ANNOUNCEMENT_AUDIENCES)
   audience?: string;
+
+  @ApiPropertyOptional({ enum: ANNOUNCEMENT_CATEGORIES })
+  @IsOptional()
+  @IsIn(ANNOUNCEMENT_CATEGORIES)
+  category?: string;
+
+  @ApiPropertyOptional({ example: 'feed/cover-1.png' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  coverKey?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsMongoId({ each: true })
+  models?: string[];
 }
 
 export class ListAnnouncementsQueryDto {
@@ -73,6 +116,11 @@ export class ListAnnouncementsQueryDto {
 }
 
 export class FeedQueryDto {
+  @ApiPropertyOptional({ enum: [...ANNOUNCEMENT_CATEGORIES, 'all'], default: 'all' })
+  @IsOptional()
+  @IsIn([...ANNOUNCEMENT_CATEGORIES, 'all'])
+  category?: string;
+
   @ApiPropertyOptional({ default: 20, maximum: 50 })
   @IsOptional()
   @Type(() => Number)
