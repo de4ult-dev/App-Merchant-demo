@@ -24,6 +24,15 @@ export class ChatsController {
     return this.chats.getOne(user.id, id);
   }
 
+  @Post(':id/read')
+  @ApiOperation({
+    summary: 'Mark a chat read; the unread badge for it goes to zero',
+    description: 'Safe to call twice. Screen 06.',
+  })
+  markRead(@CurrentUser() user: AuthUser, @Param('id', new ParseObjectIdPipe('id')) id: string) {
+    return this.chats.markRead(user.id, id);
+  }
+
   @Get(':id/messages')
   @ApiOperation({
     summary: 'Message history, oldest first',

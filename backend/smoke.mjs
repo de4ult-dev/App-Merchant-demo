@@ -278,6 +278,28 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const myAfter = await call('GET', '/market/posts/mine', { token: seller.token });
   check(myAfter.body.counts.closed === 1, 'my posts move it to closed', myAfter.body.counts);
 
+  // --- per-chat unread counts (patch 0013) ---
+  const offersOnSecond = await call('GET', `/requests/${secondRequestId}/offers`, { token: buyerToken });
+  const secondOfferId = offersOnSecond.body.offers[0].id;
+  const pickedChat = await call('POST', `/requests/${secondRequestId}/pick`, {
+    token: buyerToken,
+    body: { offerId: secondOfferId },
+  });
+  check(pickedChat.status === 201, 'buyer picked the offer and a chat opened', pickedChat);
+  const chatId = pickedChat.body.chat?.id ?? pickedChat.body.chat?._id ?? pickedChat.body.chat;
+
+  await call('POST', `/chats/${chatId}/messages`, { token: buyerToken, body: { body: 'تمام، هاخده' } });
+  const sellerChats = await call('GET', '/chats', { token: seller.token });
+  const dealChat = sellerChats.body.chats.find((entry) => entry.id === chatId);
+  check(dealChat && dealChat.unreadCount >= 1, 'the seller sees an unread badge on the chat', dealChat);
+  check(sellerChats.body.unreadTotal >= 1, 'and a total for the tab', sellerChats.body.unreadTotal);
+
+  const markedRead = await call('POST', `/chats/${chatId}/read`, { token: seller.token, body: {} });
+  check(markedRead.status === 201 && markedRead.body.unreadCount === 0, 'opening it clears the badge', markedRead.body);
+  const sellerChatsAfter = await call('GET', '/chats', { token: seller.token });
+  const clearedChat = sellerChatsAfter.body.chats.find((entry) => entry.id === chatId);
+  check(clearedChat.unreadCount === 0, 'the badge stays cleared', clearedChat);
+
   console.log(`\nall ${passed} checks passed`);
 })().catch((error) => {
   console.error('smoke crashed:', error);

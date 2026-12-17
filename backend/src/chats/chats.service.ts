@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import { Chat, ChatDocument } from '../schemas/chat.schema';
+import { ChatRead, ChatReadDocument } from '../schemas/chat-read.schema';
 import { Message, MessageDocument } from '../schemas/message.schema';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { serializeChat, serializeMessage } from '../common/serializers';
@@ -21,6 +22,7 @@ export class ChatsService {
   constructor(
     @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
     @InjectModel(Message.name) private readonly messages: Model<MessageDocument>,
+    @InjectModel(ChatRead.name) private readonly reads: Model<ChatReadDocument>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -80,9 +82,17 @@ export class ChatsService {
       .populate('participants', 'name role')
       .populate('request')
       .lean();
+    const unread = await this.unreadByChat(userId, chats.map((chat) => String((chat as any)._id)));
+    const serialized = chats.map((chat) =>
+      serializeChat(chat, {
+        viewerId: userId,
+        unreadCount: unread.get(String((chat as any)._id)) ?? 0,
+      }),
+    );
     return {
       count: chats.length,
-      chats: chats.map((chat) => serializeChat(chat, { viewerId: userId })),
+      unreadTotal: serialized.reduce((total, chat: any) => total + chat.unreadCount, 0),
+      chats: serialized,
     };
   }
 
@@ -93,7 +103,54 @@ export class ChatsService {
       .populate('participants', 'name role')
       .populate('request')
       .lean();
-    return { chat: serializeChat(chat, { viewerId: userId }) };
+    const unread = await this.unreadByChat(userId, [String(chatId)]);
+    return {
+      chat: serializeChat(chat, { viewerId: userId, unreadCount: unread.get(String(chatId)) ?? 0 }),
+    };
+  }
+
+  /** Everything the other side sent after my last read mark, per chat. */
+  private async unreadByChat(userId: string, chatIds: string[]) {
+    const unread = new Map<string, number>();
+    if (!chatIds.length) return unread;
+
+    const ids = chatIds.map((id) => new Types.ObjectId(id));
+    const marks = await this.reads.find({ user: userId, chat: { $in: ids } }).lean();
+    const markByChat = new Map((marks as any[]).map((mark) => [String(mark.chat), mark.lastReadAt]));
+
+    const rows = await this.messages.aggregate([
+      { $match: { chat: { $in: ids }, sender: { $ne: new Types.ObjectId(userId) } } },
+      { $group: { _id: '$chat', lastAt: { $max: '$createdAt' } } },
+    ]);
+    const lastByChat = new Map((rows as any[]).map((row) => [String(row._id), row.lastAt]));
+
+    for (const chatId of chatIds) {
+      const last = lastByChat.get(chatId) ?? null;
+      if (!last) continue;
+      const mark = markByChat.get(chatId) ?? null;
+      const filter: Record<string, unknown> = {
+        chat: chatId,
+        sender: { $ne: new Types.ObjectId(userId) },
+      };
+      if (mark) {
+        if (!(new Date(last) > new Date(mark))) continue;
+        filter.createdAt = { $gt: mark };
+      }
+      const count = await this.messages.countDocuments(filter);
+      if (count) unread.set(chatId, count);
+    }
+    return unread;
+  }
+
+  /** Screen 06: opening a chat clears its badge. */
+  async markRead(userId: string, chatId: string) {
+    await this.getForUser(chatId, userId);
+    await this.reads.updateOne(
+      { chat: new Types.ObjectId(chatId), user: new Types.ObjectId(userId) },
+      { $set: { lastReadAt: new Date() }, $setOnInsert: { chat: chatId, user: userId } },
+      { upsert: true },
+    );
+    return { chatId, unreadCount: 0 };
   }
 
   async history(userId: string, chatId: string, query: { limit: number; before?: string }) {

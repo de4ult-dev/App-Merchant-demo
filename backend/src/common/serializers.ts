@@ -89,7 +89,10 @@ export function serializeMessage(message: any, urlFor?: (key: string) => string)
   };
 }
 
-export function serializeChat(chat: any, options: { viewerId?: string } = {}) {
+export function serializeChat(
+  chat: any,
+  options: { viewerId?: string; unreadCount?: number } = {},
+) {
   const { viewerId } = options;
   const participants = (chat.participants ?? []).map((participant: any) =>
     participant && participant.name !== undefined
@@ -121,6 +124,7 @@ export function serializeChat(chat: any, options: { viewerId?: string } = {}) {
     lastMessage: chat.lastMessageAt
       ? { preview: chat.lastMessagePreview ?? null, at: chat.lastMessageAt }
       : null,
+    unreadCount: options.unreadCount ?? 0,
     createdAt: chat.createdAt,
     updatedAt: chat.updatedAt,
   };
