@@ -81,7 +81,11 @@ function Room() {
       alive = false;
     };
   }, []);
-  useFocusEffect(useCallback(() => { posts.refetch(); openCount.refetch(); }, [posts, openCount]));
+  // Keyed on the stable refetch functions: `posts` and `openCount` are new objects every
+  // render, which made this effect refetch on every render.
+  const { refetch: refetchPosts } = posts;
+  const { refetch: refetchOpen } = openCount;
+  useFocusEffect(useCallback(() => { refetchPosts(); refetchOpen(); }, [refetchPosts, refetchOpen]));
 
   // Realtime: join the room, receive messages and typing.
   useRoom("group:join", "group:leave", {});

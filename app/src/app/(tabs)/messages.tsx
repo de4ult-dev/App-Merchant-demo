@@ -28,7 +28,10 @@ function ChatList() {
   const lang = useLang();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const q = useQuery({ queryKey: ["chats"], queryFn: chats.list, refetchInterval: 15_000 });
-  useFocusEffect(useCallback(() => { q.refetch(); }, [q]));
+  // `q` is a new object every render; keying the callback on `refetch` keeps the
+  // effect from re-running itself into a refetch loop.
+  const { refetch: refetchChats } = q;
+  useFocusEffect(useCallback(() => { refetchChats(); }, [refetchChats]));
   const list = (q.data?.chats ?? []).filter((c) => !unreadOnly || c.unreadCount > 0);
 
   return (
