@@ -69,10 +69,15 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   signOut: async () => {
     const r = tokens.refresh;
-    await auth.logout(r).catch(() => undefined);
-    await tokens.clear();
-    closeSocket();
-    set({ status: "signedOut", user: null, merchant: null });
+    try {
+      await auth.logout(r).catch(() => undefined);
+    } finally {
+      // The session is over on this device whatever the server said: clear it even if the
+      // revoke call or the storage write throws, so the app can never stay half signed in.
+      await tokens.clear().catch(() => undefined);
+      closeSocket();
+      set({ status: "signedOut", user: null, merchant: null, pendingMobile: null });
+    }
   },
 }));
 

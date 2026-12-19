@@ -5,9 +5,9 @@ import {
   ReadexPro_400Regular, ReadexPro_500Medium, ReadexPro_600SemiBold, ReadexPro_700Bold, useFonts,
 } from "@expo-google-fonts/readex-pro";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { SplashScreen, Stack } from "expo-router";
+import { SplashScreen, Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -33,6 +33,23 @@ export default function RootLayout() {
     useSettings.getState().load();
     useAuth.getState().bootstrap();
   }, []);
+
+  // The guards below already unmount the signed-in screens when the session ends, but on a
+  // native stack that removal on its own can leave the navigator with nothing to show, which
+  // is the blank white page after "تسجيل خروج". Send the router to the sign-in screen itself,
+  // from an effect, so the navigation happens after the guards have been re-rendered.
+  const router = useRouter();
+  const wasSignedIn = useRef(false);
+  useEffect(() => {
+    if (status === "signedIn") {
+      wasSignedIn.current = true;
+      return;
+    }
+    if (status === "signedOut" && wasSignedIn.current) {
+      wasSignedIn.current = false;
+      router.replace("/login");
+    }
+  }, [status, router]);
 
   const ready = fontsLoaded && settingsReady;
   useEffect(() => {
