@@ -508,9 +508,22 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   });
   check(m4aBase64.status === 201 && m4aBase64.body.attachment.kind === 'audio', 'the same m4a as base64 json', m4aBase64.body);
 
+  // The same m4a under the aliases a phone might use, and with no declaration at all.
+  for (const alias of ['audio/m4a', 'audio/x-m4a', 'audio/mp4a-latm', '']) {
+    const aliased = await call('POST', '/chat/attachments/audio', {
+      token: buyerToken,
+      body: { data: M4A.toString('base64'), mimeType: alias, name: 'note.m4a' },
+    });
+    check(
+      aliased.status === 201 && String(aliased.body.attachment.key).endsWith('.m4a'),
+      `an m4a declared as "${alias || 'nothing'}" is accepted and stored as .m4a`,
+      aliased.body,
+    );
+  }
+
   const notAudio = await call('POST', '/chat/attachments/audio', {
     token: buyerToken,
-    body: { data: Buffer.from('ftyp is not enough here').toString('base64'), mimeType: 'audio/mp4' },
+    body: { data: Buffer.from('this is a text file pretending to be audio, ftyp and all').toString('base64'), mimeType: 'audio/mp4' },
   });
   check(notAudio.status === 400 && notAudio.body.error.code === 'AUDIO_TYPE_NOT_SUPPORTED', 'and something that only claims to be audio is still refused', notAudio.body);
 

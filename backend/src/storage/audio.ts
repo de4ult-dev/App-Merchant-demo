@@ -5,11 +5,57 @@ export const ACCEPTED_AUDIO: readonly string[] = [
   'audio/webm',
   'audio/ogg',
   'audio/mp4',
+  'audio/m4a',
+  'audio/x-m4a',
+  'audio/mp4a-latm',
   'audio/mpeg',
   'audio/wav',
   'audio/x-wav',
+  'audio/wave',
   'audio/aac',
+  'audio/x-aac',
 ];
+
+/** The container the bytes actually hold, whatever the client called them. */
+export type AudioContainer = 'webm' | 'ogg' | 'mp4' | 'wav' | 'mp3' | null;
+
+export function sniffAudio(buffer: Buffer): AudioContainer {
+  if (startsWith(buffer, [0x1a, 0x45, 0xdf, 0xa3])) return 'webm';
+  if (ascii(buffer, 'OggS')) return 'ogg';
+  // MP4, M4A and 3GP are a chain of boxes: 4-byte size, 4-byte type. 'ftyp' is normally first, but
+  // some encoders put a free/skip box ahead of it, so walk the first few boxes instead of trusting
+  // offset 4 - and walk them properly, so a file that merely contains the letters "ftyp" is not
+  // mistaken for one.
+  let box = 0;
+  for (let i = 0; i < 6 && box + 8 <= buffer.length; i += 1) {
+    const size = buffer.readUInt32BE(box);
+    const type = buffer.subarray(box + 4, box + 8).toString('latin1');
+    if (type === 'ftyp') return 'mp4';
+    if (!['free', 'skip', 'wide', 'moov', 'mdat', 'styp'].includes(type) || size < 8) break;
+    box += size;
+  }
+  if (ascii(buffer, 'RIFF')) return 'wav';
+  if (ascii(buffer, 'ID3') || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0)) return 'mp3';
+  return null;
+}
+
+/** One canonical type per container, so the stored key always keeps a playable extension. */
+export function canonicalAudioMime(declared: string, container: AudioContainer): string {
+  switch (container) {
+    case 'mp4':
+      return 'audio/mp4';
+    case 'webm':
+      return 'audio/webm';
+    case 'ogg':
+      return 'audio/ogg';
+    case 'wav':
+      return 'audio/wav';
+    case 'mp3':
+      return 'audio/mpeg';
+    default:
+      return declared || 'application/octet-stream';
+  }
+}
 
 /** The ceiling for one voice note. */
 export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
@@ -45,21 +91,21 @@ export function assertAcceptedAudio(buffer: Buffer, mimeType: string): void {
   }
 
   const declared = (mimeType ?? '').toLowerCase();
-  const isWebm = startsWith(buffer, [0x1a, 0x45, 0xdf, 0xa3]);
-  const isOgg = ascii(buffer, 'OggS');
-  // An MP4/M4A starts with a 4-byte box size and then the 'ftyp' brand, so 'ftyp' is at offset 4.
-  // Reading it at offset 0 meant a real m4a - what an Android recorder writes - never matched, and
-  // every voice note from a phone was refused as an unsupported type.
-  const isMp4 = buffer.length >= 8 && ascii(buffer.subarray(4), 'ftyp');
-  const isWav = ascii(buffer, 'RIFF');
-  const isMp3 = ascii(buffer, 'ID3') || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0);
-
-  const looksAudio = isWebm || isOgg || isMp4 || isWav || isMp3;
-  if (!ACCEPTED_AUDIO.includes(declared) || !looksAudio) {
+  const container = sniffAudio(buffer);
+  // The bytes decide. The declaration only has to not contradict them: a phone may call the same
+  // m4a audio/mp4, audio/m4a, audio/x-m4a or nothing at all, and none of those should matter.
+  const declaredIsAudio =
+    declared === '' || declared === 'application/octet-stream' || ACCEPTED_AUDIO.includes(declared);
+  if (!container || !declaredIsAudio) {
     throw badRequest(
       'AUDIO_TYPE_NOT_SUPPORTED',
       'الصوت لازم يكون webm أو ogg أو mp4 أو mp3 أو wav',
-      [{ field: 'file', message: `received ${declared || 'unknown'}` }],
+      [
+        {
+          field: 'file',
+          message: `received ${declared || 'nothing'}, bytes look like ${container ?? 'no audio container'}`,
+        },
+      ],
     );
   }
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Logger, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -13,7 +13,13 @@ import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorat
 import { badRequest } from '../common/api-error';
 import { STORAGE_SERVICE, StorageService } from './storage.interface';
 import { assertAcceptedImage, UploadedImage, toWebp } from './image';
-import { assertAcceptedAudio, MAX_AUDIO_BYTES, UploadedAudio } from './audio';
+import {
+  assertAcceptedAudio,
+  canonicalAudioMime,
+  MAX_AUDIO_BYTES,
+  sniffAudio,
+  UploadedAudio,
+} from './audio';
 import { Base64UploadBody, decodeBase64Upload } from './base64-upload';
 import { AppConfig } from '../config/app-config';
 
@@ -37,6 +43,8 @@ const imageBody = {
 @ApiBearerAuth()
 @Controller('chat')
 export class ChatAttachmentsController {
+  private readonly logger = new Logger(ChatAttachmentsController.name);
+
   constructor(
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
     private readonly config: AppConfig,
@@ -102,9 +110,14 @@ export class ChatAttachmentsController {
     const input = file ?? decodeBase64Upload(body, MAX_AUDIO_BYTES);
     assertAcceptedAudio(input.buffer, input.mimetype);
 
+    // Store the container the bytes really hold, so the key keeps a playable extension whatever the
+    // phone called it (audio/m4a, audio/x-m4a, audio/mp4 all end up as .m4a).
+    const mimeType = canonicalAudioMime(input.mimetype, sniffAudio(input.buffer));
+    this.logger.log(`voice note: declared ${input.mimetype || 'nothing'} -> stored ${mimeType} (${input.buffer.length} bytes)`);
+
     const stored = await this.storage.put({
       buffer: input.buffer,
-      mimeType: input.mimetype,
+      mimeType,
       prefix: 'chat',
       ownerId: user.id,
     });
