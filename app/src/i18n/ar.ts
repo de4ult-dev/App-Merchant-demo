@@ -2,7 +2,7 @@ const ar = {
   common: {
     back: "رجوع", retry: "حاول تاني", errorTitle: "حصلت مشكلة", empty: "مفيش حاجة هنا لسه",
     network: "مش قادرين نوصل للسيرفر. اتأكد إن النت شغال وإن الـ backend شغال على اللابتوب.",
-    currency: "ج.م", soon: "الجزء ده جاي في المرحلة الجاية", today: "النهارده", yesterday: "امبارح", optional: "اختياري",
+    currency: "ج.م", soon: "الجزء ده جاي في المرحلة الجاية", today: "النهارده", yesterday: "امبارح", optional: "اختياري", closeSheet: "اقفل",
   },
   tabs: { prices: "الأسعار", market: "السوق", messages: "الرسايل", news: "الأخبار", account: "حسابي" },
   splash: { tagline: "أسعار وسوق التجار في مكان واحد" },

@@ -2,6 +2,8 @@ import { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useTranslation } from "react-i18next";
+
 import { useSettings } from "../state/settings";
 import { colors, radius } from "../theme";
 import { ChevronForward, Icon, IconName } from "./Icon";
@@ -13,6 +15,7 @@ type C = keyof typeof colors;
 export function Sheet({ open, onClose, title, sub, children }: { open: boolean; onClose: () => void; title?: string; sub?: string; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const lang = useSettings((s) => s.lang);
+  const { t } = useTranslation();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       {/* The sheet is pinned to the bottom of the screen and capped by the space it has, so a
@@ -23,12 +26,24 @@ export function Sheet({ open, onClose, title, sub, children }: { open: boolean; 
           <View style={{ alignItems: "center", paddingTop: 8 }}>
             <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
           </View>
-          {title ? (
-            <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 2 }}>
-              <Txt v="title">{title}</Txt>
+          {/* Every sheet carries the same close control at the edge the language ends on, so a
+              sheet is never only dismissable by its backdrop. The title block keeps its own
+              padding, so the button cannot crowd it. */}
+          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8, gap: 8 }}>
+            <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 8, gap: 2 }}>
+              {title ? <Txt v="title">{title}</Txt> : null}
               {sub ? <Txt v="body-sm" color="ink-muted">{sub}</Txt> : null}
             </View>
-          ) : null}
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.closeSheet")}
+              hitSlop={6}
+              style={({ pressed }) => ({ width: 40, height: 40, flexShrink: 0, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? colors["border-strong"] : colors["surface-sunken"] })}
+            >
+              <Icon name="x" size={18} color="ink-muted" />
+            </Pressable>
+          </View>
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 4 }}>{children}</ScrollView>
         </View>
       </View>
