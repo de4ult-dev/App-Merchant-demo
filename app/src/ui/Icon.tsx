@@ -1,0 +1,37 @@
+import {
+  ArrowLeft, Bell, BellOff, Camera, Check, ChevronDown, ChevronLeft, CircleHelp, Clock, FileText, GitCompareArrows,
+  Globe, Image as ImageIcon, Info, Lock, LogOut, Megaphone, MessageCircle, Newspaper, Search, Share2, ShieldCheck,
+  ShoppingBag, Store, Tag, User, X, BadgeCheck, RefreshCw, Phone, Plus, Settings, LucideIcon,
+} from "lucide-react-native";
+
+import { colors } from "../theme";
+import { useIsRTL } from "../state/settings";
+
+const ICONS = {
+  back: ArrowLeft, bell: Bell, "bell-off": BellOff, camera: Camera, check: Check, "chevron-down": ChevronDown,
+  "chevron-start": ChevronLeft, help: CircleHelp, clock: Clock, file: FileText, compare: GitCompareArrows, globe: Globe,
+  image: ImageIcon, info: Info, lock: Lock, logout: LogOut, news: Newspaper, megaphone: Megaphone, chat: MessageCircle,
+  search: Search, share: Share2, shield: ShieldCheck, bag: ShoppingBag, store: Store, tag: Tag, user: User, x: X,
+  verified: BadgeCheck, refresh: RefreshCw, phone: Phone, plus: Plus, settings: Settings,
+} satisfies Record<string, LucideIcon>;
+
+export type IconName = keyof typeof ICONS;
+
+/** Icons that point somewhere and must mirror in Arabic. */
+const DIRECTIONAL: IconName[] = ["back", "chevron-start"];
+
+export function Icon({
+  name, size = 24, color = "ink", strokeWidth = 2,
+}: { name: IconName; size?: number; color?: keyof typeof colors; strokeWidth?: number }) {
+  const rtl = useIsRTL();
+  const C = ICONS[name];
+  // lucide's ArrowLeft points left: right for "back" in Arabic means flipping it.
+  const flip = DIRECTIONAL.includes(name) && rtl;
+  return <C size={size} color={colors[color]} strokeWidth={strokeWidth} style={flip ? { transform: [{ scaleX: -1 }] } : undefined} />;
+}
+
+/** A chevron that points "forward" (to the next screen): left in Arabic, right in English. */
+export function ChevronForward({ size = 18, color = "ink-subtle" }: { size?: number; color?: keyof typeof colors }) {
+  const rtl = useIsRTL();
+  return <ChevronLeft size={size} color={colors[color]} style={rtl ? undefined : { transform: [{ scaleX: -1 }] }} />;
+}

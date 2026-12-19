@@ -1,0 +1,41 @@
+import type { Lang } from "../i18n";
+
+/** Western digits with thousands separators, as the design system asks: 24,850 */
+export function money(n: number | null | undefined) {
+  if (n === null || n === undefined) return "—";
+  return Math.round(n).toLocaleString("en-US");
+}
+
+export function signed(n: number) {
+  if (n > 0) return `+${money(n)}`;
+  if (n < 0) return `−${money(Math.abs(n))}`;
+  return "0";
+}
+
+export function clock(iso: string | null | undefined) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export function isToday(iso: string) {
+  const d = new Date(iso);
+  const n = new Date();
+  return d.toDateString() === n.toDateString();
+}
+export function isYesterday(iso: string) {
+  const d = new Date(iso);
+  const y = new Date(Date.now() - 86400000);
+  return d.toDateString() === y.toDateString();
+}
+
+/** "+201012345678" → "0101 234 5678" for display; always left-to-right. */
+export function prettyMobile(m: string) {
+  const local = m.replace(/^\+20/, "0");
+  return local.replace(/^(\d{4})(\d{3})(\d+)$/, "$1 $2 $3");
+}
+
+export const currency = (lang: Lang) => (lang === "ar" ? "ج.م" : "EGP");
+
+/** Keeps a Latin/number run like "128 / 256 GB" in its own order inside Arabic text (LRI … PDI). */
+export const ltr = (s: string) => `\u2066${s}\u2069`;

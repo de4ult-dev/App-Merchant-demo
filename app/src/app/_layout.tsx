@@ -1,0 +1,78 @@
+import "../../global.css";
+import "../i18n";
+
+import {
+  ReadexPro_400Regular, ReadexPro_500Medium, ReadexPro_600SemiBold, ReadexPro_700Bold, useFonts,
+} from "@expo-google-fonts/readex-pro";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { SplashScreen, Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { Platform, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { useAuth } from "../state/auth";
+import { useSettings } from "../state/settings";
+import { colors } from "../theme";
+import { SplashView } from "../ui/SplashView";
+
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+});
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({ ReadexPro_400Regular, ReadexPro_500Medium, ReadexPro_600SemiBold, ReadexPro_700Bold });
+  const lang = useSettings((s) => s.lang);
+  const settingsReady = useSettings((s) => s.ready);
+  const status = useAuth((s) => s.status);
+  const merchant = useAuth((s) => s.merchant);
+
+  useEffect(() => {
+    useSettings.getState().load();
+    useAuth.getState().bootstrap();
+  }, []);
+
+  const ready = fontsLoaded && settingsReady;
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => undefined);
+  }, [ready]);
+  if (!ready) return null;
+
+  const signedIn = status === "signedIn";
+  const dir = lang === "ar" ? "rtl" : "ltr";
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <SafeAreaProvider>
+        {/* Direction follows the app language: no reload, works in Expo Go. */}
+        <View style={{ flex: 1, direction: dir, backgroundColor: colors["surface-page"] }} {...(Platform.OS === "web" ? ({ dir } as object) : {})}>
+          <StatusBar style={status === "loading" ? "light" : "dark"} />
+          {/* Until the saved session is known, show the splash: rendering the routes now would
+              fail their guards and lose a deep link (e.g. a notification opening /phone/123). */}
+          {status === "loading" ? <SplashView /> : <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors["surface-page"] } }}>
+            <Stack.Screen name="index" />
+            <Stack.Protected guard={status === "signedOut"} redirectTo="index">
+              <Stack.Screen name="login" />
+              <Stack.Screen name="otp" />
+            </Stack.Protected>
+            <Stack.Protected guard={signedIn && !merchant} redirectTo="index">
+              <Stack.Screen name="register" />
+            </Stack.Protected>
+            <Stack.Protected guard={signedIn && !!merchant} redirectTo="index">
+              <Stack.Screen name="review" />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="phone/[id]" />
+              <Stack.Screen name="compare" />
+              <Stack.Screen name="search" />
+              <Stack.Screen name="changes" />
+              <Stack.Screen name="notifications" />
+              <Stack.Screen name="edit-shop" />
+            </Stack.Protected>
+          </Stack>}
+        </View>
+      </SafeAreaProvider>
+    </QueryClientProvider>
+  );
+}

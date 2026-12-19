@@ -1,0 +1,84 @@
+import { create } from "zustand";
+
+import { ApiError, setSignedOutHandler } from "../api/client";
+import { auth, merchants } from "../api/endpoints";
+import { tokens } from "../api/tokens";
+import type { MyMerchant, User } from "../api/types";
+
+type Status = "loading" | "signedOut" | "signedIn";
+
+interface AuthState {
+  status: Status;
+  user: User | null;
+  /** null = signed in but no shop profile yet (go to 15). */
+  merchant: MyMerchant | null;
+  /** The mobile number between screen 13 and 14. */
+  pendingMobile: string | null;
+  bootstrap: () => Promise<void>;
+  setPendingMobile: (m: string | null) => void;
+  signIn: (access: string, refresh: string, user: User) => Promise<void>;
+  refreshMerchant: () => Promise<MyMerchant | null>;
+  signOut: () => Promise<void>;
+}
+
+async function loadMerchant(): Promise<MyMerchant | null> {
+  try {
+    return await merchants.me();
+  } catch (e) {
+    // A brand new account has no shop profile (404), and a buyer account is not a merchant (403).
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null;
+    throw e;
+  }
+}
+
+export const useAuth = create<AuthState>((set, get) => ({
+  status: "loading",
+  user: null,
+  merchant: null,
+  pendingMobile: null,
+
+  bootstrap: async () => {
+    const { access } = await tokens.load();
+    if (!access) return set({ status: "signedOut" });
+    try {
+      const me = await auth.me();
+      const merchant = await loadMerchant();
+      set({ status: "signedIn", user: me.user, merchant });
+    } catch (e) {
+      // Offline at launch: keep the session, the screens will show retry states.
+      if (e instanceof ApiError && e.status === 0) return set({ status: "signedIn" });
+      await tokens.clear();
+      set({ status: "signedOut", user: null, merchant: null });
+    }
+  },
+
+  setPendingMobile: (m) => set({ pendingMobile: m }),
+
+  signIn: async (access, refresh, user) => {
+    await tokens.save(access, refresh);
+    const merchant = await loadMerchant();
+    set({ status: "signedIn", user, merchant, pendingMobile: null });
+  },
+
+  refreshMerchant: async () => {
+    const merchant = await loadMerchant();
+    set({ merchant });
+    return merchant;
+  },
+
+  signOut: async () => {
+    const r = tokens.refresh;
+    await auth.logout(r).catch(() => undefined);
+    await tokens.clear();
+    set({ status: "signedOut", user: null, merchant: null });
+  },
+}));
+
+setSignedOutHandler(() => useAuth.setState({ status: "signedOut", user: null, merchant: null }));
+
+/** Where a signed-in merchant belongs right now. */
+export function homeFor(merchant: MyMerchant | null): "/register" | "/review" | "/prices" {
+  if (!merchant) return "/register";
+  if (merchant.merchant.status !== "approved") return "/review";
+  return "/prices";
+}
