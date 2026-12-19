@@ -1,4 +1,4 @@
-import { Controller, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -14,12 +14,18 @@ import { badRequest } from '../common/api-error';
 import { STORAGE_SERVICE, StorageService } from './storage.interface';
 import { assertAcceptedImage, UploadedImage, toWebp } from './image';
 import { assertAcceptedAudio, MAX_AUDIO_BYTES, UploadedAudio } from './audio';
+import { Base64UploadBody, decodeBase64Upload } from './base64-upload';
+import { AppConfig } from '../config/app-config';
 
 const imageBody = {
   schema: {
     type: 'object',
-    properties: { file: { type: 'string', format: 'binary' } },
-    required: ['file'],
+    properties: {
+      file: { type: 'string', format: 'binary' },
+      data: { type: 'string', description: 'The same file as base64, for clients that cannot send a multipart body' },
+      mimeType: { type: 'string' },
+      name: { type: 'string' },
+    },
   },
 };
 
@@ -31,7 +37,10 @@ const imageBody = {
 @ApiBearerAuth()
 @Controller('chat')
 export class ChatAttachmentsController {
-  constructor(@Inject(STORAGE_SERVICE) private readonly storage: StorageService) {}
+  constructor(
+    @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+    private readonly config: AppConfig,
+  ) {}
 
   @Post('attachments')
   @UseInterceptors(FileInterceptor('file'))
@@ -41,17 +50,18 @@ export class ChatAttachmentsController {
     summary: 'Upload an image to attach to a chat message',
     description:
       'Returns the key to send with the message. JPEG, PNG, WebP, HEIC or HEIF, up to the upload limit, stored as WebP. ' +
-      'The image becomes readable by the other side once the message that carries it is sent.',
+      'Send it as multipart field "file", or as JSON {"data": "<base64 or data: URL>", "mimeType", "name"} when the ' +
+      'client cannot build a multipart body. The image becomes readable by the other side once the message that carries it is sent.',
   })
-  async upload(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage) {
-    if (!file) {
-      throw badRequest('FILE_REQUIRED', 'Attach the file in the "file" field', [
-        { field: 'file', message: 'a file is required' },
-      ]);
-    }
-    assertAcceptedImage(file.buffer, file.mimetype);
+  async upload(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file?: UploadedImage,
+    @Body() body?: Base64UploadBody,
+  ) {
+    const input = file ?? decodeBase64Upload(body, this.config.storage.maxUploadBytes);
+    assertAcceptedImage(input.buffer, input.mimetype);
 
-    const image = await toWebp(file.buffer, file.mimetype);
+    const image = await toWebp(input.buffer, input.mimetype);
     const stored = await this.storage.put({
       buffer: image.buffer,
       mimeType: image.mimeType,
@@ -81,20 +91,20 @@ export class ChatAttachmentsController {
   @ApiOperation({
     summary: 'Upload a voice note to attach to a message',
     description:
-      'webm, ogg, mp4, mp3 or wav, up to 10 MB, stored as recorded. Returns the key to send ' +
-      'with the message, the same way an image does.',
+      'webm, ogg, mp4, mp3 or wav, up to 10 MB, stored as recorded. Send it as multipart field "file", or as ' +
+      'JSON {"data": "<base64 or data: URL>"}. Returns the key to send with the message, the same way an image does.',
   })
-  async uploadAudio(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedAudio) {
-    if (!file) {
-      throw badRequest('FILE_REQUIRED', 'Attach the file in the "file" field', [
-        { field: 'file', message: 'a file is required' },
-      ]);
-    }
-    assertAcceptedAudio(file.buffer, file.mimetype);
+  async uploadAudio(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file?: UploadedAudio,
+    @Body() body?: Base64UploadBody,
+  ) {
+    const input = file ?? decodeBase64Upload(body, MAX_AUDIO_BYTES);
+    assertAcceptedAudio(input.buffer, input.mimetype);
 
     const stored = await this.storage.put({
-      buffer: file.buffer,
-      mimeType: file.mimetype,
+      buffer: input.buffer,
+      mimeType: input.mimetype,
       prefix: 'chat',
       ownerId: user.id,
     });

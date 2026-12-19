@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { json, urlencoded } from 'express';
 
 import { AppModule } from './app.module';
 import { AppConfig } from './config/app-config';
@@ -7,7 +8,11 @@ import { configureApp } from './bootstrap';
 import { EnsureSuperAdmin } from './seed/ensure-super-admin';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // A photo can also arrive as base64 JSON (a phone that cannot build a multipart body), so the
+  // JSON limit is set to the same order as the upload limit instead of the 100kb default.
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  app.use(json({ limit: '12mb' }));
+  app.use(urlencoded({ extended: true, limit: '12mb' }));
   const config = app.get(AppConfig);
   configureApp(app, config);
 

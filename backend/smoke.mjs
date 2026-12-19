@@ -496,6 +496,44 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const foreignNote = await call('POST', `/chats/${chatId}/messages`, { token: buyerToken, body: { attachments: [roomUpload.body.attachment.key] } });
   check(foreignNote.status === 403 && foreignNote.body.error.code === 'ATTACHMENT_NOT_YOURS', 'a note uploaded by someone else cannot be sent', foreignNote.body);
 
+  // --- the same files as base64 JSON (patch 0032) ---
+  // A React Native upload dies as a network error before it leaves the phone for some files: the
+  // multipart part is never built. Both routes take the bytes in a plain JSON body instead.
+  const base64Image = await call('POST', '/chat/attachments', {
+    token: buyerToken,
+    body: { data: PNG.toString('base64'), mimeType: 'image/png', name: 'photo.png' },
+  });
+  check(base64Image.status === 201 && Boolean(base64Image.body.attachment?.key), 'a picture also uploads as base64 json', base64Image.body);
+  check(base64Image.body.attachment.mimeType === 'image/webp', 'and is stored as WebP like any other', base64Image.body.attachment);
+
+  const dataUrlImage = await call('POST', '/chat/attachments', {
+    token: buyerToken,
+    body: { data: `data:image/png;base64,${PNG.toString('base64')}` },
+  });
+  check(dataUrlImage.status === 201, 'a data: url carries its own type', dataUrlImage.body);
+
+  const base64Audio = await call('POST', '/chat/attachments/audio', {
+    token: buyerToken,
+    body: { data: WEBM.toString('base64'), mimeType: 'audio/webm' },
+  });
+  check(base64Audio.status === 201 && base64Audio.body.attachment.kind === 'audio', 'a voice note uploads as base64 json', base64Audio.body);
+
+  const base64Junk = await call('POST', '/chat/attachments', {
+    token: buyerToken,
+    body: { data: Buffer.from('not an image').toString('base64'), mimeType: 'image/png' },
+  });
+  check(base64Junk.status === 400 && base64Junk.body.error.code === 'INVALID_IMAGE', 'junk in the base64 field is still refused', base64Junk.body);
+
+  const base64Empty = await call('POST', '/chat/attachments', { token: buyerToken, body: {} });
+  check(base64Empty.status === 400 && base64Empty.body.error.code === 'FILE_REQUIRED', 'an empty body is refused', base64Empty.body);
+
+  const mediaOnly = await call('POST', `/chats/${chatId}/messages`, {
+    token: buyerToken,
+    body: { attachments: [base64Image.body.attachment.key] },
+  });
+  check(mediaOnly.status === 201, 'a picture goes on its own, with no text', mediaOnly.body);
+  check(mediaOnly.body.message.attachments.length === 1 && mediaOnly.body.message.body === '', 'and the message carries the picture alone', mediaOnly.body.message);
+
   // --- the morning digest (patch 0023) ---
   // The job runs on its own clock; start the server with DIGEST_HOUR set to the hour
   // you are running this, and DIGEST_TICK_SECONDS small, to watch it fire.
