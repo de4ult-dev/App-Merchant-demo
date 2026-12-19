@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError, apiHost, errorTag } from "../../api/client";
 import { group, legal, market, PickedImage, uploads } from "../../api/endpoints";
+import { preparePhoto, readBase64 } from "../../lib/media";
 import type { GroupMessage, MarketPost } from "../../api/types";
 import { Bubble, Composer, DayDivider, makeQuote } from "../../features/chat/ui";
 import { ComingSoon } from "../../features/ComingSoon";
@@ -51,7 +52,7 @@ function Room() {
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [typing, setTyping] = useState<string | null>(null);
-  const [reply, setReply] = useState<{ name: string; text: string } | null>(null);
+  const [reply, setReply] = useState<{ id?: string; name: string; text: string } | null>(null);
   const [menuFor, setMenuFor] = useState<Item | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachment, setAttachment] = useState<PickedImage | null>(null);
@@ -124,7 +125,8 @@ function Room() {
     setReply(null);
     setSendError(null);
     setBusy(true);
-    const body = reply ? `${makeQuote(reply.name, reply.text)}\n${text}` : text;
+    // A swipe reply carries the real message id; the long-press menu still writes the "> " line.
+    const body = reply && !reply.id ? `${makeQuote(reply.name, reply.text)}\n${text}` : text;
     const clientId = newClientId();
     const local = img ? [{ key: `local-${clientId}`, url: img.uri, mimeType: img.type, size: 0, kind: "image" as const }] : [];
     const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body, attachments: local, createdAt: new Date().toISOString(), pending: true };
@@ -137,7 +139,7 @@ function Room() {
         keys = [up.attachment.key];
       }
       stage = "send";
-      const ack = await emitAck<GroupMessage>("group:message", { body, attachments: keys, clientId });
+      const ack = await emitAck<GroupMessage>("group:message", { body, attachments: keys, clientId, replyTo: reply?.id });
       if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
       setMessages((cur) => {
         const rest = cur.filter((m) => m.clientId !== clientId);
@@ -169,7 +171,8 @@ function Room() {
     const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
-    setAttachment({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null });
+    const picked = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height };
+    setAttachment(await preparePhoto(picked));
   }
 
 
@@ -182,7 +185,8 @@ function Room() {
     setMessages((cur) => [...cur, pending]);
     let stage: "upload" | "send" = "upload";
     try {
-      const up = await uploads.audio(file);
+      const bytes = await readBase64(file.uri);
+      const up = await uploads.audio(bytes ? { ...file, base64: bytes } : file);
       stage = "send";
       const ack = await emitAck<GroupMessage>("group:message", { body: "", attachments: [up.attachment.key], clientId });
       if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
@@ -284,6 +288,14 @@ function Room() {
               pending={m.pending}
               onPressImage={setViewer}
               onLongPress={() => setMenuFor(item)}
+              replyTo={m.replyTo}
+              onSwipeReply={() =>
+                setReply({
+                  id: m.id,
+                  name: m.sender?.name ?? t("market.merchant"),
+                  text: m.body || (m.attachments.some((a) => a.kind === "audio") ? t("chats.voice") : t("chats.photo")),
+                })
+              }
             />
           );
         }}

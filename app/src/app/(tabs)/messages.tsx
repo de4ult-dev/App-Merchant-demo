@@ -88,6 +88,15 @@ function ChatsTip() {
   );
 }
 
+/** The backend stores [image] / [voice] markers, so the line can be said in the reader's language. */
+function previewText(preview: string | null | undefined, t: (key: string) => string) {
+  if (!preview) return "";
+  if (preview === "[image]") return `📷 ${t("chats.photo")}`;
+  if (preview === "[voice]") return `🎤 ${t("chats.voice")}`;
+  if (preview === "[file]") return t("chats.file");
+  return preview;
+}
+
 function Row({ chat, lang }: { chat: Chat; lang: "ar" | "en" }) {
   const { t } = useTranslation();
   const name = chat.counterpart?.name ?? t("market.merchant");
@@ -121,7 +130,7 @@ function Row({ chat, lang }: { chat: Chat; lang: "ar" | "en" }) {
           </View>
           {post ? <Txt v="caption" color="primary" numberOfLines={1}>{t("chat.about")} {post.brand} {post.model}</Txt> : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <Txt v="body-sm" color="ink-muted" style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>{chat.lastMessage?.preview || (chat.lastMessage ? t("chats.photo") : "")}</Txt>
+            <Txt v="body-sm" color="ink-muted" style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>{previewText(chat.lastMessage?.preview, t)}</Txt>
             {unread ? (
               <View style={{ minWidth: 22, height: 22, flexShrink: 0, borderRadius: 11, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }}>
                 <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 12, lineHeight: 16 }}>{String(chat.unreadCount)}</Txt>

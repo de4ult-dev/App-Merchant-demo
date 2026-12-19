@@ -227,6 +227,7 @@ export interface GroupMessage {
   sender: UserBrief | null;
   body: string;
   attachments: Attachment[];
+  replyTo?: ReplyTo | null;
   createdAt: string;
 }
 export interface GroupInfo {
@@ -314,12 +315,21 @@ export interface ChatsList {
   unreadTotal: number;
   chats: Chat[];
 }
+/** The message a reply answers, as the backend trims it for the quote strip. */
+export interface ReplyTo {
+  id: string;
+  sender: UserBrief | null;
+  body: string;
+  attachmentKind: "image" | "audio" | null;
+}
+
 export interface ChatMessage {
   id: string;
   chat: string;
   sender: UserBrief | null;
   body: string;
   attachments: Attachment[];
+  replyTo?: ReplyTo | null;
   createdAt: string;
   /** Client side only: shown before the server confirms it. */
   pending?: boolean;

@@ -28,6 +28,9 @@ export interface PickedImage {
   type: string;
   /** The bytes as base64, when the picker gave them. See uploadChatFile. */
   base64?: string | null;
+  /** The picked photo's pixels, so it can be shrunk to a sane size before it is sent. */
+  width?: number;
+  height?: number;
 }
 function imageForm(img: PickedImage) {
   const form = new FormData();

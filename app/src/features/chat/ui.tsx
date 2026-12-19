@@ -1,12 +1,12 @@
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { Image } from "expo-image";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, TextInput, View } from "react-native";
+import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import { tokens } from "../../api/tokens";
-import type { Attachment } from "../../api/types";
+import type { Attachment, ReplyTo } from "../../api/types";
 import { clock } from "../../lib/format";
 import { useIsRTL } from "../../state/settings";
 import { colors, radius, shadow } from "../../theme";
@@ -45,6 +45,7 @@ export function makeQuote(name: string, text: string) {
 
 export function Bubble({
   mine, senderName, senderId, body, attachments, at, pending, onLongPress, showName, onPressImage,
+  replyTo, onSwipeReply,
 }: {
   mine: boolean;
   senderName?: string;
@@ -56,13 +57,46 @@ export function Bubble({
   onLongPress?: () => void;
   showName?: boolean;
   onPressImage?: (url: string) => void;
+  /** The message this one answers, drawn as a quote above the body. */
+  replyTo?: ReplyTo | null;
+  /** Swipe a bubble sideways to answer it. */
+  onSwipeReply?: () => void;
 }) {
   const { t } = useTranslation();
   const { quote, text } = splitQuote(body);
+  // Swipe to answer: the bubble follows the finger, and past the threshold it snaps back and asks
+  // the screen for a reply. The gesture only claims horizontal movement, so the list still scrolls.
+  const shift = useRef(new Animated.Value(0)).current;
+  const [swiping, setSwiping] = useState(false);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
+        onPanResponderMove: (_e, g) => {
+          setSwiping(true);
+          shift.setValue(Math.max(-96, Math.min(96, g.dx)));
+        },
+        onPanResponderRelease: (_e, g) => {
+          setSwiping(false);
+          if (Math.abs(g.dx) > 56) onSwipeReply?.();
+          Animated.spring(shift, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+        },
+        onPanResponderTerminate: () => {
+          setSwiping(false);
+          Animated.spring(shift, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+        },
+      }),
+    [onSwipeReply, shift],
+  );
   const images = attachments.filter((a) => a.kind === "image");
   const audio = attachments.filter((a) => a.kind === "audio");
   return (
     <View style={{ flexDirection: "row", justifyContent: mine ? "flex-end" : "flex-start", paddingHorizontal: 12, marginVertical: 2 }}>
+      <View style={{ maxWidth: "82%" }}>
+        <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, justifyContent: "center", [mine ? "right" : "left"]: -26 }}>
+          <Icon name="reply" size={18} color={swiping ? "primary" : "border-strong"} />
+        </View>
+        <Animated.View style={{ transform: [{ translateX: shift }] }} {...pan.panHandlers}>
       <Pressable
         onLongPress={onLongPress}
         delayLongPress={350}
@@ -79,6 +113,14 @@ export function Bubble({
         }}
       >
         {showName && !mine ? <Txt v="caption" weight={600} color={senderColour(senderId)}>{senderName}</Txt> : null}
+        {replyTo ? (
+          <View style={{ borderStartWidth: 3, borderStartColor: colors.primary, backgroundColor: "rgba(20,50,92,0.06)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+            <Txt v="caption" weight={600} color="primary">{replyTo.sender?.name ?? ""}</Txt>
+            <Txt v="caption" color="ink-muted" numberOfLines={2}>
+              {replyTo.body || (replyTo.attachmentKind === "audio" ? t("chats.voice") : t("chats.photo"))}
+            </Txt>
+          </View>
+        ) : null}
         {quote ? (
           <View style={{ borderStartWidth: 3, borderStartColor: colors.primary, backgroundColor: "rgba(20,50,92,0.06)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
             {quote.name ? <Txt v="caption" weight={600} color="primary">{quote.name}</Txt> : null}
@@ -97,6 +139,8 @@ export function Bubble({
           {mine ? <Icon name={pending ? "clock" : "check"} size={13} color="tick-sent" /> : null}
         </View>
       </Pressable>
+        </Animated.View>
+      </View>
     </View>
   );
 }

@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError, apiHost, errorTag } from "../../api/client";
 import { chats, market, PickedImage, uploads } from "../../api/endpoints";
+import { preparePhoto, readBase64 } from "../../lib/media";
 import type { ChatMessage } from "../../api/types";
 import { Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
 import { isToday, isYesterday, money } from "../../lib/format";
@@ -92,6 +93,8 @@ export default function ChatScreen() {
   /** A photo the user picked and has not sent yet, and why the last send failed. */
   const [attachment, setAttachment] = useState<PickedImage | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  /** The message being answered, from a swipe. Sent as replyTo. */
+  const [reply, setReply] = useState<{ id: string; name: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState<string | null>(null);
 
@@ -108,7 +111,8 @@ export default function ChatScreen() {
     const res = fromCamera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
-    setAttachment({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null });
+    const picked = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height };
+    setAttachment(await preparePhoto(picked));
   }
 
   async function send(body: string) {
@@ -129,13 +133,14 @@ export default function ChatScreen() {
         keys = [up.attachment.key];
       }
       stage = "send";
-      const ack = await emitAck<ChatMessage>("chat:message", { chatId: id, body, attachments: keys, clientId });
+      const ack = await emitAck<ChatMessage>("chat:message", { chatId: id, body, attachments: keys, clientId, replyTo: reply?.id });
       if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
       setMessages((cur) => {
         const rest = cur.filter((m) => m.clientId !== clientId);
         return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
       });
       setAttachment(null);
+      setReply(null);
     } catch (e) {
       // Nothing was sent: take the optimistic bubble back, and say which call failed and with
       // what code, so a screenshot of this banner names the fault instead of "it failed".
@@ -160,7 +165,10 @@ export default function ChatScreen() {
     setMessages((cur) => [...cur, pending]);
     let stage: "upload" | "send" = "upload";
     try {
-      const up = await uploads.audio(file);
+      // The recorder hands over a file, so its bytes are read here and sent as base64 - the same
+      // transport the photo now uses, and the one this phone has always worked with.
+      const bytes = await readBase64(file.uri);
+      const up = await uploads.audio(bytes ? { ...file, base64: bytes } : file);
       stage = "send";
       const ack = await emitAck<ChatMessage>("chat:message", { chatId: id, body: "", attachments: [up.attachment.key], clientId });
       if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
@@ -245,7 +253,24 @@ export default function ChatScreen() {
           item.kind === "day" ? (
             <DayDivider label={item.label} />
           ) : (
-            <Bubble mine={item.msg.sender?.id === me?.id} body={item.msg.body} attachments={item.msg.attachments} at={item.msg.createdAt} pending={item.msg.pending} onPressImage={setViewer} />
+            <Bubble
+              mine={item.msg.sender?.id === me?.id}
+              body={item.msg.body}
+              attachments={item.msg.attachments}
+              at={item.msg.createdAt}
+              pending={item.msg.pending}
+              onPressImage={setViewer}
+              replyTo={item.msg.replyTo}
+              onSwipeReply={() =>
+                setReply({
+                  id: item.msg.id,
+                  name: item.msg.sender?.name ?? "",
+                  text:
+                    item.msg.body ||
+                    (item.msg.attachments.some((a) => a.kind === "audio") ? t("chats.voice") : t("chats.photo")),
+                })
+              }
+            />
           )
         }
       />
@@ -256,6 +281,8 @@ export default function ChatScreen() {
         onTyping={() => emitAck("chat:typing", { chatId: id }, 1000)}
         attachment={attachment}
         onClearAttachment={() => setAttachment(null)}
+        reply={reply ? { name: reply.name, text: reply.text } : null}
+        onCancelReply={() => setReply(null)}
         error={sendError}
         busy={busy}
         onVoice={(file) => { void sendVoice(file); }}
