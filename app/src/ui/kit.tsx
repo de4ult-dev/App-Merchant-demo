@@ -1,0 +1,271 @@
+import { router } from "expo-router";
+import { ReactNode } from "react";
+import { ActivityIndicator, Pressable, TextInput, TextInputProps, View, ViewStyle } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path, Rect } from "react-native-svg";
+import { useTranslation } from "react-i18next";
+
+import { colors, radius, shadow } from "../theme";
+import { fontFamily } from "../theme/type";
+import { useIsRTL, useLang } from "../state/settings";
+import { colourHex } from "../lib/colours";
+import { money, signed } from "../lib/format";
+import { Icon, IconName } from "./Icon";
+import { Txt } from "./Txt";
+
+type C = keyof typeof colors;
+
+// ---------------------------------------------------------------- Button
+export function Button({
+  label, onPress, kind = "primary", size = "md", icon, loading, disabled, full,
+}: {
+  label: string;
+  onPress?: () => void;
+  kind?: "primary" | "secondary" | "ghost" | "accent";
+  size?: "md" | "sm";
+  icon?: IconName;
+  loading?: boolean;
+  disabled?: boolean;
+  full?: boolean;
+}) {
+  const bg: Record<string, C | undefined> = { primary: "primary", accent: "accent", secondary: "surface", ghost: undefined };
+  const fg: Record<string, C> = { primary: "on-primary", accent: "on-accent", secondary: "primary", ghost: "primary" };
+  const off = disabled || loading;
+  return (
+    <Pressable
+      onPress={off ? undefined : onPress}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!off }}
+      style={({ pressed }) => ({
+        height: size === "md" ? 48 : 36,
+        paddingHorizontal: size === "md" ? 20 : 12,
+        borderRadius: radius.md,
+        backgroundColor: bg[kind] ? colors[bg[kind]!] : "transparent",
+        borderWidth: kind === "secondary" ? 1 : 0,
+        borderColor: colors["border-strong"],
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        opacity: off ? 0.5 : pressed ? 0.85 : 1,
+        alignSelf: full ? "stretch" : undefined,
+      })}
+    >
+      {loading ? <ActivityIndicator color={colors[fg[kind]]} /> : icon ? <Icon name={icon} size={18} color={fg[kind]} /> : null}
+      <Txt v="label" weight={600} color={fg[kind]}>{label}</Txt>
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------- TextField
+export function TextField({
+  label, hint, error, ltr, ...input
+}: TextInputProps & { label: string; hint?: string; error?: string; ltr?: boolean }) {
+  const rtl = useIsRTL();
+  const lang = useLang();
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <Txt v="label">{label}</Txt>
+        {hint ? <Txt v="caption" color="ink-muted">{hint}</Txt> : null}
+      </View>
+      <TextInput
+        placeholderTextColor={colors["ink-subtle"]}
+        {...input}
+        style={{
+          height: 48,
+          borderRadius: radius.md,
+          borderWidth: error ? 2 : 1,
+          borderColor: error ? colors.danger : colors["border-strong"],
+          backgroundColor: colors.surface,
+          paddingHorizontal: 12,
+          fontFamily: fontFamily[400],
+          fontSize: lang === "ar" ? 16 : 15,
+          color: colors.ink,
+          textAlign: ltr ? (rtl ? "right" : "left") : rtl ? "right" : "left",
+          writingDirection: ltr ? "ltr" : rtl ? "rtl" : "ltr",
+        }}
+      />
+      {error ? <Txt v="caption" color="danger">{error}</Txt> : null}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- PriceChange
+/** The ▲ 150 / ▼ 700 pill. Red is up (costs more), green/teal is down, as in the design system. */
+export function PriceChange({ delta, size = "md" }: { delta: number; size?: "md" | "sm" }) {
+  const up = delta > 0;
+  const down = delta < 0;
+  const fg: C = up ? "price-up" : down ? "price-down" : "ink-muted";
+  const bg: C = up ? "price-up-soft" : down ? "price-down-soft" : "surface-sunken";
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: size === "md" ? 24 : 20, borderRadius: radius.sm, backgroundColor: colors[bg], direction: "ltr" }}>
+      {up || down ? (
+        <Svg width={8} height={6} viewBox="0 0 8 6">
+          <Path d={up ? "M4 0L8 6H0z" : "M4 6L0 0h8z"} fill={colors[fg]} />
+        </Svg>
+      ) : null}
+      <Txt v="price-sm" color={fg} ltr style={{ fontSize: size === "md" ? 14 : 13 }}>{up || down ? money(Math.abs(delta)) : "= 0"}</Txt>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- PhoneThumb
+/** No product photos in the catalog yet: a drawn phone tinted with the variant colour. */
+export function PhoneThumb({ colour, size = 56 }: { colour?: string | null; size?: number }) {
+  const body = colourHex(colour);
+  return (
+    <View style={{ width: size, height: size, borderRadius: 12, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
+      <Svg width={size * 0.5} height={size * 0.78} viewBox="0 0 28 44">
+        <Rect x={1} y={1} width={26} height={42} rx={5} fill={body} stroke="rgba(0,0,0,0.15)" />
+        <Rect x={3} y={4} width={22} height={34} rx={2} fill="rgba(255,255,255,0.18)" />
+      </Svg>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- Chip / Segmented
+export function Chip({ label, on, onPress, count }: { label: string; on?: boolean; onPress?: () => void; count?: number }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={{
+        height: 36, paddingHorizontal: 14, borderRadius: radius.pill, flexDirection: "row", alignItems: "center", gap: 6,
+        backgroundColor: on ? colors.primary : colors.surface, borderWidth: on ? 0 : 1, borderColor: colors.border,
+      }}
+    >
+      <Txt v="label" weight={on ? 600 : 500} color={on ? "on-primary" : "ink"}>{label}</Txt>
+      {count !== undefined ? <Txt v="caption" color={on ? "on-primary-muted" : "ink-muted"} ltr>{String(count)}</Txt> : null}
+    </Pressable>
+  );
+}
+
+export function Segmented<T extends string>({
+  options, value, onChange,
+}: { options: { value: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <View style={{ flexDirection: "row", backgroundColor: colors["surface-sunken"], borderRadius: radius.md, padding: 4 }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            style={[{ flex: 1, height: 40, borderRadius: 8, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 }, on && { backgroundColor: colors.surface, ...shadow.card }]}
+          >
+            <Txt v="label" weight={on ? 600 : 500} color={on ? "primary" : "ink-muted"}>{o.label}</Txt>
+            {o.count !== undefined ? <Txt v="label" weight={on ? 600 : 500} color={on ? "primary" : "ink-muted"} ltr>{String(o.count)}</Txt> : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- Layout
+export function Screen({ children, bg = "surface-page", top = true }: { children: ReactNode; bg?: C; top?: boolean }) {
+  const insets = useSafeAreaInsets();
+  return <View style={{ flex: 1, backgroundColor: colors[bg], paddingTop: top ? insets.top : 0 }}>{children}</View>;
+}
+
+export function AppBar({
+  title, sub, right, onBack, bg = "surface",
+}: { title?: string; sub?: string; right?: ReactNode; onBack?: (() => void) | false; bg?: C }) {
+  const { t } = useTranslation();
+  return (
+    <View style={{ backgroundColor: colors[bg], flexDirection: "row", alignItems: "center", paddingHorizontal: 8, paddingVertical: 8, gap: 4, minHeight: 56 }}>
+      {onBack !== false ? (
+        <Pressable
+          accessibilityLabel={t("common.back")}
+          onPress={() => (onBack ? onBack() : router.canGoBack() ? router.back() : router.replace("/"))}
+          style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+        >
+          <Icon name="back" />
+        </Pressable>
+      ) : <View style={{ width: 8 }} />}
+      <View style={{ flex: 1 }}>
+        {title ? <Txt v="title" numberOfLines={1}>{title}</Txt> : null}
+        {sub ? <Txt v="caption" color="ink-muted">{sub}</Txt> : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+export function IconButton({ name, onPress, label, color = "ink", badge }: { name: IconName; onPress?: () => void; label: string; color?: C; badge?: number }) {
+  return (
+    <Pressable accessibilityLabel={label} onPress={onPress} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+      <Icon name={name} color={color} />
+      {badge ? (
+        <View style={{ position: "absolute", top: 6, end: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+          <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 11, lineHeight: 14 }}>{badge > 99 ? "99+" : String(badge)}</Txt>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  return <View style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, ...shadow.card, overflow: "hidden" }, style]}>{children}</View>;
+}
+
+export function SectionHeader({ title, end }: { title: string; end?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
+      <Txt v="caption" weight={600} color="ink-muted">{title}</Txt>
+      {end}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- PriceRow
+export function PriceRow({
+  model, meta, price, delta, colour, onPress, extra, last,
+}: { model: string; meta?: string; price: number | null; delta: number; colour?: string | null; onPress?: () => void; extra?: ReactNode; last?: boolean }) {
+  const lang = useLang();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10,
+        backgroundColor: pressed ? colors["surface-sunken"] : colors.surface,
+        borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border,
+      })}
+    >
+      <PhoneThumb colour={colour} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt v="label" weight={600} ltr>{model}</Txt>
+        {meta ? <Txt v="caption" color="ink-muted">{meta}</Txt> : null}
+        {extra}
+      </View>
+      <View style={{ alignItems: "flex-end", gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
+          <Txt v="price-row" ltr>{money(price)}</Txt>
+          <Txt v="caption" color="ink-muted">{lang === "ar" ? "ج.م" : "EGP"}</Txt>
+        </View>
+        <PriceChange delta={delta} size="sm" />
+      </View>
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------- States
+export function StateView({ kind, onRetry, title, body }: { kind: "loading" | "error" | "empty"; onRetry?: () => void; title?: string; body?: string }) {
+  const { t } = useTranslation();
+  if (kind === "loading") {
+    return (
+      <View style={{ padding: 40, alignItems: "center" }}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+  return (
+    <View style={{ padding: 32, alignItems: "center", gap: 8 }}>
+      <Txt v="label" weight={600} align="center">{title ?? (kind === "error" ? t("common.errorTitle") : t("common.empty"))}</Txt>
+      {body ? <Txt v="body-sm" color="ink-muted" align="center">{body}</Txt> : null}
+      {kind === "error" && onRetry ? <Button kind="secondary" size="sm" icon="refresh" label={t("common.retry")} onPress={onRetry} /> : null}
+    </View>
+  );
+}
+
+export { signed };

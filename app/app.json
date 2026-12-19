@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "Souq Mobile",
+    "slug": "souq-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.default.souqmobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.default.souqmobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-image",
+      "expo-secure-store",
+      [
+        "expo-localization",
+        {
+          "supportsRTL": true
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
+          "backgroundColor": "#14325c"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "The app uses your photos to upload your commercial registry, ID and shop photos.",
+          "cameraPermission": "The app uses the camera to photograph your commercial registry or ID."
+        }
+      ]
+    ],
+    "scheme": "souqmobile",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
