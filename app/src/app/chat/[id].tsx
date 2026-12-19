@@ -144,6 +144,31 @@ export default function ChatScreen() {
     }
   }
 
+
+  /** A recorded voice note: same path as a photo, with the audio upload endpoint. */
+  async function sendVoice(file: { uri: string; name: string; type: string }) {
+    setSendError(null);
+    setBusy(true);
+    const clientId = newClientId();
+    const pending: ChatMessage = { id: clientId, clientId, chat: id, sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body: "", attachments: [{ key: `local-${clientId}`, url: file.uri, mimeType: file.type, size: 0, kind: "audio" as const }], createdAt: new Date().toISOString(), pending: true };
+    setMessages((cur) => [...cur, pending]);
+    try {
+      const up = await uploads.audio(file);
+      const ack = await emitAck<ChatMessage>("chat:message", { chatId: id, body: "", attachments: [up.attachment.key], clientId });
+      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
+      setMessages((cur) => {
+        const rest = cur.filter((m) => m.clientId !== clientId);
+        return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
+      });
+    } catch (e) {
+      setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
+      const tooBig = e instanceof ApiError && e.status === 413;
+      setSendError(tooBig ? t("chat.imageTooBig") : t("chat.voiceFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const rows = useMemo(() => {
     const out: Row[] = [];
     let last = "";
@@ -222,6 +247,8 @@ export default function ChatScreen() {
         onClearAttachment={() => setAttachment(null)}
         error={sendError}
         busy={busy}
+        onVoice={(file) => { void sendVoice(file); }}
+        onError={setSendError}
       />
       <ImageViewer url={viewer} onClose={() => setViewer(null)} />
     </KeyboardAvoidingView>

@@ -167,6 +167,30 @@ function Room() {
     setAttachment({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg" });
   }
 
+
+  /** A recorded voice note in the market room: same path as a photo, with the audio endpoint. */
+  async function sendVoice(file: { uri: string; name: string; type: string }) {
+    setSendError(null);
+    setBusy(true);
+    const clientId = newClientId();
+    const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body: "", attachments: [{ key: `local-${clientId}`, url: file.uri, mimeType: file.type, size: 0, kind: "audio" as const }], createdAt: new Date().toISOString(), pending: true };
+    setMessages((cur) => [...cur, pending]);
+    try {
+      const up = await uploads.audio(file);
+      const ack = await emitAck<GroupMessage>("group:message", { body: "", attachments: [up.attachment.key], clientId });
+      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
+      setMessages((cur) => {
+        const rest = cur.filter((m) => m.clientId !== clientId);
+        return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
+      });
+    } catch {
+      setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
+      setSendError(t("chat.voiceFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // One timeline: messages and posts by time, with day dividers. Newest last.
   const items = useMemo(() => {
     const all: Item[] = [
@@ -265,6 +289,8 @@ function Room() {
         onClearAttachment={() => setAttachment(null)}
         error={sendError}
         busy={busy}
+        onVoice={(file) => { void sendVoice(file); }}
+        onError={setSendError}
       />
       <ImageViewer url={viewer} onClose={() => setViewer(null)} />
 

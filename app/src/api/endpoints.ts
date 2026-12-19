@@ -109,6 +109,8 @@ export const chats = {
 
 export const uploads = {
   image: async (img: PickedImage) => api<{ attachment: Attachment }>("/chat/attachments", { method: "POST", form: await imageForm(img) }),
+  /** A voice note is stored as recorded; the backend takes up to 10 MB of webm, ogg, mp4, mp3 or wav. */
+  audio: async (file: PickedImage) => api<{ attachment: Attachment }>("/chat/attachments/audio", { method: "POST", form: await imageForm(file) }),
 };
 
 export const legal = {

@@ -1,9 +1,11 @@
+import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { Image } from "expo-image";
-import { ReactNode, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import { tokens } from "../../api/tokens";
 import type { Attachment } from "../../api/types";
 import { clock } from "../../lib/format";
 import { useIsRTL } from "../../state/settings";
@@ -88,12 +90,7 @@ export function Bubble({
             <AuthImage url={a.url} width={220} height={220} />
           </Pressable>
         ))}
-        {audio.length ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Icon name="phone" size={16} color="ink-muted" />
-            <Txt v="body-sm" color="ink-muted">{t("chats.voice")}</Txt>
-          </View>
-        ) : null}
+        {audio.map((a) => (a.url ? <VoiceNote key={a.key} url={a.url} mine={mine} /> : null))}
         {text ? <Txt v="body">{text}</Txt> : null}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end" }}>
           <Txt v="caption" color="ink-subtle" ltr style={{ fontSize: 11, lineHeight: 14 }}>{clock(at)}</Txt>
@@ -114,10 +111,88 @@ export function DayDivider({ label }: { label: string }) {
   );
 }
 
+/** A stable set of bars per file, so the waveform looks the same every time it is drawn. */
+function waveform(seed: string, count = 26) {
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return Array.from({ length: count }, (_, i) => {
+    h = (h * 1103515245 + 12345 + i * 7919) | 0;
+    return 6 + (Math.abs(h) % 18);
+  });
+}
+
+function mmss(seconds: number) {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** A voice note: play/pause, a waveform that fills as it plays, and its length. */
+export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
+  const local = /^(file:|content:|blob:|data:)/.test(url);
+  // The browser cannot put an Authorization header on an audio request, so on the web the file is
+  // fetched with the token into a blob URL first, exactly like a protected image.
+  const [webUri, setWebUri] = useState<string | null>(null);
+  useEffect(() => {
+    if (local || Platform.OS !== "web") return;
+    let alive = true;
+    let objectUrl: string | null = null;
+    fetch(url, { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((blob) => {
+        if (!alive || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setWebUri(objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url, local]);
+  const source = useMemo(() => {
+    if (local) return { uri: url };
+    if (Platform.OS === "web") return webUri ? { uri: webUri } : null;
+    return { uri: url, headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
+  }, [url, local, webUri]);
+  const player = useAudioPlayer(source);
+  const status = useAudioPlayerStatus(player);
+  const bars = useMemo(() => waveform(url), [url]);
+  const total = status?.duration || 0;
+  const progress = total ? Math.min(1, (status?.currentTime || 0) / total) : 0;
+  const playing = !!status?.playing;
+  const tint = mine ? colors.primary : colors.primary;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minWidth: 190, paddingVertical: 2 }}>
+      <Pressable
+        onPress={() => {
+          if (playing) player.pause();
+          else {
+            if (status?.didJustFinish || (total && (status?.currentTime || 0) >= total - 0.05)) player.seekTo(0);
+            player.play();
+          }
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={playing ? "pause" : "play"}
+        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}
+      >
+        <Icon name={playing ? "pause" : "play"} size={16} color="on-primary" filled={!playing} />
+      </Pressable>
+      <View style={{ flex: 1, gap: 3 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 2, height: 22 }}>
+          {bars.map((h, i) => (
+            <View key={i} style={{ width: 3, height: h, borderRadius: 2, backgroundColor: i / bars.length <= progress ? tint : colors["border-strong"] }} />
+          ))}
+        </View>
+        <Txt v="caption" color="ink-muted" ltr style={{ fontSize: 11, lineHeight: 14 }}>{mmss(total ? (playing || progress ? status.currentTime : total) : 0)}</Txt>
+      </View>
+    </View>
+  );
+}
+
 /** WhatsApp-like composer: attach, text, send. A reply shows above it. */
 export function Composer({
   placeholder, onSend, onAttach, onTyping, reply, onCancelReply, disabled, above,
-  attachment, onClearAttachment, error, busy,
+  attachment, onClearAttachment, error, busy, onVoice, onError,
 }: {
   placeholder: string;
   onSend: (text: string) => void;
@@ -133,6 +208,9 @@ export function Composer({
   /** Why the last photo or message did not send: shown here instead of vanishing. */
   error?: string | null;
   busy?: boolean;
+  /** Records a voice note: the composer hands the recorded file and its length to the screen. */
+  onVoice?: (file: { uri: string; name: string; type: string }, seconds: number) => void;
+  onError?: (message: string) => void;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -140,6 +218,52 @@ export function Composer({
   const [text, setText] = useState("");
   const lastTyping = useRef(0);
   const canSend = !!text.trim() || !!attachment;
+
+  // ---- voice notes: press and hold to record, release to send, slide away or tap cancel ----
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [recording, setRecording] = useState(false);
+  const [secs, setSecs] = useState(0);
+  const [arming, setArming] = useState(false);
+  const tick = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startY = useRef(0);
+  useEffect(() => () => { if (tick.current) clearInterval(tick.current); }, []);
+
+  async function startRecording() {
+    if (!onVoice || recording) return;
+    try {
+      const perm = await requestRecordingPermissionsAsync();
+      if (!perm.granted) {
+        onError?.(t("chat.permissionMic"));
+        return;
+      }
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }).catch(() => undefined);
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      setSecs(0);
+      setArming(false);
+      setRecording(true);
+      tick.current = setInterval(() => setSecs((s) => s + 1), 1000);
+    } catch {
+      onError?.(t("chat.recordFailed"));
+    }
+  }
+
+  async function stopRecording(cancel: boolean) {
+    if (!recording) return;
+    if (tick.current) clearInterval(tick.current);
+    setRecording(false);
+    setArming(false);
+    const seconds = secs;
+    try {
+      await recorder.stop();
+      const uri = recorder.uri;
+      if (cancel || !uri) return;
+      const web = Platform.OS === "web";
+      onVoice?.({ uri, name: `voice-${Date.now()}.${web ? "webm" : "m4a"}`, type: web ? "audio/webm" : "audio/mp4" }, Math.max(1, seconds));
+    } catch {
+      onError?.(t("chat.recordFailed"));
+    }
+  }
   const send = () => {
     const v = text.trim();
     if ((!v && !attachment) || busy) return;
@@ -173,6 +297,16 @@ export function Composer({
           <Pressable onPress={onCancelReply} hitSlop={8}><Icon name="x" size={18} color="ink-muted" /></Pressable>
         </View>
       ) : null}
+      {recording ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 8, marginTop: 6, height: 48, paddingHorizontal: 14, borderRadius: 24, backgroundColor: colors.surface }}>
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger }} />
+          <Txt v="body-sm" weight={600} ltr>{mmss(secs)}</Txt>
+          <Txt v="caption" color={arming ? "danger" : "ink-muted"} style={{ flex: 1 }}>{arming ? t("chat.releaseToCancel") : t("chat.slideToCancel")}</Txt>
+          <Pressable onPress={() => { void stopRecording(true); }} hitSlop={8} accessibilityLabel={t("common.cancel")}>
+            <Txt v="caption" weight={600} color="danger">{t("common.cancel")}</Txt>
+          </Pressable>
+        </View>
+      ) : null}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 8, paddingTop: 6 }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", backgroundColor: colors.surface, borderRadius: 24, paddingHorizontal: 6, minHeight: 48, ...shadow.card }}>
           {onAttach ? (
@@ -199,14 +333,33 @@ export function Composer({
             ]}
           />
         </View>
-        <Pressable
-          onPress={send}
-          disabled={disabled || busy || !canSend}
-          accessibilityLabel="send"
-          style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: canSend && !busy ? colors.primary : colors["border-strong"], alignItems: "center", justifyContent: "center" }}
-        >
-          {busy ? <ActivityIndicator color={colors["on-primary"]} /> : <Icon name="send" color="on-primary" />}
-        </Pressable>
+        {onVoice && !canSend ? (
+          <Pressable
+            onPressIn={(e) => {
+              startY.current = e.nativeEvent.pageY;
+              void startRecording();
+            }}
+            onPressOut={() => { void stopRecording(arming); }}
+            onTouchMove={(e) => {
+              // Slide away from the button to arm the cancel, like a voice note anywhere else.
+              if (recording && Math.abs(e.nativeEvent.pageY - startY.current) > 60) setArming(true);
+            }}
+            disabled={disabled || busy}
+            accessibilityLabel={t("chat.holdToRecord")}
+            style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: recording ? colors.danger : colors.primary, alignItems: "center", justifyContent: "center" }}
+          >
+            <Icon name="mic" color="on-primary" />
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={send}
+            disabled={disabled || busy || !canSend}
+            accessibilityLabel="send"
+            style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: canSend && !busy ? colors.primary : colors["border-strong"], alignItems: "center", justifyContent: "center" }}
+          >
+            {busy ? <ActivityIndicator color={colors["on-primary"]} /> : <Icon name="send" color="on-primary" />}
+          </Pressable>
+        )}
       </View>
     </View>
   );

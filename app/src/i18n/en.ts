@@ -4,7 +4,7 @@ const en: Strings = {
   common: {
     back: "Back", retry: "Try again", errorTitle: "Something went wrong", empty: "Nothing here yet",
     network: "Can't reach the server. Check the internet and that the backend is running on the laptop.",
-    currency: "EGP", soon: "This part comes in the next phase", today: "Today", yesterday: "Yesterday", optional: "Optional", closeSheet: "Close",
+    currency: "EGP", soon: "This part comes in the next phase", today: "Today", yesterday: "Yesterday", optional: "Optional", closeSheet: "Close", cancel: "Cancel",
   },
   tabs: { prices: "Prices", market: "Market", messages: "Messages", news: "News", account: "Account" },
   splash: { tagline: "Merchant prices and market in one place" },
@@ -88,7 +88,7 @@ const en: Strings = {
   },
   chats: { title: "Messages", all: "All", unread: "Unread", none: "No chats yet. Start with “Reply privately” on any market offer.", photo: "Photo", voice: "Voice message" },
   chat: { about: "About", yourOffer: "Your offer", hidden: "Your number is hidden · agree inside the chat", ph: "Write a message…", typing: "typing…", closeOffer: "Close",
-    imageReady: "The photo goes with this message", removeImage: "Remove photo", imageFailed: "The photo did not send, try again", imageTooBig: "That photo is too big, try a smaller one", permission: "We need permission for your photos or camera in the phone settings", sendFailed: "The message did not send, try again", sending: "Sending…" },
+    holdToRecord: "Press and hold to record", recording: "Recording…", slideToCancel: "Slide away to cancel", releaseToCancel: "Release to cancel", permissionMic: "We need microphone permission in the phone settings", recordFailed: "Recording did not work, try again", voiceFailed: "The voice note did not send, try again", imageReady: "The photo goes with this message", removeImage: "Remove photo", imageFailed: "The photo did not send, try again", imageTooBig: "That photo is too big, try a smaller one", permission: "We need permission for your photos or camera in the phone settings", sendFailed: "The message did not send, try again", sending: "Sending…" },
   rules: {
     title: "Market rules", intro: "So the market stays useful and clean for every merchant.", allowed: "Allowed", notAllowed: "Not allowed",
     ok1: "Offers and requests via “Post”", ok2: "Talk about prices, the market and work", ok3: "Photos of phones and invoices",
