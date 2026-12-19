@@ -9,6 +9,7 @@ import { absoluteFileUrl } from "../../api/client";
 import { tokens } from "../../api/tokens";
 import type { Attachment, ReplyTo } from "../../api/types";
 import { clock } from "../../lib/format";
+import { localVoiceFile, playableHere, playbackModeChanged, preparePlayback } from "../../lib/voice";
 import { useIsRTL } from "../../state/settings";
 import { colors, radius, shadow } from "../../theme";
 import { fontFamily } from "../../theme/type";
@@ -162,7 +163,7 @@ export function Bubble({
             ) : null}
           </Pressable>
         ))}
-        {audio.map((a) => (a.url ? <VoiceNote key={a.key} url={a.url} mine={mine} /> : null))}
+        {audio.map((a) => (a.url ? <VoiceNote key={a.key} url={a.url} fileKey={a.key} mimeType={a.mimeType} mine={mine} /> : null))}
         {text ? <Txt v="body" style={{ paddingHorizontal: images.length ? 10 : 0, paddingTop: images.length ? 6 : 0 }}>{text}</Txt> : null}
         {text || !images.length ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", paddingHorizontal: images.length ? 10 : 0, paddingBottom: images.length ? 4 : 0 }}>
@@ -202,99 +203,63 @@ function mmss(seconds: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The bytes of a protected file, with the token, as a data URL the player can take directly. */
-function dataUrlFor(url: string): Promise<string> {
-  return fetch(url, { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
-    .then((r) => {
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return r.blob();
-    })
-    .then(
-      (blob) =>
-        new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(new Error("read failed"));
-          reader.readAsDataURL(blob);
-        }),
-    );
-}
-
-/** A voice note: play/pause, a waveform that fills as it plays, and its length. */
-export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
+/**
+ * A voice note: play/pause, a waveform that fills as it plays, and its length.
+ * On a phone the note is downloaded once with the token and played from the cache (see lib/voice);
+ * on the web it is fetched into a blob URL, because a browser cannot add the token to an audio request.
+ */
+export function VoiceNote({ url, fileKey, mimeType, mine }: { url: string; fileKey: string; mimeType: string; mine: boolean }) {
   const { t } = useTranslation();
   const local = /^(file:|content:|blob:|data:)/.test(url);
-  // The browser cannot put an Authorization header on an audio request, so on the web the file is
-  // fetched with the token into a blob URL first, exactly like a protected image.
-  const [webUri, setWebUri] = useState<string | null>(null);
-  // A phone player that could not open the protected url gets the file itself instead.
-  const [fetchedUri, setFetchedUri] = useState<string | null>(null);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const tried = useRef(false);
+  const [ready, setReady] = useState<string | null>(local ? url : null);
+  const [fetchError, setFetchError] = useState<string | null>(local || playableHere(mimeType) ? null : "format");
+
   useEffect(() => {
-    if (local || Platform.OS !== "web") return;
+    if (local || !playableHere(mimeType)) return;
     let alive = true;
     let objectUrl: string | null = null;
-    fetch(absoluteFileUrl(url), { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.blob();
-      })
-      .then((blob) => {
-        if (!alive) return;
-        objectUrl = URL.createObjectURL(blob);
-        setWebUri(objectUrl);
-      })
-      .catch((e: any) => {
-        if (alive) setFetchError(String(e?.message ?? "error"));
-      });
+    const job =
+      Platform.OS === "web"
+        ? fetch(absoluteFileUrl(url), { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
+            .then((r) => {
+              if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              return r.blob();
+            })
+            .then((blob) => (objectUrl = URL.createObjectURL(blob)))
+        : localVoiceFile(url, fileKey, mimeType);
+    job.then(
+      (uri) => {
+        if (alive) setReady(uri);
+      },
+      (e: unknown) => {
+        if (alive) setFetchError(String((e as Error)?.message ?? "error"));
+      },
+    );
     return () => {
       alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [url, local]);
-  const source = useMemo(() => {
-    if (local) return { uri: url };
-    if (Platform.OS === "web") return webUri ? { uri: webUri } : null;
-    if (fetchedUri) return { uri: fetchedUri };
-    return { uri: absoluteFileUrl(url), headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
-  }, [url, local, webUri, fetchedUri]);
-  const player = useAudioPlayer(source);
-  const status = useAudioPlayerStatus(player);
-  const problem = status?.error ?? null;
+  }, [url, fileKey, mimeType, local]);
 
-  // The phone's player did not accept the url: pull the bytes with the token and hand it the file
-  // itself. If that fails too, the bubble says why instead of looking dead.
-  useEffect(() => {
-    if (Platform.OS === "web" || local || !problem || tried.current) return;
-    tried.current = true;
-    let alive = true;
-    dataUrlFor(url)
-      .then((dataUrl) => {
-        if (alive) setFetchedUri(dataUrl);
-      })
-      .catch((e: any) => {
-        if (alive) setFetchError(String(e?.message ?? "error"));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [problem, local, url]);
+  const player = useAudioPlayer(ready ? { uri: ready } : null);
+  const status = useAudioPlayerStatus(player);
+  const problem = fetchError ?? status?.error ?? null;
 
   const bars = useMemo(() => waveform(url), [url]);
   const total = status?.duration || 0;
   const progress = total ? Math.min(1, (status?.currentTime || 0) / total) : 0;
   const playing = !!status?.playing;
-  const loading = !status?.isLoaded && !problem;
+  const loading = !problem && (!ready || !status?.isLoaded);
   const tint = mine ? colors.primary : colors.primary;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minWidth: 190, paddingVertical: 2 }}>
       <Pressable
+        disabled={!!problem || loading}
         onPress={() => {
           if (playing) player.pause();
           else {
             if (status?.didJustFinish || (total && (status?.currentTime || 0) >= total - 0.05)) player.seekTo(0);
-            player.play();
+            void preparePlayback().then(() => player.play());
           }
         }}
         accessibilityRole="button"
@@ -313,8 +278,10 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
             <View key={i} style={{ width: 3, height: h, borderRadius: 2, backgroundColor: i / bars.length <= progress ? tint : colors["border-strong"] }} />
           ))}
         </View>
-        {fetchError ? (
-          <Txt v="caption" color="danger" style={{ fontSize: 11, lineHeight: 14 }}>{t("chat.voicePlayFailed")} ({fetchError})</Txt>
+        {problem ? (
+          <Txt v="caption" color="danger" style={{ fontSize: 11, lineHeight: 14 }}>
+            {problem === "format" ? t("chat.voiceFormat") : `${t("chat.voicePlayFailed")} (${problem})`}
+          </Txt>
         ) : (
           <Txt v="caption" color="ink-muted" ltr style={{ fontSize: 11, lineHeight: 14 }}>{mmss(total ? (playing || progress ? status.currentTime : total) : 0)}</Txt>
         )}
@@ -370,6 +337,7 @@ export function Composer({
         onError?.(t("chat.permissionMic"));
         return;
       }
+      playbackModeChanged();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }).catch(() => undefined);
       await recorder.prepareToRecordAsync();
       recorder.record();
