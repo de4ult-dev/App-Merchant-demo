@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Tabs } from "expo-router/tabs";
 import type { BottomTabBarProps } from "expo-router/tabs";
-import { Pressable, View } from "react-native";
+import { Keyboard, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { notifications } from "../../api/endpoints";
@@ -55,11 +56,27 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   );
 }
 
+/** True while the software keyboard is up, so the tab bar can step aside and let the composer
+ *  sit directly on the keyboard instead of above a bar that has nothing to do with typing. */
+function useKeyboardUp() {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setUp(true));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setUp(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return up;
+}
+
 export default function TabsLayout() {
   // The tabs only show for a signed-in merchant, so this is where the phone registers for push.
   usePush(true);
+  const keyboardUp = useKeyboardUp();
   return (
-    <Tabs screenOptions={{ headerShown: false }} tabBar={(p) => <TabBar {...p} />}>
+    <Tabs screenOptions={{ headerShown: false }} tabBar={(p) => (keyboardUp ? null : <TabBar {...p} />)}>
       {TABS.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} />)}
     </Tabs>
   );
