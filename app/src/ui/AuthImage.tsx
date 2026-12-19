@@ -16,8 +16,19 @@ const LOCAL = /^(file:|content:|blob:|data:|ph:|assets-library:)/;
  * fetched with the token and handed over as a blob URL; on the phone expo-image sends the header
  * itself.
  */
-export function AuthImage({ url, width, height, radius = 10 }: { url: string | null; width: number; height: number; radius?: number }) {
+export function AuthImage({
+  url, width, height, maxHeight, radius = 10,
+}: {
+  url: string | null;
+  width: number;
+  /** A fixed box. Leave it out and the picture keeps its own shape, up to maxHeight. */
+  height?: number;
+  maxHeight?: number;
+  radius?: number;
+}) {
   const local = !!url && LOCAL.test(url);
+  /** The picture's own shape, read once it has loaded, so nothing is cropped to fit a square. */
+  const [shape, setShape] = useState<{ w: number; h: number } | null>(null);
   const [src, setSrc] = useState<string | null>(local ? url : Platform.OS === "web" ? null : url);
 
   useEffect(() => {
@@ -39,11 +50,28 @@ export function AuthImage({ url, width, height, radius = 10 }: { url: string | n
     };
   }, [url, local]);
 
+  // Fixed box when the caller asked for one; otherwise the real aspect ratio, capped so a tall
+  // photo does not take the whole screen and a wide one does not become a letterbox strip.
+  let boxW = width;
+  let boxH = height ?? Math.round(width * 0.75);
+  if (!height && shape && shape.w > 0 && shape.h > 0) {
+    const ratio = shape.w / shape.h;
+    boxH = Math.round(width / ratio);
+    if (maxHeight && boxH > maxHeight) {
+      boxH = maxHeight;
+      boxW = Math.round(maxHeight * ratio);
+    }
+  }
+
   return (
     <Image
       source={src ? (local || Platform.OS === "web" ? { uri: src } : fileSource(src)) : undefined}
-      style={{ width, height, borderRadius: radius, backgroundColor: colors["surface-sunken"] }}
-      contentFit="cover"
+      style={{ width: boxW, height: boxH, borderRadius: radius, backgroundColor: colors["surface-sunken"] }}
+      contentFit={height ? "cover" : "contain"}
+      onLoad={(e) => {
+        const s = e?.source;
+        if (s?.width && s?.height) setShape({ w: s.width, h: s.height });
+      }}
       transition={150}
     />
   );

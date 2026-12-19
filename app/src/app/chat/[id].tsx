@@ -299,7 +299,7 @@ function ImageViewer({ url, onClose }: { url: string | null; onClose: () => void
   return (
     <Modal visible={!!url} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.94)", alignItems: "center", justifyContent: "center" }} onPress={onClose} accessibilityLabel="close image">
-        {url ? <AuthImage url={url} width={width} height={Math.round(height * 0.8)} radius={0} /> : null}
+        {url ? <AuthImage url={url} width={width} maxHeight={Math.round(height * 0.8)} radius={0} /> : null}
       </Pressable>
     </Modal>
   );

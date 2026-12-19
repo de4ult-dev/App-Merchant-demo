@@ -93,7 +93,7 @@ export function Bubble({
   return (
     <View style={{ flexDirection: "row", justifyContent: mine ? "flex-end" : "flex-start", paddingHorizontal: 12, marginVertical: 2 }}>
       <View style={{ maxWidth: "82%" }}>
-        <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, justifyContent: "center", [mine ? "right" : "left"]: -26 }}>
+        <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, justifyContent: "center", opacity: swiping ? 1 : 0, [mine ? "right" : "left"]: -26 }}>
           <Icon name="reply" size={18} color={swiping ? "primary" : "border-strong"} />
         </View>
         <Animated.View style={{ transform: [{ translateX: shift }] }} {...pan.panHandlers}>
@@ -129,7 +129,7 @@ export function Bubble({
         ) : null}
         {images.map((a) => (
           <Pressable key={a.key} onPress={() => a.url && onPressImage?.(a.url)} accessibilityRole="imagebutton">
-            <AuthImage url={a.url} width={220} height={220} />
+            <AuthImage url={a.url} width={220} maxHeight={300} />
           </Pressable>
         ))}
         {audio.map((a) => (a.url ? <VoiceNote key={a.key} url={a.url} mine={mine} /> : null))}
