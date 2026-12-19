@@ -233,15 +233,17 @@ export function PriceRow({
       })}
     >
       <PhoneThumb colour={colour} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Txt v="label" weight={600} ltr>{model}</Txt>
-        {meta ? <Txt v="caption" color="ink-muted">{meta}</Txt> : null}
+      <View style={{ flex: 1, flexShrink: 1, gap: 2, alignItems: "flex-start" }}>
+        <Txt v="label" weight={600} ltr numberOfLines={1}>{model}</Txt>
+        {meta ? <Txt v="caption" color="ink-muted" numberOfLines={1}>{meta}</Txt> : null}
         {extra}
       </View>
-      <View style={{ alignItems: "flex-end", gap: 4 }}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
+      {/* The price and its currency are numbers: left to right in both languages, and never
+          squeezed, so the currency cannot slide under the card edge in Arabic. */}
+      <View style={{ flexShrink: 0, alignItems: "flex-end", gap: 4, direction: "ltr" }}>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4, direction: "ltr" }}>
           <Txt v="price-row" ltr>{money(price)}</Txt>
-          <Txt v="caption" color="ink-muted">{lang === "ar" ? "ج.م" : "EGP"}</Txt>
+          <Txt v="caption" color="ink-muted" ltr>{lang === "ar" ? "ج.م" : "EGP"}</Txt>
         </View>
         <PriceChange delta={delta} size="sm" />
       </View>
