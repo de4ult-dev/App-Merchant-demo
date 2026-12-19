@@ -11,8 +11,9 @@ import { ComingSoon } from "../../features/ComingSoon";
 import { ago, clock, isToday } from "../../lib/format";
 import { useAuth } from "../../state/auth";
 import { useLang } from "../../state/settings";
-import { colors } from "../../theme";
-import { AppBar, Chip, Screen, StateView } from "../../ui/kit";
+import { colors, radius } from "../../theme";
+import { AppBar, Button, Chip, Screen, StateView } from "../../ui/kit";
+import { Icon } from "../../ui/Icon";
 import { Txt } from "../../ui/Txt";
 
 /** Screen 06 · Private chats only (the market room is its own tab). */
@@ -45,10 +46,45 @@ function ChatList() {
         data={list}
         keyExtractor={(c) => c.id}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
-        ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : <StateView kind="empty" body={t("chats.none")} />}
+        ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : <NoChats />}
+        ListFooterComponent={list.length > 0 && list.length < 3 ? <ChatsTip /> : undefined}
         renderItem={({ item }) => <Row chat={item} lang={lang} />}
       />
     </Screen>
+  );
+}
+
+/** Nothing to show yet: say what this screen is for, and open the door to the market. */
+function NoChats() {
+  const { t } = useTranslation();
+  return (
+    <View style={{ alignItems: "center", paddingHorizontal: 32, paddingTop: 48, gap: 10 }}>
+      <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: colors["primary-soft"], alignItems: "center", justifyContent: "center" }}>
+        <Icon name="chat" size={36} color="primary" />
+      </View>
+      <Txt v="title" align="center" style={{ marginTop: 4 }}>{t("chats.emptyTitle")}</Txt>
+      <Txt v="body-sm" color="ink-muted" align="center">{t("chats.emptyBody")}</Txt>
+      <View style={{ marginTop: 10, minWidth: 220 }}>
+        <Button kind="primary" icon="bag" label={t("chats.emptyCta")} onPress={() => router.push("/market")} full />
+      </View>
+    </View>
+  );
+}
+
+/** One or two chats leave most of the screen white: fill it with the way to get another one. */
+function ChatsTip() {
+  const { t } = useTranslation();
+  return (
+    <View style={{ marginHorizontal: 16, marginTop: 16, padding: 16, borderRadius: radius.lg, backgroundColor: colors["surface-sunken"], gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Icon name="bag" size={18} color="primary" />
+        <Txt v="label" weight={600}>{t("chats.tipTitle")}</Txt>
+      </View>
+      <Txt v="body-sm" color="ink-muted">{t("chats.tipBody")}</Txt>
+      <View style={{ marginTop: 4 }}>
+        <Button kind="secondary" size="sm" label={t("chats.tipCta")} onPress={() => router.push("/market")} />
+      </View>
+    </View>
   );
 }
 

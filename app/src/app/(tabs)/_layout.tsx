@@ -27,7 +27,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const counts = useQuery({ queryKey: ["notifications", "counts"], queryFn: notifications.counts, refetchInterval: 60_000 });
   const unreadMessages = counts.data?.messages ?? 0;
   return (
-    <View style={{ flexDirection: "row", backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingBottom: insets.bottom, height: 64 + insets.bottom }}>
+    <View style={{ flexDirection: "row", backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingBottom: insets.bottom, height: 56 + insets.bottom }}>
       {state.routes.map((route, i) => {
         const tab = TABS.find((x) => x.name === route.name);
         if (!tab) return null;
@@ -38,17 +38,19 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => !on && navigateToTab(route.key)}
-            style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 2 }}
+            style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 1 }}
           >
+            {/* A short bar over the tab that is open, instead of a heavier icon and label. */}
+            <View style={{ position: "absolute", top: 0, width: 18, height: 3, borderBottomStartRadius: 3, borderBottomEndRadius: 3, backgroundColor: on ? colors.primary : "transparent" }} />
             <View>
-              <Icon name={tab.icon} color={on ? "primary" : "ink-muted"} strokeWidth={on ? 2.4 : 2} />
+              <Icon name={tab.icon} size={21} color={on ? "primary" : "ink-subtle"} strokeWidth={on ? 2.2 : 1.9} />
               {tab.name === "messages" && unreadMessages > 0 ? (
                 <View style={{ position: "absolute", top: -4, end: -10, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
                   <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 11, lineHeight: 14 }}>{String(unreadMessages)}</Txt>
                 </View>
               ) : null}
             </View>
-            <Txt v="caption" weight={on ? 600 : 400} color={on ? "primary" : "ink-muted"}>{t(tab.label)}</Txt>
+            <Txt v="caption" weight={on ? 600 : 400} color={on ? "primary" : "ink-subtle"} style={{ fontSize: 11, lineHeight: 14 }}>{t(tab.label)}</Txt>
           </Pressable>
         );
       })}

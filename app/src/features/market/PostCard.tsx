@@ -19,7 +19,8 @@ export function PostTag({ post }: { post: MarketPost }) {
   const bg = sold ? colors["success-soft"] : sale ? colors.accent : colors["primary-soft"];
   const fg = sold ? "success" : sale ? "on-accent" : "primary";
   return (
-    <View style={{ backgroundColor: bg, borderRadius: radius.sm, paddingHorizontal: 8, height: 24, justifyContent: "center" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 9, height: 24 }}>
+      <Icon name={sold ? "check" : sale ? "tag" : "search"} size={12} color={fg} strokeWidth={2.4} />
       <Txt v="caption" weight={700} color={fg}>{sold ? (post.outcome === "sold" ? t("market.sold") : t("market.closed")) : t(`postType.${post.type}`)}</Txt>
     </View>
   );
@@ -39,18 +40,20 @@ export function RoomPostCard({ post, onReply, onClose, onLongPress }: { post: Ma
   const { t } = useTranslation();
   const lang = useLang();
   const closed = post.status === "closed";
+  const spine = closed ? colors.success : post.type === "sale" ? colors.accent : colors.primary;
   return (
-    <Pressable onLongPress={onLongPress} delayLongPress={350} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 12, gap: 8, ...shadow.card, opacity: closed ? 0.7 : 1, borderWidth: post.isMine ? 1.5 : 0, borderColor: colors.accent }}>
+    <Pressable onLongPress={onLongPress} delayLongPress={350} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 12, gap: 8, ...shadow.card, opacity: closed ? 0.7 : 1, borderStartWidth: 5, borderStartColor: spine }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <PostTag post={post} />
         <Txt v="title" ltr style={{ flex: 1, fontSize: 17, lineHeight: 24 }} numberOfLines={1}>{`${post.brand} ${post.model}`}</Txt>
       </View>
-      <Txt v="caption" color="ink-muted">{postFacts(post, lang, t)}</Txt>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
-        <Txt v="caption" color="ink-muted">{post.type === "sale" ? t("market.each") : t("market.upTo")}</Txt>
-        <Txt v="price" ltr>{money(post.price)}</Txt>
-        <Txt v="caption" color="ink-muted">{t("common.currency")}</Txt>
+      {/* The price is what this screen is about, so it is the biggest thing on the card. */}
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+        <Txt v="price-lg" ltr>{money(post.price)}</Txt>
+        <Txt v="label" color="ink-muted">{t("common.currency")}</Txt>
+        <Txt v="caption" color="ink-subtle">{post.type === "sale" ? t("market.each") : t("market.upTo")}</Txt>
       </View>
+      <Txt v="caption" color="ink-muted">{postFacts(post, lang, t)}</Txt>
       {post.notes ? <Txt v="body-sm" color="ink-muted">{post.notes}</Txt> : null}
       {!closed ? (
         <View style={{ flexDirection: "row", gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }}>
@@ -71,20 +74,19 @@ export function OfferListCard({ post, onContact, onClose }: { post: MarketPost; 
   const { t } = useTranslation();
   const lang = useLang();
   const s = post.seller;
+  const spine = post.status === "closed" ? colors.success : post.type === "sale" ? colors.accent : colors.primary;
   return (
-    <View style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 12, gap: 8, ...shadow.card }}>
+    <View style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 12, gap: 8, ...shadow.card, borderStartWidth: 5, borderStartColor: spine }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <PostTag post={post} />
         <Txt v="title" ltr style={{ flex: 1, fontSize: 17, lineHeight: 24 }} numberOfLines={1}>{`${post.brand} ${post.model}`}</Txt>
       </View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-        <Txt v="caption" color="ink-muted" style={{ flex: 1 }}>{postFacts(post, lang, t)}</Txt>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
-          <Txt v="caption" color="ink-muted">{post.type === "sale" ? t("market.each") : t("market.upTo")}</Txt>
-          <Txt v="price-row" ltr>{money(post.price)}</Txt>
-          <Txt v="caption" color="ink-muted">{t("common.currency")}</Txt>
-        </View>
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+        <Txt v="price" ltr>{money(post.price)}</Txt>
+        <Txt v="label" color="ink-muted">{t("common.currency")}</Txt>
+        <Txt v="caption" color="ink-subtle">{post.type === "sale" ? t("market.each") : t("market.upTo")}</Txt>
       </View>
+      <Txt v="caption" color="ink-muted">{postFacts(post, lang, t)}</Txt>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }}>
         <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
           <Txt v="caption" weight={700} color="primary">{(s?.displayName ?? "؟").slice(0, 1)}</Txt>
