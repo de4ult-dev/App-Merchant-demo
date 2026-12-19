@@ -254,15 +254,17 @@ export function PriceRow({
 // ---------------------------------------------------------------- States
 export function StateView({ kind, onRetry, title, body }: { kind: "loading" | "error" | "empty"; onRetry?: () => void; title?: string; body?: string }) {
   const { t } = useTranslation();
+  // Centred in the space the list gives it, with a floor so an empty list still looks
+  // deliberate instead of a line of text stuck to the top of the screen.
   if (kind === "loading") {
     return (
-      <View style={{ padding: 40, alignItems: "center" }}>
+      <View style={{ flexGrow: 1, minHeight: 220, padding: 40, alignItems: "center", justifyContent: "center" }}>
         <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
   return (
-    <View style={{ padding: 32, alignItems: "center", gap: 8 }}>
+    <View style={{ flexGrow: 1, minHeight: 220, padding: 32, alignItems: "center", justifyContent: "center", gap: 8 }}>
       <Txt v="label" weight={600} align="center">{title ?? (kind === "error" ? t("common.errorTitle") : t("common.empty"))}</Txt>
       {body ? <Txt v="body-sm" color="ink-muted" align="center">{body}</Txt> : null}
       {kind === "error" && onRetry ? <Button kind="secondary" size="sm" icon="refresh" label={t("common.retry")} onPress={onRetry} /> : null}
