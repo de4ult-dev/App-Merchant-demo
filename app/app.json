@@ -56,7 +56,8 @@
         {
           "color": "#14325c"
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "scheme": "souqmobile",
     "experiments": {
