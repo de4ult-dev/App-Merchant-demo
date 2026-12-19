@@ -3,8 +3,9 @@ import { Platform } from "react-native";
 import { api } from "./client";
 import type {
   ApplyMerchant, Attachment, AuthTokens, ChangesPage, Chat, ChatHistory, ChatsList, ClosePost, Compare, Following,
-  GroupHistory, GroupInfo, MarketForModel, MarketPage, MarketPost, Me, MyMerchant, NewPost, NotificationsPage,
-  PhoneModel, PhoneModelsPage, PostsPage, PriceSummary,
+  Counters, GroupHistory, GroupInfo, MarketForModel, MarketPage, MarketPost, Me, MyMerchant, MyPostsPage, NewPost,
+  NewsCategory, NewsItem, NewsPage, NotificationSettings, NotificationsPage, PhoneModel, PhoneModelsPage, PostsPage,
+  PriceSummary, SavedPage, SupportMessage,
 } from "./types";
 
 export const auth = {
@@ -16,6 +17,8 @@ export const auth = {
       body: { mobile, code, device: { deviceId, platform: Platform.OS === "web" ? "web" : Platform.OS } },
     }),
   me: () => api<Me>("/auth/me"),
+  /** Gives the backend this phone's push token, so it can send notifications when the app is closed. */
+  setPushToken: (deviceId: string, pushToken: string) => api(`/auth/devices/${encodeURIComponent(deviceId)}`, { method: "PATCH", body: { pushToken } }),
   logout: (refreshToken?: string | null) => api("/auth/logout", { method: "POST", body: { refreshToken } }),
 };
 
@@ -45,6 +48,9 @@ export const merchants = {
   update: (body: Partial<ApplyMerchant>) => api<{ merchant: MyMerchant["merchant"]; sentBackToReview: boolean }>("/merchants/me", { method: "PATCH", body }),
   upload: async (kind: "registry-photo" | "national-id" | "logo", img: PickedImage) =>
     api<{ merchant: MyMerchant["merchant"] }>(`/merchants/me/${kind}`, { method: "POST", form: await imageForm(img) }),
+  counters: () => api<Counters>("/merchants/me/counters"),
+  settings: (body: { language?: "ar" | "en"; notifications?: Partial<NotificationSettings> }) =>
+    api<{ merchant: MyMerchant["merchant"] }>("/merchants/me/settings", { method: "PATCH", body }),
 };
 
 export const prices = {
@@ -62,8 +68,11 @@ export const phoneModels = {
 
 export const following = {
   list: () => api<Following>("/following"),
-  followModel: (id: string) => api(`/following/models/${id}`, { method: "PUT", body: {} }),
+  followModel: (id: string, body: { alertThreshold?: number | null; notify?: boolean; paused?: boolean } = {}) =>
+    api(`/following/models/${id}`, { method: "PUT", body }),
   unfollowModel: (id: string) => api(`/following/models/${id}`, { method: "DELETE" }),
+  followBrand: (brand: string, body: { notify?: boolean } = {}) => api(`/following/brands/${encodeURIComponent(brand)}`, { method: "PUT", body }),
+  unfollowBrand: (brand: string) => api(`/following/brands/${encodeURIComponent(brand)}`, { method: "DELETE" }),
 };
 
 export const notifications = {
@@ -83,7 +92,7 @@ export const group = {
 
 export const market = {
   list: (q: { type?: "sale" | "wanted" | "all"; brand?: string; q?: string; page?: number; limit?: number }) => api<PostsPage>("/market/posts", { query: q }),
-  mine: (q: { page?: number; limit?: number } = {}) => api<PostsPage>("/market/posts/mine", { query: q }),
+  mine: (q: { page?: number; limit?: number } = {}) => api<MyPostsPage>("/market/posts/mine", { query: q }),
   get: (id: string) => api<{ post: MarketPost }>(`/market/posts/${id}`),
   create: (body: NewPost) => api<{ post: MarketPost }>("/market/posts", { method: "POST", body }),
   update: (id: string, body: Partial<NewPost>) => api<{ post: MarketPost }>(`/market/posts/${id}`, { method: "PATCH", body }),
@@ -105,4 +114,23 @@ export const uploads = {
 export const legal = {
   marketRules: () => api<{ accepted: boolean; version: string }>("/legal/market-rules"),
   acceptMarketRules: () => api("/legal/market-rules/accept", { method: "POST" }),
+};
+
+// ---------------------------------------------------------------- phase 3
+
+export const news = {
+  list: (q: { category?: NewsCategory | "all"; before?: string; limit?: number }) => api<NewsPage>("/feed", { query: q }),
+  get: (id: string) => api<{ announcement: NewsItem }>(`/feed/${id}`),
+};
+
+export const saved = {
+  list: (q: { kind?: "offer" | "announcement" | "all"; page?: number; limit?: number }) => api<SavedPage>("/saved", { query: q }),
+  ids: () => api<{ offers: string[]; announcements: string[] }>("/saved/ids"),
+  save: (kind: "offer" | "announcement", id: string) => api(`/saved/${kind}/${id}`, { method: "PUT" }),
+  unsave: (kind: "offer" | "announcement", id: string) => api(`/saved/${kind}/${id}`, { method: "DELETE" }),
+};
+
+export const support = {
+  thread: () => api<{ count: number; messages: SupportMessage[] }>("/support/messages"),
+  send: (body: string) => api<{ message: SupportMessage }>("/support/messages", { method: "POST", body: { body } }),
 };

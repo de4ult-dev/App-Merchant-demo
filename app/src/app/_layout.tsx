@@ -74,6 +74,14 @@ export default function RootLayout() {
               <Stack.Screen name="close/[id]" options={{ presentation: "transparentModal", animation: "fade" }} />
               <Stack.Screen name="chat/[id]" />
               <Stack.Screen name="rules" options={{ presentation: "modal" }} />
+              <Stack.Screen name="news/[id]" />
+              <Stack.Screen name="my-offers" />
+              <Stack.Screen name="following" />
+              <Stack.Screen name="saved" />
+              <Stack.Screen name="shop" />
+              <Stack.Screen name="notification-settings" />
+              <Stack.Screen name="contact" />
+              <Stack.Screen name="support" />
             </Stack.Protected>
           </Stack>}
         </View>
