@@ -15,9 +15,11 @@ export function Sheet({ open, onClose, title, sub, children }: { open: boolean; 
   const lang = useSettings((s) => s.lang);
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, direction: lang === "ar" ? "rtl" : "ltr" }}>
-        <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(15, 23, 42, 0.45)" }} accessibilityLabel="close" />
-        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: insets.bottom + 12, maxHeight: "80%" }}>
+      {/* The sheet is pinned to the bottom of the screen and capped by the space it has, so a
+          long sheet scrolls inside itself instead of running off the bottom edge. */}
+      <View style={{ flex: 1, direction: lang === "ar" ? "rtl" : "ltr", justifyContent: "flex-end" }}>
+        <Pressable onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(15, 23, 42, 0.45)" }} accessibilityLabel="close" />
+        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: insets.bottom + 12, maxHeight: "85%" }}>
           <View style={{ alignItems: "center", paddingTop: 8 }}>
             <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
           </View>
@@ -27,7 +29,7 @@ export function Sheet({ open, onClose, title, sub, children }: { open: boolean; 
               {sub ? <Txt v="body-sm" color="ink-muted">{sub}</Txt> : null}
             </View>
           ) : null}
-          <ScrollView contentContainerStyle={{ paddingBottom: 4 }}>{children}</ScrollView>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 4 }}>{children}</ScrollView>
         </View>
       </View>
     </Modal>
@@ -36,18 +38,38 @@ export function Sheet({ open, onClose, title, sub, children }: { open: boolean; 
 
 /** One choice inside a sheet: a radio when `selected` is given, a plain action otherwise. */
 export function SheetOption({ label, sub, selected, danger, icon, onPress }: { label: string; sub?: string; selected?: boolean; danger?: boolean; icon?: IconName; onPress: () => void }) {
+  const rtl = useSettings((s) => s.lang) === "ar";
+  // In Arabic the row reads from the right, so the radio leads: it sits at the right edge and
+  // the label follows it. In English the label leads and the radio closes the row.
+  const radio = selected !== undefined ? (
+    <View style={{ width: 22, height: 22, flexShrink: 0, borderRadius: 11, borderWidth: 2, borderColor: selected ? colors.primary : colors["border-strong"], alignItems: "center", justifyContent: "center" }}>
+      {selected ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary }} /> : null}
+    </View>
+  ) : null;
+  const label_ = (
+    <View style={{ flex: 1, minWidth: 0, paddingVertical: 8, gap: 2, alignItems: "flex-start" }}>
+      <Txt v="body" weight={selected ? 600 : 400} color={danger ? "danger" : "ink"}>{label}</Txt>
+      {sub ? <Txt v="caption" color="ink-muted">{sub}</Txt> : null}
+    </View>
+  );
+  const leading = icon ? <View style={{ width: 20, flexShrink: 0 }}><Icon name={icon} size={20} color={danger ? "danger" : "ink-muted"} /></View> : null;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 20, backgroundColor: pressed ? colors["surface-sunken"] : undefined })}>
-      {icon ? <Icon name={icon} size={20} color={danger ? "danger" : "ink-muted"} /> : null}
-      <View style={{ flex: 1, paddingVertical: 8 }}>
-        <Txt v="body" weight={selected ? 600 : 400} color={danger ? "danger" : "ink"}>{label}</Txt>
-        {sub ? <Txt v="caption" color="ink-muted">{sub}</Txt> : null}
+    <Pressable onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? colors["surface-sunken"] : undefined })}>
+      {/* Geometry on a plain View with its own direction, every block sized: nothing is left to
+          an inherited direction or to a child's intrinsic width. */}
+      <View
+        style={{
+          direction: rtl ? "rtl" : "ltr",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          minHeight: 56,
+          paddingHorizontal: 20,
+          width: "100%",
+        }}
+      >
+        {rtl ? <>{radio}{label_}{leading}</> : <>{leading}{label_}{radio}</>}
       </View>
-      {selected !== undefined ? (
-        <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: selected ? colors.primary : colors["border-strong"], alignItems: "center", justifyContent: "center" }}>
-          {selected ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary }} /> : null}
-        </View>
-      ) : null}
     </Pressable>
   );
 }

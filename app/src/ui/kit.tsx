@@ -187,17 +187,31 @@ export function AppBar({
 }: { title?: string; sub?: string; right?: ReactNode; onBack?: (() => void) | false; bg?: C }) {
   const { t } = useTranslation();
   return (
-    <View style={{ backgroundColor: colors[bg], flexDirection: "row", alignItems: "center", paddingHorizontal: 8, paddingVertical: 8, gap: 4, minHeight: 56 }}>
+    <View
+      style={{
+        backgroundColor: colors[bg],
+        direction: useLang() === "ar" ? "rtl" : "ltr",
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 8,
+        paddingVertical: 8,
+        gap: 4,
+        minHeight: 56,
+      }}
+    >
       {onBack !== false ? (
         <Pressable
           accessibilityLabel={t("common.back")}
           onPress={() => (onBack ? onBack() : router.canGoBack() ? router.back() : router.replace("/"))}
-          style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+          style={{ width: 44, height: 44, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
         >
           <Icon name="back" />
         </Pressable>
-      ) : <View style={{ width: 8 }} />}
-      <View style={{ flex: 1 }}>
+      ) : <View style={{ width: 8, flexShrink: 0 }} />}
+      {/* The title block hugs the edge the language reads from, so a title that is shorter
+          than its row cannot end up stranded on the wrong side. flex-start is that edge in
+          both languages: it follows the direction set on the row above. */}
+      <View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>
         {title ? <Txt v="title" numberOfLines={1}>{title}</Txt> : null}
         {sub ? <Txt v="caption" color="ink-muted">{sub}</Txt> : null}
       </View>

@@ -58,24 +58,40 @@ function Row({ chat, lang }: { chat: Chat; lang: "ar" | "en" }) {
   const post = typeof chat.post === "object" && chat.post ? chat.post : null;
   const at = chat.lastMessage?.at;
   const unread = chat.unreadCount > 0;
+  const rtl = lang === "ar";
   return (
-    <Pressable onPress={() => router.push({ pathname: "/chat/[id]", params: { id: chat.id } })} style={({ pressed }) => ({ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: pressed ? colors["surface-sunken"] : colors.surface })}>
-      <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
-        <Txt v="title" color={senderColour(chat.counterpart?.id)}>{name.slice(0, 1)}</Txt>
-      </View>
-      <View style={{ flex: 1, gap: 2, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 12 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Txt v="label" weight={600} style={{ flex: 1 }} numberOfLines={1}>{name}</Txt>
-          {at ? <Txt v="caption" color={unread ? "primary" : "ink-muted"} weight={unread ? 600 : 400} ltr>{isToday(at) ? clock(at) : ago(at, lang)}</Txt> : null}
+    <Pressable onPress={() => router.push({ pathname: "/chat/[id]", params: { id: chat.id } })} style={({ pressed }) => ({ backgroundColor: pressed ? colors["surface-sunken"] : colors.surface })}>
+      {/* Geometry on a plain View, every block sized: the avatar cannot shrink, the text column
+          takes the rest and clips, so a long preview line ends inside the row instead of running
+          off the edge of the screen. */}
+      <View
+        style={{
+          direction: rtl ? "rtl" : "ltr",
+          flexDirection: "row",
+          gap: 12,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          width: "100%",
+          alignItems: "flex-start",
+        }}
+      >
+        <View style={{ width: 48, height: 48, flexShrink: 0, borderRadius: 24, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
+          <Txt v="title" color={senderColour(chat.counterpart?.id)}>{name.slice(0, 1)}</Txt>
         </View>
-        {post ? <Txt v="caption" color="primary" numberOfLines={1}>{t("chat.about")} {post.brand} {post.model}</Txt> : null}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Txt v="body-sm" color="ink-muted" style={{ flex: 1 }} numberOfLines={1}>{chat.lastMessage?.preview || (chat.lastMessage ? t("chats.photo") : "")}</Txt>
-          {unread ? (
-            <View style={{ minWidth: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }}>
-              <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 12, lineHeight: 16 }}>{String(chat.unreadCount)}</Txt>
-            </View>
-          ) : null}
+        <View style={{ flex: 1, minWidth: 0, gap: 2, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
+            <Txt v="label" weight={600} style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>{name}</Txt>
+            {at ? <Txt v="caption" color={unread ? "primary" : "ink-muted"} weight={unread ? 600 : 400} ltr>{isToday(at) ? clock(at) : ago(at, lang)}</Txt> : null}
+          </View>
+          {post ? <Txt v="caption" color="primary" numberOfLines={1}>{t("chat.about")} {post.brand} {post.model}</Txt> : null}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
+            <Txt v="body-sm" color="ink-muted" style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>{chat.lastMessage?.preview || (chat.lastMessage ? t("chats.photo") : "")}</Txt>
+            {unread ? (
+              <View style={{ minWidth: 22, height: 22, flexShrink: 0, borderRadius: 11, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }}>
+                <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 12, lineHeight: 16 }}>{String(chat.unreadCount)}</Txt>
+              </View>
+            ) : null}
+          </View>
         </View>
       </View>
     </Pressable>
