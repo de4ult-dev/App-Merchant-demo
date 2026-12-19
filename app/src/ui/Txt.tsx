@@ -1,4 +1,4 @@
-import { Text, TextProps, TextStyle } from "react-native";
+import { Platform, Text, TextProps, TextStyle } from "react-native";
 
 import { colors } from "../theme";
 import { fontFamily, NumberVariant, typeStyle, TypeVariant, Weight } from "../theme/type";
@@ -28,6 +28,16 @@ export function Txt({ v = "body", color = "ink", weight, align = "start", ltr, s
   const rtl = lang === "ar";
   const textAlign: TextStyle["textAlign"] =
     align === "center" ? "center" : (align === "start") === rtl ? "right" : "left";
+  // Android resolves text alignment against the paragraph direction, not the screen: inside a
+  // right-to-left paragraph it renders "right" as left and "left" as right, which is why Arabic
+  // text inside a stretched column hugged the left edge on the phone while the web build (where
+  // "right" is absolute) looked correct. Ask for the opposite value there so the glyphs land on
+  // the side we mean. iOS and web take the value as-is.
+  const paragraphRtl = !ltr && rtl;
+  const nativeTextAlign: TextStyle["textAlign"] =
+    Platform.OS === "android" && paragraphRtl
+      ? textAlign === "right" ? "left" : textAlign === "left" ? "right" : textAlign
+      : textAlign;
   return (
     <Text
       {...rest}
@@ -37,7 +47,7 @@ export function Txt({ v = "body", color = "ink", weight, align = "start", ltr, s
           fontSize: t.fontSize,
           lineHeight: t.lineHeight,
           color: colors[color],
-          textAlign,
+          textAlign: nativeTextAlign,
           writingDirection: ltr ? "ltr" : rtl ? "rtl" : "ltr",
           fontVariant: v.startsWith("price") || v === "stat" ? ["tabular-nums"] : undefined,
         },
