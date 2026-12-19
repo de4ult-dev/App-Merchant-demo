@@ -107,15 +107,18 @@ export function Bubble({
           borderRadius: radius.lg,
           borderTopRightRadius: mine ? 4 : radius.lg,
           borderTopLeftRadius: mine ? radius.lg : 4,
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          gap: 4,
+          // A photo runs to the edge of the bubble, like a chat app people already know; the text
+          // block underneath gets the padding back.
+          paddingHorizontal: images.length ? 0 : 10,
+          paddingVertical: images.length ? 0 : 6,
+          gap: images.length ? 0 : 4,
+          overflow: "hidden",
           ...shadow.card,
         }}
       >
-        {showName && !mine ? <Txt v="caption" weight={600} color={senderColour(senderId)}>{senderName}</Txt> : null}
+        {showName && !mine ? <Txt v="caption" weight={600} color={senderColour(senderId)} style={{ paddingHorizontal: images.length ? 10 : 0, paddingTop: images.length ? 6 : 0 }}>{senderName}</Txt> : null}
         {replyTo ? (
-          <View style={{ borderStartWidth: 3, borderStartColor: colors.primary, backgroundColor: "rgba(20,50,92,0.06)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+          <View style={{ marginHorizontal: images.length ? 8 : 0, marginTop: images.length ? 6 : 0, borderStartWidth: 3, borderStartColor: colors.primary, backgroundColor: "rgba(20,50,92,0.06)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
             <Txt v="caption" weight={600} color="primary">{replyTo.sender?.name ?? ""}</Txt>
             <Txt v="caption" color="ink-muted" numberOfLines={2}>
               {replyTo.body || (replyTo.attachmentKind === "audio" ? t("chats.voice") : t("chats.photo"))}
@@ -123,22 +126,50 @@ export function Bubble({
           </View>
         ) : null}
         {quote ? (
-          <View style={{ borderStartWidth: 3, borderStartColor: colors.primary, backgroundColor: "rgba(20,50,92,0.06)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+          <View style={{ marginHorizontal: images.length ? 8 : 0, marginTop: images.length ? 6 : 0, borderStartWidth: 3, borderStartColor: colors.primary, backgroundColor: "rgba(20,50,92,0.06)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
             {quote.name ? <Txt v="caption" weight={600} color="primary">{quote.name}</Txt> : null}
             <Txt v="caption" color="ink-muted" numberOfLines={2}>{quote.text}</Txt>
           </View>
         ) : null}
         {images.map((a) => (
-          <Pressable key={a.key} onPress={() => a.url && onPressImage?.(a.url)} accessibilityRole="imagebutton">
-            <AuthImage url={a.url} width={220} maxHeight={300} />
+          <Pressable
+            key={a.key}
+            onPress={() => a.url && onPressImage?.(a.url)}
+            accessibilityRole="imagebutton"
+            style={{ position: "relative", marginTop: 1 }}
+          >
+            <AuthImage url={a.url} width={246} maxHeight={340} radius={0} />
+            {/* The time sits on the picture over a soft scrim, the way a chat photo is read at a
+                glance, and only when there is no caption line to carry it. */}
+            {!text ? (
+              <View
+                style={{
+                  position: "absolute",
+                  bottom: 6,
+                  end: 6,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  borderRadius: radius.pill,
+                  backgroundColor: "rgba(10,18,32,0.45)",
+                }}
+              >
+                <Txt v="caption" color="on-primary" ltr style={{ fontSize: 11, lineHeight: 14 }}>{clock(at)}</Txt>
+                {mine ? <Icon name={pending ? "clock" : "check"} size={12} color="on-primary" /> : null}
+              </View>
+            ) : null}
           </Pressable>
         ))}
         {audio.map((a) => (a.url ? <VoiceNote key={a.key} url={a.url} mine={mine} /> : null))}
-        {text ? <Txt v="body">{text}</Txt> : null}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end" }}>
-          <Txt v="caption" color="ink-subtle" ltr style={{ fontSize: 11, lineHeight: 14 }}>{clock(at)}</Txt>
-          {mine ? <Icon name={pending ? "clock" : "check"} size={13} color="tick-sent" /> : null}
-        </View>
+        {text ? <Txt v="body" style={{ paddingHorizontal: images.length ? 10 : 0, paddingTop: images.length ? 6 : 0 }}>{text}</Txt> : null}
+        {text || !images.length ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", paddingHorizontal: images.length ? 10 : 0, paddingBottom: images.length ? 4 : 0 }}>
+            <Txt v="caption" color="ink-subtle" ltr style={{ fontSize: 11, lineHeight: 14 }}>{clock(at)}</Txt>
+            {mine ? <Icon name={pending ? "clock" : "check"} size={13} color="tick-sent" /> : null}
+          </View>
+        ) : null}
       </Pressable>
         </Animated.View>
       </View>

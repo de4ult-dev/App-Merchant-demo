@@ -185,7 +185,10 @@ function Room() {
     setMessages((cur) => [...cur, pending]);
     let stage: "upload" | "send" = "upload";
     try {
+      // A recording the app cannot read is its own failure: sending an empty body would come back as
+      // a type refusal and hide the real reason.
       const bytes = await readBase64(file.uri);
+      if (!bytes && Platform.OS !== "web") throw new ApiError(0, "RECORDING_EMPTY", "recording has no bytes");
       const up = await uploads.audio(bytes ? { ...file, base64: bytes } : file);
       stage = "send";
       const ack = await emitAck<GroupMessage>("group:message", { body: "", attachments: [up.attachment.key], clientId });
@@ -199,7 +202,14 @@ function Room() {
       setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
       const tag = errorTag(e);
       const tooBig = e instanceof ApiError && (e.status === 413 || e.code === "FILE_TOO_LARGE");
-      const why = tooBig ? t("chat.imageTooBig") : stage === "upload" ? t("chat.voiceFailed") : t("chat.sendFailed");
+      const why =
+        e instanceof ApiError && e.code === "RECORDING_EMPTY"
+          ? t("chat.recordingEmpty")
+          : tooBig
+            ? t("chat.imageTooBig")
+            : stage === "upload"
+              ? t("chat.voiceFailed")
+              : t("chat.sendFailed");
       setSendError(`${why} (${tag} · ${apiHost()})`);
     } finally {
       setBusy(false);
