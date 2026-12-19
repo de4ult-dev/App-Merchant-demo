@@ -126,24 +126,52 @@ function mmss(seconds: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** The bytes of a protected file, with the token, as a data URL the player can take directly. */
+function dataUrlFor(url: string): Promise<string> {
+  return fetch(url, { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.blob();
+    })
+    .then(
+      (blob) =>
+        new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error("read failed"));
+          reader.readAsDataURL(blob);
+        }),
+    );
+}
+
 /** A voice note: play/pause, a waveform that fills as it plays, and its length. */
 export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
+  const { t } = useTranslation();
   const local = /^(file:|content:|blob:|data:)/.test(url);
   // The browser cannot put an Authorization header on an audio request, so on the web the file is
   // fetched with the token into a blob URL first, exactly like a protected image.
   const [webUri, setWebUri] = useState<string | null>(null);
+  // A phone player that could not open the protected url gets the file itself instead.
+  const [fetchedUri, setFetchedUri] = useState<string | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const tried = useRef(false);
   useEffect(() => {
     if (local || Platform.OS !== "web") return;
     let alive = true;
     let objectUrl: string | null = null;
     fetch(url, { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
-      .then((r) => (r.ok ? r.blob() : null))
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.blob();
+      })
       .then((blob) => {
-        if (!alive || !blob) return;
+        if (!alive) return;
         objectUrl = URL.createObjectURL(blob);
         setWebUri(objectUrl);
       })
-      .catch(() => undefined);
+      .catch((e: any) => {
+        if (alive) setFetchError(String(e?.message ?? "error"));
+      });
     return () => {
       alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -152,14 +180,36 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
   const source = useMemo(() => {
     if (local) return { uri: url };
     if (Platform.OS === "web") return webUri ? { uri: webUri } : null;
+    if (fetchedUri) return { uri: fetchedUri };
     return { uri: url, headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
-  }, [url, local, webUri]);
+  }, [url, local, webUri, fetchedUri]);
   const player = useAudioPlayer(source);
   const status = useAudioPlayerStatus(player);
+  const problem = status?.error ?? null;
+
+  // The phone's player did not accept the url: pull the bytes with the token and hand it the file
+  // itself. If that fails too, the bubble says why instead of looking dead.
+  useEffect(() => {
+    if (Platform.OS === "web" || local || !problem || tried.current) return;
+    tried.current = true;
+    let alive = true;
+    dataUrlFor(url)
+      .then((dataUrl) => {
+        if (alive) setFetchedUri(dataUrl);
+      })
+      .catch((e: any) => {
+        if (alive) setFetchError(String(e?.message ?? "error"));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [problem, local, url]);
+
   const bars = useMemo(() => waveform(url), [url]);
   const total = status?.duration || 0;
   const progress = total ? Math.min(1, (status?.currentTime || 0) / total) : 0;
   const playing = !!status?.playing;
+  const loading = !status?.isLoaded && !problem;
   const tint = mine ? colors.primary : colors.primary;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minWidth: 190, paddingVertical: 2 }}>
@@ -175,7 +225,11 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
         accessibilityLabel={playing ? "pause" : "play"}
         style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}
       >
-        <Icon name={playing ? "pause" : "play"} size={16} color="on-primary" filled={!playing} />
+        {loading ? (
+          <ActivityIndicator size="small" color={colors["on-primary"]} />
+        ) : (
+          <Icon name={playing ? "pause" : "play"} size={16} color="on-primary" filled={!playing} />
+        )}
       </Pressable>
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 2, height: 22 }}>
@@ -183,7 +237,11 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
             <View key={i} style={{ width: 3, height: h, borderRadius: 2, backgroundColor: i / bars.length <= progress ? tint : colors["border-strong"] }} />
           ))}
         </View>
-        <Txt v="caption" color="ink-muted" ltr style={{ fontSize: 11, lineHeight: 14 }}>{mmss(total ? (playing || progress ? status.currentTime : total) : 0)}</Txt>
+        {fetchError ? (
+          <Txt v="caption" color="danger" style={{ fontSize: 11, lineHeight: 14 }}>{t("chat.voicePlayFailed")} ({fetchError})</Txt>
+        ) : (
+          <Txt v="caption" color="ink-muted" ltr style={{ fontSize: 11, lineHeight: 14 }}>{mmss(total ? (playing || progress ? status.currentTime : total) : 0)}</Txt>
+        )}
       </View>
     </View>
   );
@@ -256,6 +314,9 @@ export function Composer({
     const seconds = secs;
     try {
       await recorder.stop();
+      // Leaving the phone in record mode is what makes a just-recorded note play back through the
+      // earpiece, or not at all. Playback mode goes back on before the note is sent.
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
       const uri = recorder.uri;
       if (cancel || !uri) return;
       const web = Platform.OS === "web";
