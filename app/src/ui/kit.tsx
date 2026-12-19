@@ -92,20 +92,34 @@ export function TextField({
 }
 
 // ---------------------------------------------------------------- PriceChange
-/** The ▲ 150 / ▼ 700 pill. Red is up (costs more), green/teal is down, as in the design system. */
+/**
+ * The move pill. Design system: up is red with an arrow and a plus, down is teal with an
+ * arrow and a minus. A price that did not move renders nothing at all: a row with no move
+ * has no pill and no gap where one would be.
+ */
 export function PriceChange({ delta, size = "md" }: { delta: number; size?: "md" | "sm" }) {
+  if (!delta) return null;
   const up = delta > 0;
-  const down = delta < 0;
-  const fg: C = up ? "price-up" : down ? "price-down" : "ink-muted";
-  const bg: C = up ? "price-up-soft" : down ? "price-down-soft" : "surface-sunken";
+  const fg: C = up ? "price-up" : "price-down";
+  const bg: C = up ? "price-up-soft" : "price-down-soft";
+  const md = size === "md";
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: size === "md" ? 24 : 20, borderRadius: radius.sm, backgroundColor: colors[bg], direction: "ltr" }}>
-      {up || down ? (
-        <Svg width={8} height={6} viewBox="0 0 8 6">
-          <Path d={up ? "M4 0L8 6H0z" : "M4 6L0 0h8z"} fill={colors[fg]} />
-        </Svg>
-      ) : null}
-      <Txt v="price-sm" color={fg} ltr style={{ fontSize: size === "md" ? 14 : 13 }}>{up || down ? money(Math.abs(delta)) : "= 0"}</Txt>
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: md ? 10 : 8,
+        height: md ? 28 : 24,
+        borderRadius: radius.pill,
+        backgroundColor: colors[bg],
+        direction: "ltr",
+      }}
+    >
+      <Svg width={9} height={7} viewBox="0 0 8 6">
+        <Path d={up ? "M4 0L8 6H0z" : "M4 6L0 0h8z"} fill={colors[fg]} />
+      </Svg>
+      <Txt v="price-sm" weight={600} color={fg} ltr style={{ fontSize: md ? 15 : 13 }}>{signed(delta)}</Txt>
     </View>
   );
 }
