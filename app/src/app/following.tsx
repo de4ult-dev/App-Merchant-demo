@@ -33,6 +33,12 @@ export default function FollowingScreen() {
   const q = useQuery({ queryKey: ["following"], queryFn: following.list });
   const brands = useBrands();
   const [pick, setPick] = useState<Pick>(null);
+  // The add sheet is a two-step flow: pick phone or brand first, then pick which one.
+  const [addStep, setAddStep] = useState<"menu" | "brand">("menu");
+  const openAdd = () => {
+    setAddStep("menu");
+    setPick({ kind: "add" });
+  };
   useFocusEffect(
     useCallback(() => {
       q.refetch();
@@ -61,7 +67,7 @@ export default function FollowingScreen() {
       <AppBar
         title={t("following.title")}
         sub={d ? t("following.sub", { b: d.counts.brands, m: d.counts.models }) : undefined}
-        right={<View style={{ paddingHorizontal: 8 }}><Button kind="secondary" size="sm" icon="plus" label={t("following.follow")} onPress={() => setPick({ kind: "add" })} /></View>}
+        right={<View style={{ paddingHorizontal: 8 }}><Button kind="secondary" size="sm" icon="plus" label={t("following.follow")} onPress={openAdd} /></View>}
       />
       {q.isLoading ? <StateView kind="loading" /> : null}
       {q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : null}
@@ -162,16 +168,30 @@ export default function FollowingScreen() {
         ) : null}
       </Sheet>
 
-      <Sheet open={pick?.kind === "add"} onClose={() => setPick(null)} title={t("following.pickTitle")}>
-        <SheetOption icon="mobile" label={t("following.pickPhone")} onPress={() => { setPick(null); router.push({ pathname: "/search", params: { pick: "follow" } }); }} />
-        <View style={{ paddingHorizontal: 20, paddingTop: 8, gap: 8 }}>
-          <Txt v="caption" weight={600} color="ink-muted">{t("following.pickBrand")}</Txt>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 16 }}>
-            {(brands.data ?? []).map((b) => (
-              <Chip key={b} label={b} on={followedBrands.has(b)} onPress={() => (followedBrands.has(b) ? setPick(null) : run(() => following.followBrand(b, { notify: true })))} />
-            ))}
-          </View>
-        </View>
+      <Sheet
+        open={pick?.kind === "add"}
+        onClose={() => { setPick(null); setAddStep("menu"); }}
+        title={addStep === "brand" ? t("following.pickBrand") : t("following.pickTitle")}
+      >
+        {addStep === "menu" ? (
+          <>
+            {/* Step one is two choices and nothing else: which kind of thing to follow. */}
+            <SheetOption icon="mobile" label={t("following.pickPhone")} onPress={() => { setPick(null); router.push({ pathname: "/search", params: { pick: "follow" } }); }} />
+            <SheetOption icon="store" label={t("following.pickBrand")} onPress={() => setAddStep("brand")} />
+          </>
+        ) : (
+          <>
+            {/* Step two: back to the two choices, then the brand itself. */}
+            <SheetOption icon="back" label={t("common.back")} onPress={() => setAddStep("menu")} />
+            <View style={{ paddingHorizontal: 20, paddingTop: 4 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 16 }}>
+                {(brands.data ?? []).map((b) => (
+                  <Chip key={b} label={b} on={followedBrands.has(b)} onPress={() => (followedBrands.has(b) ? setPick(null) : run(() => following.followBrand(b, { notify: true })))} />
+                ))}
+              </View>
+            </View>
+          </>
+        )}
       </Sheet>
     </Screen>
   );
