@@ -6,7 +6,7 @@ import { merchants, notifications, phoneModels, prices, saved } from "./endpoint
 export function useTodayDeltas() {
   return useQuery({
     queryKey: ["prices", "changes", "all-map"],
-    queryFn: () => prices.changes({ direction: "all", limit: 100 }),
+    queryFn: () => prices.changes({ direction: "all", limit: 50 }),
     select: (d) => new Map(d.changes.map((c) => [c.phoneModel.id, c])),
   });
 }
@@ -15,7 +15,7 @@ export function useTodayDeltas() {
 export function useBrands() {
   return useQuery({
     queryKey: ["phone-models", "brands"],
-    queryFn: () => phoneModels.search({ limit: 100 }),
+    queryFn: () => phoneModels.search({ limit: 50 }),
     select: (d) => [...new Set(d.phoneModels.map((m) => m.brand))].sort(),
     staleTime: 10 * 60_000,
   });

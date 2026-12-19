@@ -6,6 +6,7 @@ import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import { ApiError } from "../../api/client";
 import { prices } from "../../api/endpoints";
 import { useBrands, useTodayDeltas, useUnreadCounts } from "../../api/hooks";
 import { clock, ltr } from "../../lib/format";
@@ -19,7 +20,7 @@ export default function Prices() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [brand, setBrand] = useState<string | undefined>();
-  const list = useQuery({ queryKey: ["prices", "list", brand], queryFn: () => prices.list({ brand, limit: 100 }) });
+  const list = useQuery({ queryKey: ["prices", "list", brand], queryFn: () => prices.list({ brand, limit: 50 }) });
   const summary = useQuery({ queryKey: ["prices", "summary"], queryFn: prices.summary });
   const deltas = useTodayDeltas();
   const brands = useBrands();
@@ -62,7 +63,7 @@ export default function Prices() {
         keyExtractor={(r) => r.phoneModel.id}
         ListHeaderComponent={header}
         refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => { refresh(); }} />}
-        ListEmptyComponent={list.isLoading ? <StateView kind="loading" /> : list.isError ? <StateView kind="error" body={t("common.network")} onRetry={refresh} /> : <StateView kind="empty" />}
+        ListEmptyComponent={list.isLoading ? <StateView kind="loading" /> : list.isError ? <StateView kind="error" body={errorText(list.error, t("common.network"))} onRetry={refresh} /> : <StateView kind="empty" />}
         renderItem={({ item, index }) => {
           const change = deltas.data?.get(item.phoneModel.id);
           const storages = [...new Set(item.variants.map((v) => v.storageGb).filter(Boolean))].sort((a, b) => a! - b!);
@@ -86,6 +87,12 @@ export default function Prices() {
       />
     </View>
   );
+}
+
+/** A real network failure says so; anything else shows what the server said. */
+function errorText(error: unknown, network: string) {
+  if (!error || (error instanceof ApiError && error.status === 0)) return network;
+  return (error as Error).message || network;
 }
 
 function Stat({ label, value, tone, onPress }: { label: string; value?: number; tone?: "up" | "down"; onPress: () => void }) {

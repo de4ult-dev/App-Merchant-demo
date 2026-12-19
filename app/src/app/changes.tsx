@@ -5,6 +5,7 @@ import { useState } from "react";
 import { RefreshControl, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
+import { ApiError } from "../api/client";
 import { prices } from "../api/endpoints";
 import type { PhoneModel } from "../api/types";
 import { clock, ltr, money } from "../lib/format";
@@ -14,12 +15,18 @@ import { Txt } from "../ui/Txt";
 
 type Dir = "all" | "up" | "down";
 
+/** A real network failure says so; anything else shows what the server said. */
+function errorText(error: unknown, network: string) {
+  if (!error || (error instanceof ApiError && error.status === 0)) return network;
+  return (error as Error).message || network;
+}
+
 /** Screen 18 · Changed today, biggest move first. Opens on the tile tapped on 01. */
 export default function Changes() {
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ direction?: Dir }>();
   const [dir, setDir] = useState<Dir>(params.direction ?? "all");
-  const q = useQuery({ queryKey: ["prices", "changes", dir], queryFn: () => prices.changes({ direction: dir, limit: 100 }) });
+  const q = useQuery({ queryKey: ["prices", "changes", dir], queryFn: () => prices.changes({ direction: dir, limit: 50 }) });
   const d = q.data;
   const rows = d?.changes ?? [];
 
@@ -42,7 +49,7 @@ export default function Changes() {
         keyExtractor={(c) => c.phoneModel.id}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
         ListHeaderComponent={rows.length ? <SectionHeader title={t("changes.biggest")} end={<Txt v="caption" color="ink-muted">{`${rows.length} ${t("prices.models")}`}</Txt>} /> : null}
-        ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : <StateView kind="empty" title={t("changes.none")} />}
+        ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={errorText(q.error, t("common.network"))} onRetry={() => q.refetch()} /> : <StateView kind="empty" title={t("changes.none")} />}
         renderItem={({ item, index }) => {
           const m = item.phoneModel as Partial<PhoneModel> & { id: string };
           const first = index === 0;
