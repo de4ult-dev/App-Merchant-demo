@@ -55,6 +55,37 @@ const ar = {
   changes: { title: "اتغيّر النهارده", sub: "{{n}} سعر من الصبح", biggest: "الأكبر تغيير الأول", was: "كان {{p}} · {{t}}", none: "مفيش أسعار اتغيرت النهارده لسه" },
   notifications: { title: "الإشعارات", markAll: "علّم الكل مقروء", all: "الكل", prices: "الأسعار", messages: "الرسايل", offers: "العروض", news: "الأخبار", none: "مفيش إشعارات" },
   account: { title: "حسابي", shop: "بيانات المحل", logout: "تسجيل الخروج", language: "اللغة", arabic: "عربي", english: "English", status: "حالة الحساب" },
+  market: {
+    room: "السوق العام", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
+    composer: "اكتب رسالة للسوق…", replyPrivately: "رد على انفراد", close: "اقفل العرض", mine: "عرضك",
+    sold: "اتباع", closed: "اتقفل", merchant: "تاجر", today: "النهارده", older: "رسايل أقدم", replyingTo: "رد على {{name}}",
+    each: "للقطعة", upTo: "حتى", pcs: "{{n}} قطعة", locked: "السوق للتجار الموثّقين بس",
+  },
+  postType: { sale: "بيع", wanted: "مطلوب" },
+  condition: { new: "زيرو", used: "مستعمل" },
+  newPost: {
+    titleSale: "عرض بيع جديد", titleWanted: "طلب جديد", titleEdit: "عدّل العرض", type: "نوع العرض", phone: "الموبايل", pickPhone: "اختار الموبايل",
+    storage: "المساحة", colour: "اللون", condition: "الحالة", quantity: "الكمية", price: "السعر للقطعة", priceWanted: "أقصى سعر للقطعة",
+    notes: "ملاحظات", notesPh: "مثلاً: فاتورة من الشركة، ضمان سنة", publish: "انشر في السوق", save: "احفظ التعديل", required: "مطلوب",
+    fromPrices: "سعر النهارده في الأسعار: {{p}} ج.م",
+  },
+  offers: { title: "العروض المفتوحة", sub: "السوق العام · {{n}} عرض", all: "الكل", contact: "كلّمه", post: "اعرض", allBrands: "كل الماركات", none: "مفيش عروض مفتوحة دلوقتي", ago: "من {{t}}" },
+  attach: { sale: "عرض بيع", wanted: "طلب", phone: "موبايل من الأسعار", photo: "صورة", camera: "كاميرا", hint: "العروض والطلبات بتظهر في «العروض المفتوحة» كمان" },
+  menu: { reply: "رد", replyPrivately: "رد على انفراد", copy: "انسخ", close: "اقفل العرض", copied: "اتنسخ" },
+  close: {
+    title: "اقفل العرض", what: "إيه اللي حصل؟", sold: "اتباع", notSold: "مش هبيعه", howMany: "اتباع كام قطعة؟", of: "من {{n}}",
+    partialHint: "لو بعت جزء، الباقي يفضل معروض في السوق", toWhom: "اتباع لمين؟", thisChat: "الشات ده",
+    appMerchant: "تاجر تاني على التطبيق", outside: "برّه التطبيق", cta: "اقفل العرض",
+  },
+  chats: { title: "الرسايل", all: "الكل", unread: "مش مقروءة", none: "مفيش محادثات لسه. ابدأ من «رد على انفراد» على أي عرض في السوق.", photo: "صورة", voice: "رسالة صوتية" },
+  chat: { about: "بخصوص", yourOffer: "عرضك", hidden: "رقمك مخفي · اتفقوا جوه الشات", ph: "اكتب رسالة…", typing: "بيكتب…", closeOffer: "اقفل" },
+  rules: {
+    title: "قواعد السوق", intro: "عشان السوق يفضل مفيد ونضيف لكل التجار.", allowed: "مسموح", notAllowed: "ممنوع",
+    ok1: "عروض البيع والطلبات من زرار «اعرض»", ok2: "الكلام عن الأسعار والسوق والشغل", ok3: "صور الموبايلات والفواتير",
+    no1: "أرقام التليفون واللينكات برّه التطبيق", no2: "موبايلات مسروقة أو مصدرها مش واضح", no3: "عروض وهمية أو سعر مش حقيقي",
+    no4: "الشتيمة والخناق والسياسة", no5: "إعلانات لأي حاجة غير الموبايلات",
+    penalties: "لو حد اتبلّغ عنه وطلع مخالف", p1: "تحذير", p2: "وقف 3 أيام", p3: "الحساب يتقفل", accept: "تمام، فهمت",
+  },
   status: { under_review: "بيتراجع", approved: "موثّق", rejected: "مرفوض", suspended: "متوقف" },
 };
 export default ar;

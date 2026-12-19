@@ -202,3 +202,129 @@ export interface NotificationsPage {
   total: number;
   unread: Record<"all" | NotificationCategory, number>;
 }
+
+// ---------------------------------------------------------------- phase 2: market and chats
+
+export interface Attachment {
+  key: string;
+  url: string | null;
+  mimeType: string;
+  size: number;
+  kind: "image" | "audio";
+}
+export interface UserBrief {
+  id: string | null;
+  name: string | null;
+  role: string | null;
+}
+
+/** groups/groups.service.ts → serializeGroupMessage() */
+export interface GroupMessage {
+  id: string;
+  group: string;
+  sender: UserBrief | null;
+  body: string;
+  attachments: Attachment[];
+  createdAt: string;
+}
+export interface GroupInfo {
+  group: { id: string; name: string; memberCount: number; onlineCount: number; messageCount: number; lastMessageAt: string | null; canPost: boolean };
+}
+export interface GroupHistory {
+  count: number;
+  hasMore: boolean;
+  groupId: string;
+  messages: GroupMessage[];
+}
+
+export type PostType = "sale" | "wanted";
+export type Condition = "new" | "used";
+/** market/market.service.ts → serialize() and sellersFor() */
+export interface Seller {
+  id: string;
+  displayName: string | null;
+  shopNameAr: string | null;
+  name: string | null;
+  area: string | null;
+  governorate: string | null;
+  verified: boolean;
+}
+export interface MarketPost {
+  id: string;
+  type: PostType;
+  phoneModelId: string | null;
+  brand: string;
+  model: string;
+  storage: string | null;
+  colour: string | null;
+  condition: Condition | null;
+  quantity: number;
+  price: number;
+  currency: string;
+  area: string | null;
+  notes: string | null;
+  status: "open" | "closed";
+  outcome: "sold" | "not_sold" | null;
+  outcomeUnits: number | null;
+  views: number;
+  chatCount: number;
+  isMine: boolean;
+  seller?: Seller | null;
+  createdAt: string;
+}
+export interface PostsPage {
+  page: number;
+  limit: number;
+  total: number;
+  posts: MarketPost[];
+}
+export interface NewPost {
+  type: PostType;
+  phoneModelId?: string;
+  brand: string;
+  model: string;
+  storage?: string;
+  colour?: string;
+  condition?: Condition;
+  quantity?: number;
+  price: number;
+  notes?: string;
+}
+export interface ClosePost {
+  result: "sold" | "not_sold";
+  units?: number;
+  buyerKind?: "merchant" | "app_merchant" | "outside";
+  buyerMerchantId?: string;
+}
+
+/** common/serializers.ts → serializeChat() / serializeMessage() */
+export interface Chat {
+  id: string;
+  participants: UserBrief[];
+  counterpart: UserBrief | null;
+  post: { id: string; brand: string | null; model: string | null; price: number | null; currency: string | null; status: string | null } | string | null;
+  lastMessage: { preview: string | null; at: string } | null;
+  unreadCount: number;
+  createdAt?: string;
+}
+export interface ChatsList {
+  count: number;
+  unreadTotal: number;
+  chats: Chat[];
+}
+export interface ChatMessage {
+  id: string;
+  chat: string;
+  sender: UserBrief | null;
+  body: string;
+  attachments: Attachment[];
+  createdAt: string;
+  /** Client side only: shown before the server confirms it. */
+  pending?: boolean;
+  clientId?: string;
+}
+export interface ChatHistory {
+  count: number;
+  hasMore: boolean;
+  messages: ChatMessage[];
+}

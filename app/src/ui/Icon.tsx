@@ -1,7 +1,7 @@
 import {
   ArrowLeft, Bell, BellOff, Camera, Check, ChevronDown, ChevronLeft, CircleHelp, Clock, FileText, GitCompareArrows,
   Globe, Image as ImageIcon, Info, Lock, LogOut, Megaphone, MessageCircle, Newspaper, Search, Share2, ShieldCheck,
-  ShoppingBag, Store, Tag, User, X, BadgeCheck, RefreshCw, Phone, Plus, Settings, LucideIcon,
+  ShoppingBag, Store, Tag, User, X, BadgeCheck, RefreshCw, Phone, Plus, Settings, SendHorizontal, EllipsisVertical, Smartphone, Copy, Reply, Pin, Minus, LucideIcon,
 } from "lucide-react-native";
 
 import { colors } from "../theme";
@@ -13,12 +13,13 @@ const ICONS = {
   image: ImageIcon, info: Info, lock: Lock, logout: LogOut, news: Newspaper, megaphone: Megaphone, chat: MessageCircle,
   search: Search, share: Share2, shield: ShieldCheck, bag: ShoppingBag, store: Store, tag: Tag, user: User, x: X,
   verified: BadgeCheck, refresh: RefreshCw, phone: Phone, plus: Plus, settings: Settings,
+  send: SendHorizontal, mobile: Smartphone, more: EllipsisVertical, copy: Copy, reply: Reply, pin: Pin, minus: Minus,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
 
 /** Icons that point somewhere and must mirror in Arabic. */
-const DIRECTIONAL: IconName[] = ["back", "chevron-start"];
+const DIRECTIONAL: IconName[] = ["back", "chevron-start", "send", "reply"];
 
 export function Icon({
   name, size = 24, color = "ink", strokeWidth = 2,

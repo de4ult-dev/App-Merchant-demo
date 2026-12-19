@@ -39,3 +39,14 @@ export const currency = (lang: Lang) => (lang === "ar" ? "ج.م" : "EGP");
 
 /** Keeps a Latin/number run like "128 / 256 GB" in its own order inside Arabic text (LRI … PDI). */
 export const ltr = (s: string) => `\u2066${s}\u2069`;
+
+/** "10 د" / "10 min", "2 س" / "2 h", then yesterday, then the date. */
+export function ago(iso: string, lang: Lang) {
+  const mins = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return lang === "ar" ? `${mins} د` : `${mins} min`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24 && isToday(iso)) return lang === "ar" ? `${hrs} س` : `${hrs} h`;
+  if (isYesterday(iso)) return lang === "ar" ? "امبارح" : "Yesterday";
+  const d = new Date(iso);
+  return `${d.getDate()}/${d.getMonth() + 1}`;
+}

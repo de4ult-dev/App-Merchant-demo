@@ -111,13 +111,14 @@ function iconFor(n: AppNotification): IconName {
   }
 }
 
-/** Where a notification leads. Phase 2/3 targets open their tab for now. */
+/** Where a notification leads. News and account targets open their tab until phase 3. */
 function target(n: AppNotification): string | object | null {
   switch (n.type) {
     case "price_change":
       return n.data.phoneModelId ? { pathname: "/phone/[id]", params: { id: n.data.phoneModelId } } : "/changes";
     case "daily_digest": return "/changes";
-    case "chat_reply": case "support_reply": return "/messages";
+    case "chat_reply": return n.data.chatId ? { pathname: "/chat/[id]", params: { id: n.data.chatId } } : "/messages";
+    case "support_reply": return "/messages";
     case "mention": case "offer_on_request": return "/market";
     case "news": return "/news";
     case "account_status": return "/";

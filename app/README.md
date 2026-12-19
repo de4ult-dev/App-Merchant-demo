@@ -24,8 +24,22 @@ Zustand, React Hook Form + Zod, FlashList, lucide icons, Readex Pro.
 | 19 | Notifications | `/notifications` | `GET /notifications`, `…/counts`, `POST …/:id/read`, `…/read-all` |
 | 10 | Account (part) | `/account` | language and sign out |
 
-Market, Messages and News tabs are placeholders until phase 2 and 3. Market and Messages already
-show the "under review" lock for a merchant who is not approved yet.
+## Phase 2 — market and messages
+
+| # | Screen | Route | API |
+| --- | --- | --- | --- |
+| 04 | Market room (chat + trade posts in one timeline) | `/market` tab | `GET /groups/merchant`, `…/messages`, `GET /market/posts`; Socket.IO `group:join`, `group:message`, `group:typing` |
+| 21 | Attach sheet | sheet on 04 | `POST /chat/attachments` for photos |
+| 22 | Long-press menu | sheet on 04 | reply, reply privately, copy, close my offer |
+| 05 | New post / edit post | `/post/new?type=sale\|wanted`, `?edit=<id>` | `GET /phone-models`, `POST /market/posts`, `PATCH /market/posts/:id` |
+| 20 | Open offers | `/offers` | `GET /market/posts?type=&brand=` |
+| 23 | Close the deal | `/close/[id]?chatWith=` | `POST /market/posts/:id/close` |
+| 06 | Messages | `/messages` tab | `GET /chats` |
+| 07 | Private chat | `/chat/[id]` | `GET /chats/:id`, `…/messages`, `POST …/read`, `POST /market/posts/:id/chat`; Socket.IO `chat:join`, `chat:message`, `chat:typing` |
+| 29 | Market rules (gate on first visit) | `/rules` | `GET /legal/market-rules`, `POST …/accept` |
+
+News is still a placeholder until phase 3. Market and Messages show the "under review" lock for a
+merchant who is not approved yet.
 
 ## Run it on your phone
 
@@ -82,3 +96,12 @@ npx expo export -p web   # builds; used to screenshot the screens
   would save that call.
 - A merchant without a shop is shown to others by `contactName` (`displayName` falls back to it),
   so screen 15b asks for the full name only; there is no separate "name merchants see" field.
+- Group and chat messages carry `sender.name` from the account, which is often empty for merchants.
+  The room would read better with the shop `displayName` (as market posts already have in `seller`).
+- Trade posts are not part of the group's socket stream, so the room refreshes posts every 30 s.
+  A `group:post` event (or a post message in the group) would make new offers appear at once.
+- There is no reply-to field on messages: a reply is sent with a first line `> name: text` and the
+  app draws it as a quote. A `replyTo` id on group and chat messages would be cleaner.
+- `PUT /saved/offer/:id` saves request offers, not market posts, so "save offer" is left out of the
+  long-press menu (22) for now. Reporting a message (22) has no endpoint yet.
+- The chat has no read receipt from the other side, so sent messages show one tick.
