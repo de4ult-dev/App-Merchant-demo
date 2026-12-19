@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 
 import { prices } from "../api/endpoints";
 import { useTodayDeltas } from "../api/hooks";
+import { useShareQueue } from "../features/market/actions";
+import { money } from "../lib/format";
 import { useIsRTL } from "../state/settings";
 import { colors, radius } from "../theme";
 import { fontFamily } from "../theme/type";
@@ -33,7 +35,11 @@ export default function Search() {
   const rows = res.data?.prices ?? [];
 
   function open(id: string) {
-    if (params.pick === "compare") {
+    if (params.pick === "share") {
+      const r = rows.find((x) => x.phoneModel.id === id);
+      if (r) useShareQueue.getState().set(`${r.phoneModel.brand} ${r.phoneModel.model} · ${t("prices.title")}: ${money(r.lowestSellingPrice)} ${t("common.currency")}`);
+      router.back();
+    } else if (params.pick === "compare") {
       const ids = [...(params.ids ?? "").split(",").filter(Boolean), id].slice(0, 3);
       router.dismissTo({ pathname: "/compare", params: { ids: ids.join(",") } });
     } else router.push({ pathname: "/phone/[id]", params: { id } });
@@ -86,11 +92,11 @@ export default function Search() {
                 ))}
               </Card>
             ) : null}
-            {params.pick !== "compare" ? (
+            {!params.pick ? (
               <View style={{ alignItems: "center", gap: 4, padding: 16, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors["border-strong"] }}>
                 <Txt v="label" weight={600} align="center">{t("search.missTitle")}</Txt>
                 <Txt v="caption" color="ink-muted" align="center">{t("search.missSub")}</Txt>
-                <View style={{ marginTop: 8 }}><Button kind="secondary" size="sm" label={t("search.missCta")} onPress={() => router.push("/market")} /></View>
+                <View style={{ marginTop: 8 }}><Button kind="secondary" size="sm" label={t("search.missCta")} onPress={() => router.push({ pathname: "/post/new", params: { type: "wanted", q } })} /></View>
               </View>
             ) : null}
           </>

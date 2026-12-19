@@ -31,7 +31,7 @@ export function setSignedOutHandler(fn: () => void) {
 
 let refreshing: Promise<boolean> | null = null;
 
-async function refreshTokens(): Promise<boolean> {
+export async function refreshTokens(): Promise<boolean> {
   if (!tokens.refresh) return false;
   refreshing ??= (async () => {
     try {

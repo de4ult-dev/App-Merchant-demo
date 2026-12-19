@@ -2,8 +2,9 @@ import { Platform } from "react-native";
 
 import { api } from "./client";
 import type {
-  AuthTokens, ChangesPage, Compare, Following, MarketForModel, MarketPage, Me, MyMerchant,
-  ApplyMerchant, NotificationsPage, PhoneModel, PhoneModelsPage, PriceSummary,
+  ApplyMerchant, Attachment, AuthTokens, ChangesPage, Chat, ChatHistory, ChatsList, ClosePost, Compare, Following,
+  GroupHistory, GroupInfo, MarketForModel, MarketPage, MarketPost, Me, MyMerchant, NewPost, NotificationsPage,
+  PhoneModel, PhoneModelsPage, PostsPage, PriceSummary,
 } from "./types";
 
 export const auth = {
@@ -70,4 +71,38 @@ export const notifications = {
   counts: () => api<NotificationsPage["unread"]>("/notifications/counts"),
   read: (id: string) => api(`/notifications/${id}/read`, { method: "POST" }),
   readAll: () => api("/notifications/read-all", { method: "POST" }),
+};
+
+// ---------------------------------------------------------------- phase 2
+
+export const group = {
+  info: () => api<GroupInfo>("/groups/merchant"),
+  history: (before?: string) => api<GroupHistory>("/groups/merchant/messages", { query: { limit: 30, before } }),
+  send: (body: string, attachments?: string[]) => api<{ message: unknown }>("/groups/merchant/messages", { method: "POST", body: { body, attachments } }),
+};
+
+export const market = {
+  list: (q: { type?: "sale" | "wanted" | "all"; brand?: string; q?: string; page?: number; limit?: number }) => api<PostsPage>("/market/posts", { query: q }),
+  mine: (q: { page?: number; limit?: number } = {}) => api<PostsPage>("/market/posts/mine", { query: q }),
+  get: (id: string) => api<{ post: MarketPost }>(`/market/posts/${id}`),
+  create: (body: NewPost) => api<{ post: MarketPost }>("/market/posts", { method: "POST", body }),
+  update: (id: string, body: Partial<NewPost>) => api<{ post: MarketPost }>(`/market/posts/${id}`, { method: "PATCH", body }),
+  openChat: (id: string) => api<{ chat: Chat; created: boolean }>(`/market/posts/${id}/chat`, { method: "POST" }),
+  close: (id: string, body: ClosePost) => api<{ post: MarketPost }>(`/market/posts/${id}/close`, { method: "POST", body }),
+};
+
+export const chats = {
+  list: () => api<ChatsList>("/chats"),
+  get: (id: string) => api<{ chat: Chat }>(`/chats/${id}`),
+  history: (id: string, before?: string) => api<ChatHistory>(`/chats/${id}/messages`, { query: { limit: 40, before } }),
+  read: (id: string) => api(`/chats/${id}/read`, { method: "POST" }),
+};
+
+export const uploads = {
+  image: async (img: PickedImage) => api<{ attachment: Attachment }>("/chat/attachments", { method: "POST", form: await imageForm(img) }),
+};
+
+export const legal = {
+  marketRules: () => api<{ accepted: boolean; version: string }>("/legal/market-rules"),
+  acceptMarketRules: () => api("/legal/market-rules/accept", { method: "POST" }),
 };

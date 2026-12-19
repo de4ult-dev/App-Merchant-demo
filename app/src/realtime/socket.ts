@@ -1,0 +1,75 @@
+import { useEffect, useRef } from "react";
+import { io, Socket } from "socket.io-client";
+
+import { refreshTokens } from "../api/client";
+import { API_URL } from "../api/config";
+import { tokens } from "../api/tokens";
+
+type Ack<T = unknown> = { ok: true; clientId?: string; message?: T } | { ok: false; error: { code: string; message: string } };
+
+let socket: Socket | null = null;
+
+/**
+ * One Socket.IO connection for the whole app, authenticated with the access token (see the
+ * backend README, "Socket.io"). An expired token is refreshed and the socket reconnects.
+ */
+export function getSocket(): Socket {
+  if (socket) return socket;
+  socket = io(API_URL, {
+    auth: (cb) => cb({ token: tokens.access }),
+    transports: ["websocket"],
+    reconnectionDelay: 1500,
+  });
+  socket.on("connect_error", async (err) => {
+    if (err.message === "TOKEN_EXPIRED" && (await refreshTokens())) socket?.connect();
+  });
+  return socket;
+}
+
+export function closeSocket() {
+  socket?.disconnect();
+  socket = null;
+}
+
+export function emitAck<T>(event: string, payload: object, timeoutMs = 10_000): Promise<Ack<T>> {
+  return new Promise((resolve) => {
+    getSocket().timeout(timeoutMs).emit(event, payload, (err: unknown, ack: Ack<T>) => {
+      resolve(err ? { ok: false, error: { code: "TIMEOUT", message: "timeout" } } : ack);
+    });
+  });
+}
+
+/** Subscribe to a server event for the life of a component. */
+export function useSocketEvent<T>(event: string, handler: (payload: T) => void) {
+  const ref = useRef(handler);
+  useEffect(() => {
+    ref.current = handler;
+  });
+  useEffect(() => {
+    const s = getSocket();
+    const fn = (p: T) => ref.current(p);
+    s.on(event, fn);
+    return () => {
+      s.off(event, fn);
+    };
+  }, [event]);
+}
+
+/** Join a room while mounted, and again after every reconnect. */
+export function useRoom(join: string, leave: string, payload: object | null) {
+  const key = JSON.stringify(payload);
+  useEffect(() => {
+    if (!payload) return;
+    const s = getSocket();
+    const doJoin = () => s.emit(join, payload, () => undefined);
+    if (s.connected) doJoin();
+    s.on("connect", doJoin);
+    return () => {
+      s.off("connect", doJoin);
+      s.emit(leave, payload);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [join, leave, key]);
+}
+
+export const newClientId = () => `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

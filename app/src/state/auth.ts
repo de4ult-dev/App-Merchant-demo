@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { ApiError, setSignedOutHandler } from "../api/client";
 import { auth, merchants } from "../api/endpoints";
 import { tokens } from "../api/tokens";
+import { closeSocket } from "../realtime/socket";
 import type { MyMerchant, User } from "../api/types";
 
 type Status = "loading" | "signedOut" | "signedIn";
@@ -70,6 +71,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     const r = tokens.refresh;
     await auth.logout(r).catch(() => undefined);
     await tokens.clear();
+    closeSocket();
     set({ status: "signedOut", user: null, merchant: null });
   },
 }));

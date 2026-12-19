@@ -1,8 +1,325 @@
+import * as Clipboard from "expo-clipboard";
+import * as ImagePicker from "expo-image-picker";
+import { useQuery } from "@tanstack/react-query";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import { group, legal, market, PickedImage, uploads } from "../../api/endpoints";
+import type { GroupMessage, MarketPost } from "../../api/types";
+import { Bubble, Composer, DayDivider, makeQuote } from "../../features/chat/ui";
 import { ComingSoon } from "../../features/ComingSoon";
+import { openPostChat, useShareQueue } from "../../features/market/actions";
+import { RoomPostCard } from "../../features/market/PostCard";
+import { isToday, isYesterday, money } from "../../lib/format";
+import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/socket";
+import { useAuth } from "../../state/auth";
+import { colors, radius, shadow } from "../../theme";
+import { ChevronForward, Icon, IconName } from "../../ui/Icon";
+import { IconButton } from "../../ui/kit";
+import { Txt } from "../../ui/Txt";
 
-export default function Tab() {
+type Item =
+  | { kind: "msg"; at: string; key: string; msg: GroupMessage & { pending?: boolean; clientId?: string } }
+  | { kind: "post"; at: string; key: string; post: MarketPost }
+  | { kind: "day"; at: string; key: string; label: string };
+
+/** Screen 04 · The general market room: chat and trade posts in one timeline, WhatsApp-style. */
+export default function MarketTab() {
   const { t } = useTranslation();
-  return <ComingSoon title={t("tabs.market")} icon="bag" needsApproval={true} />;
+  const approved = useAuth((s) => s.merchant?.merchant.status === "approved");
+  if (!approved) return <ComingSoon title={t("tabs.market")} icon="bag" needsApproval />;
+  return <Room />;
+}
+
+function Room() {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const me = useAuth((s) => s.user);
+  const myName = useAuth((s) => s.merchant?.merchant.displayName) ?? me?.name ?? "";
+
+  const info = useQuery({ queryKey: ["group", "info"], queryFn: group.info, refetchInterval: 60_000 });
+  const openCount = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }) });
+  const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", limit: 30 }), refetchInterval: 30_000 });
+  const rules = useQuery({ queryKey: ["legal", "market-rules"], queryFn: legal.marketRules });
+
+  const [messages, setMessages] = useState<(GroupMessage & { pending?: boolean; clientId?: string })[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [typing, setTyping] = useState<string | null>(null);
+  const [reply, setReply] = useState<{ name: string; text: string } | null>(null);
+  const [menuFor, setMenuFor] = useState<Item | null>(null);
+  const [attachOpen, setAttachOpen] = useState(false);
+
+  // First visit: the market rules (screen 29) must be accepted before writing.
+  useEffect(() => {
+    if (rules.data && !rules.data.accepted) router.push("/rules");
+  }, [rules.data]);
+
+  const loadHistory = useCallback(async (before?: string) => {
+    const h = await group.history(before).catch(() => null);
+    if (h) {
+      setMessages((cur) => (before ? [...h.messages, ...cur] : h.messages));
+      setHasMore(h.hasMore);
+    }
+    setLoading(false);
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    group.history().then(
+      (h) => {
+        if (!alive) return;
+        setMessages(h.messages);
+        setHasMore(h.hasMore);
+        setLoading(false);
+      },
+      () => alive && setLoading(false),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useFocusEffect(useCallback(() => { posts.refetch(); openCount.refetch(); }, [posts, openCount]));
+
+  // Realtime: join the room, receive messages and typing.
+  useRoom("group:join", "group:leave", {});
+  useSocketEvent<{ message: GroupMessage }>("group:message", ({ message }) => {
+    setMessages((cur) => {
+      if (cur.some((m) => m.id === message.id)) return cur;
+      // My own message coming back before the ack: drop its pending copy.
+      const mine = message.sender?.id === me?.id;
+      const withoutPending = mine ? cur.filter((m) => !(m.pending && m.body === message.body)) : cur;
+      return [...withoutPending, message];
+    });
+  });
+  useSocketEvent<{ userId: string; name: string }>("group:typing", ({ name }) => {
+    setTyping(name || t("market.merchant"));
+    setTimeout(() => setTyping(null), 3500);
+  });
+
+  // A phone shared from the search screen ("موبايل من الأسعار").
+  const shared = useShareQueue((s) => s.text);
+  useEffect(() => {
+    if (shared) {
+      useShareQueue.getState().set(null);
+      send(shared);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shared]);
+
+  async function send(text: string, attachments?: string[]) {
+    const body = reply ? `${makeQuote(reply.name, reply.text)}\n${text}` : text;
+    setReply(null);
+    const clientId = newClientId();
+    const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body, attachments: [], createdAt: new Date().toISOString(), pending: true };
+    setMessages((cur) => [...cur, pending]);
+    const ack = await emitAck<GroupMessage>("group:message", { body, attachments, clientId });
+    setMessages((cur) => {
+      const rest = cur.filter((m) => m.clientId !== clientId);
+      if (ack.ok && ack.message && !rest.some((m) => m.id === ack.message!.id)) return [...rest, ack.message];
+      // Not delivered: keep it on screen with the clock icon.
+      return ack.ok ? rest : cur;
+    });
+  }
+
+  async function sendImage(camera: boolean) {
+    setAttachOpen(false);
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.8 };
+    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return;
+    const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    const img: PickedImage = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg" };
+    const up = await uploads.image(img).catch(() => null);
+    if (up) await emitAck("group:message", { body: "", attachments: [up.attachment.key], clientId: newClientId() });
+  }
+
+  // One timeline: messages and posts by time, with day dividers. Newest last.
+  const items = useMemo(() => {
+    const all: Item[] = [
+      ...messages.map((m) => ({ kind: "msg" as const, at: m.createdAt, key: `m-${m.id}`, msg: m })),
+      ...(posts.data?.posts ?? []).map((p) => ({ kind: "post" as const, at: p.createdAt, key: `p-${p.id}`, post: p })),
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    const out: Item[] = [];
+    let lastDay = "";
+    for (const it of all) {
+      const day = new Date(it.at).toDateString();
+      if (day !== lastDay) {
+        lastDay = day;
+        out.push({ kind: "day", at: it.at, key: `d-${day}`, label: isToday(it.at) ? t("common.today") : isYesterday(it.at) ? t("common.yesterday") : new Date(it.at).toLocaleDateString() });
+      }
+      out.push(it);
+    }
+    return out.reverse(); // the list is inverted
+  }, [messages, posts.data, t]);
+
+  const g = info.data?.group;
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      {/* RoomHeader */}
+      <View style={{ backgroundColor: colors.primary, paddingTop: insets.top + 4, paddingBottom: 8, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="bag" size={20} color="on-accent" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt v="title" color="on-primary">{t("market.room")}</Txt>
+          <Txt v="caption" color="on-primary-muted">{typing ? `${typing} ${t("chat.typing")}` : g ? t("market.members", { n: g.memberCount.toLocaleString("en-US"), o: g.onlineCount }) : " "}</Txt>
+        </View>
+        <IconButton name="search" color="on-primary" label="search" onPress={() => router.push("/offers")} />
+        <IconButton name="more" color="on-primary" label="rules" onPress={() => router.push("/rules")} />
+      </View>
+      {/* PinnedBar */}
+      <Pressable onPress={() => router.push("/offers")} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <Icon name="pin" size={18} color="accent" />
+        <View style={{ flex: 1 }}>
+          <Txt v="label" weight={600}>{t("market.pinned")} ({openCount.data?.total ?? "…"})</Txt>
+          <Txt v="caption" color="ink-muted">{t("market.pinnedSub")}</Txt>
+        </View>
+        <ChevronForward />
+      </Pressable>
+
+      <FlatList
+        inverted
+        data={items}
+        keyExtractor={(i) => i.key}
+        contentContainerStyle={{ paddingVertical: 8 }}
+        onEndReached={() => hasMore && messages[0] && loadHistory(messages[0].id)}
+        onEndReachedThreshold={0.3}
+        ListFooterComponent={loading ? <Txt v="caption" color="ink-muted" align="center">…</Txt> : undefined}
+        renderItem={({ item }) => {
+          if (item.kind === "day") return <DayDivider label={item.label} />;
+          if (item.kind === "post") {
+            return (
+              <View style={{ paddingHorizontal: 12, marginVertical: 4, alignItems: item.post.isMine ? "flex-end" : "flex-start" }}>
+                <View style={{ width: "86%", gap: 2 }}>
+                  {!item.post.isMine ? <Txt v="caption" weight={600} color="primary">{item.post.seller?.displayName ?? t("market.merchant")}</Txt> : null}
+                  <RoomPostCard
+                    post={item.post}
+                    onReply={() => openPostChat(item.post.id)}
+                    onClose={() => router.push({ pathname: "/close/[id]", params: { id: item.post.id } })}
+                    onLongPress={() => setMenuFor(item)}
+                  />
+                </View>
+              </View>
+            );
+          }
+          const m = item.msg;
+          return (
+            <Bubble
+              mine={m.sender?.id === me?.id}
+              showName
+              senderId={m.sender?.id}
+              senderName={m.sender?.name ?? t("market.merchant")}
+              body={m.body}
+              attachments={m.attachments}
+              at={m.createdAt}
+              pending={m.pending}
+              onLongPress={() => setMenuFor(item)}
+            />
+          );
+        }}
+      />
+
+      <Composer
+        placeholder={t("market.composer")}
+        onSend={(text) => send(text)}
+        onAttach={() => setAttachOpen(true)}
+        onTyping={() => getTypingEmit()}
+        reply={reply}
+        onCancelReply={() => setReply(null)}
+      />
+
+      <AttachSheet
+        open={attachOpen}
+        onClose={() => setAttachOpen(false)}
+        onPick={(what) => {
+          setAttachOpen(false);
+          if (what === "sale" || what === "wanted") router.push({ pathname: "/post/new", params: { type: what } });
+          else if (what === "phone") router.push({ pathname: "/search", params: { pick: "share" } });
+          else sendImage(what === "camera");
+        }}
+      />
+      <MessageMenu
+        item={menuFor}
+        myId={me?.id}
+        onClose={() => setMenuFor(null)}
+        onReply={(name, text) => setReply({ name, text })}
+      />
+    </KeyboardAvoidingView>
+  );
+}
+
+function getTypingEmit() {
+  emitAck("group:typing", {}, 1000).catch(() => undefined);
+}
+
+// ---------------------------------------------------------------- Screen 21 · Attach sheet
+type AttachChoice = "sale" | "wanted" | "phone" | "photo" | "camera";
+function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (c: AttachChoice) => void }) {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const items: { c: AttachChoice; icon: IconName; label: string; tone: "sale" | "wanted" | "n" }[] = [
+    { c: "sale", icon: "tag", label: t("attach.sale"), tone: "sale" },
+    { c: "wanted", icon: "search", label: t("attach.wanted"), tone: "wanted" },
+    { c: "phone", icon: "mobile", label: t("attach.phone"), tone: "n" },
+    { c: "photo", icon: "image", label: t("attach.photo"), tone: "n" },
+    { c: "camera", icon: "camera", label: t("attach.camera"), tone: "n" },
+  ];
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={onClose} />
+      <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 16, paddingBottom: insets.bottom + 16, gap: 16, ...shadow.sheet }}>
+        <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 16 }}>
+          {items.map((i) => (
+            <Pressable key={i.c} onPress={() => onPick(i.c)} style={{ width: "33.33%", alignItems: "center", gap: 6 }}>
+              <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: i.tone === "sale" ? colors.accent : i.tone === "wanted" ? colors.primary : colors["surface-sunken"] }}>
+                <Icon name={i.icon} color={i.tone === "sale" ? "on-accent" : i.tone === "wanted" ? "on-primary" : "ink"} />
+              </View>
+              <Txt v="caption" align="center">{i.label}</Txt>
+            </Pressable>
+          ))}
+        </View>
+        <Txt v="caption" color="ink-muted" align="center">{t("attach.hint")}</Txt>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Screen 22 · Long-press menu
+function MessageMenu({ item, myId, onClose, onReply }: { item: Item | null; myId?: string; onClose: () => void; onReply: (name: string, text: string) => void }) {
+  const { t } = useTranslation();
+  if (!item || item.kind === "day") return null;
+  const post = item.kind === "post" ? item.post : null;
+  const msg = item.kind === "msg" ? item.msg : null;
+  const mine = post ? post.isMine : msg?.sender?.id === myId;
+  const name = post ? post.seller?.displayName ?? t("market.merchant") : msg?.sender?.name ?? t("market.merchant");
+  const text = post ? `${post.brand} ${post.model} · ${money(post.price)} ${t("common.currency")}` : msg?.body.replace(/^> .*\n/, "") ?? "";
+
+  const rows: { icon: IconName; label: string; run: () => void; show: boolean }[] = [
+    { icon: "reply", label: t("menu.reply"), run: () => onReply(name, text), show: true },
+    { icon: "chat", label: t("menu.replyPrivately"), run: () => post && openPostChat(post.id), show: !!post && !mine && post.status === "open" },
+    { icon: "copy", label: t("menu.copy"), run: () => Clipboard.setStringAsync(text), show: !!text },
+    { icon: "x", label: t("menu.close"), run: () => post && router.push({ pathname: "/close/[id]", params: { id: post.id } }), show: !!post && mine && post.status === "open" },
+  ];
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: "center", padding: 24 }} onPress={onClose}>
+        <View style={{ backgroundColor: colors["bubble-in"], borderRadius: radius.lg, padding: 12, marginBottom: 12, ...shadow.pop }}>
+          <Txt v="caption" weight={600} color="primary">{name}</Txt>
+          <Txt v="body" numberOfLines={4}>{text}</Txt>
+        </View>
+        <View style={{ backgroundColor: colors.surface, borderRadius: radius.lg, overflow: "hidden", ...shadow.pop }}>
+          {rows.filter((r) => r.show).map((r, i, all) => (
+            <Pressable key={r.label} onPress={() => { onClose(); r.run(); }} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 48, paddingHorizontal: 16, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
+              <Txt v="body">{r.label}</Txt>
+              <Icon name={r.icon} size={20} color="ink-muted" />
+            </Pressable>
+          ))}
+        </View>
+      </Pressable>
+    </Modal>
+  );
 }

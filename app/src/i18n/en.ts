@@ -57,6 +57,37 @@ const en: Strings = {
   changes: { title: "Changed today", sub: "{{n}} prices since this morning", biggest: "Biggest moves first", was: "Was {{p}} · {{t}}", none: "No price moved today yet" },
   notifications: { title: "Notifications", markAll: "Mark all read", all: "All", prices: "Prices", messages: "Messages", offers: "Offers", news: "News", none: "No notifications" },
   account: { title: "Account", shop: "Shop details", logout: "Sign out", language: "Language", arabic: "عربي", english: "English", status: "Account status" },
+  market: {
+    room: "General market", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
+    composer: "Write to the market…", replyPrivately: "Reply privately", close: "Close offer", mine: "Your offer",
+    sold: "Sold", closed: "Closed", merchant: "Merchant", today: "Today", older: "Older messages", replyingTo: "Replying to {{name}}",
+    each: "each", upTo: "up to", pcs: "{{n}} pcs", locked: "The market is for verified merchants only",
+  },
+  postType: { sale: "Selling", wanted: "Wanted" },
+  condition: { new: "New", used: "Used" },
+  newPost: {
+    titleSale: "New sell offer", titleWanted: "New request", titleEdit: "Edit offer", type: "Offer type", phone: "Phone", pickPhone: "Pick the phone",
+    storage: "Storage", colour: "Colour", condition: "Condition", quantity: "Quantity", price: "Price per piece", priceWanted: "Max price per piece",
+    notes: "Notes", notesPh: "e.g. company invoice, 1-year warranty", publish: "Post to the market", save: "Save changes", required: "Required",
+    fromPrices: "Today's price list: {{p}} EGP",
+  },
+  offers: { title: "Open offers", sub: "General market · {{n}} offers", all: "All", contact: "Message", post: "Post", allBrands: "All brands", none: "No open offers right now", ago: "{{t}} ago" },
+  attach: { sale: "Sell offer", wanted: "Request", phone: "Phone from prices", photo: "Photo", camera: "Camera", hint: "Offers and requests also show in “Open offers”" },
+  menu: { reply: "Reply", replyPrivately: "Reply privately", copy: "Copy", close: "Close offer", copied: "Copied" },
+  close: {
+    title: "Close offer", what: "What happened?", sold: "Sold", notSold: "Not selling", howMany: "How many sold?", of: "of {{n}}",
+    partialHint: "If you sold some, the rest stays in the market", toWhom: "Sold to", thisChat: "this chat",
+    appMerchant: "Another merchant on the app", outside: "Outside the app", cta: "Close offer",
+  },
+  chats: { title: "Messages", all: "All", unread: "Unread", none: "No chats yet. Start with “Reply privately” on any market offer.", photo: "Photo", voice: "Voice message" },
+  chat: { about: "About", yourOffer: "Your offer", hidden: "Your number is hidden · agree inside the chat", ph: "Write a message…", typing: "typing…", closeOffer: "Close" },
+  rules: {
+    title: "Market rules", intro: "So the market stays useful and clean for every merchant.", allowed: "Allowed", notAllowed: "Not allowed",
+    ok1: "Offers and requests via “Post”", ok2: "Talk about prices, the market and work", ok3: "Photos of phones and invoices",
+    no1: "Phone numbers and outside links", no2: "Stolen or untraceable phones", no3: "Fake offers or fake prices",
+    no4: "Insults, fights and politics", no5: "Ads for anything that isn't phones",
+    penalties: "If a report is confirmed", p1: "A warning", p2: "3-day pause", p3: "Account closed", accept: "Got it",
+  },
   status: { under_review: "Under review", approved: "Verified", rejected: "Rejected", suspended: "Suspended" },
 };
 export default en;
