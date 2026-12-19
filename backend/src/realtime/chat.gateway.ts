@@ -148,7 +148,13 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   async onMessage(
     @ConnectedSocket() socket: Socket,
     @MessageBody()
-    payload: { chatId?: string; body?: string; clientId?: string; attachments?: string[] },
+    payload: {
+      chatId?: string;
+      body?: string;
+      clientId?: string;
+      attachments?: string[];
+      replyTo?: string;
+    },
   ) {
     const user = socket.data.user as SocketUser;
     const chatId = String(payload?.chatId ?? '');
@@ -163,6 +169,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         user.id,
         String(payload?.body ?? ''),
         Array.isArray(payload?.attachments) ? payload.attachments : undefined,
+        typeof payload?.replyTo === 'string' ? payload.replyTo : undefined,
       );
       return {
         ok: true,
@@ -217,7 +224,8 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   @SubscribeMessage('group:message')
   async onGroupMessage(
     @ConnectedSocket() socket: Socket,
-    @MessageBody() payload: { body?: string; clientId?: string; attachments?: string[] },
+    @MessageBody()
+    payload: { body?: string; clientId?: string; attachments?: string[]; replyTo?: string },
   ) {
     const user = socket.data.user as SocketUser;
     try {
@@ -226,6 +234,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         this.asAuthUser(user),
         String(payload?.body ?? ''),
         Array.isArray(payload?.attachments) ? payload.attachments : undefined,
+        typeof payload?.replyTo === 'string' ? payload.replyTo : undefined,
       );
       return { ok: true, clientId: payload?.clientId ?? null, message };
     } catch (error: any) {

@@ -20,6 +20,10 @@ export class GroupMessage {
   @Prop({ type: [MessageAttachment], default: [] })
   attachments: MessageAttachment[];
 
+  /** The room message this one answers, when the sender swiped it. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'GroupMessage', default: null })
+  replyTo: Types.ObjectId | null;
+
   createdAt?: Date;
 }
 

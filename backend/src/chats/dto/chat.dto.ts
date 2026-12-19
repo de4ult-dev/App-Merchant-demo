@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsInt,
+  IsMongoId,
   IsOptional,
   IsString,
   Matches,
@@ -34,6 +35,13 @@ export class SendMessageDto {
   @IsString({ each: true })
   @MaxLength(300, { each: true })
   attachments?: string[];
+
+  @ApiPropertyOptional({
+    description: 'The id of the message this one answers (swipe to reply).',
+  })
+  @IsOptional()
+  @IsMongoId()
+  replyTo?: string;
 }
 
 export class HistoryQueryDto {

@@ -42,7 +42,7 @@ export class GroupsController {
   @Post('messages')
   @ApiOperation({ summary: 'Post in the merchant group (approved merchants only)' })
   send(@CurrentUser() user: AuthUser, @Body() dto: SendGroupMessageDto) {
-    return this.groups.send(user, dto.body ?? '', dto.attachments);
+    return this.groups.send(user, dto.body ?? '', dto.attachments, dto.replyTo);
   }
 
   @Get('messages/:id')

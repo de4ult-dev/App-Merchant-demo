@@ -7,7 +7,7 @@ import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-pr
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { PresenceService } from '../presence/presence.service';
 import { badRequest, forbidden, notFound } from '../common/api-error';
-import { userBrief } from '../common/serializers';
+import { serializeReply, userBrief } from '../common/serializers';
 import { MAX_MESSAGE_ATTACHMENTS, serializeAttachments } from '../common/attachment.schema';
 import { KEY_SHAPE } from '../storage/file-key';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
@@ -23,6 +23,7 @@ function serializeGroupMessage(message: any, urlFor: (key: string) => string) {
     sender: userBrief(message.sender),
     body: message.body ?? '',
     attachments: serializeAttachments(message.attachments, urlFor),
+    replyTo: serializeReply(message.replyTo),
     createdAt: message.createdAt,
   };
 }
@@ -182,7 +183,7 @@ export class GroupsService {
   }
 
   /** The single write path, shared by REST and sockets. */
-  async send(user: AuthUser, body: string, attachmentKeys?: string[]) {
+  async send(user: AuthUser, body: string, attachmentKeys?: string[], replyToId?: string) {
     await this.assertCanPost(user);
 
     const text = typeof body === 'string' ? body.trim() : '';
@@ -199,14 +200,28 @@ export class GroupsService {
       sender: user.id,
       body: text,
       attachments,
+      replyTo: await this.replyTarget(replyToId),
     });
     await created.populate('sender', 'name role');
+    await created.populate({
+      path: 'replyTo',
+      select: 'sender body attachments',
+      populate: { path: 'sender', select: 'name role' },
+    });
 
     const payload = {
       message: serializeGroupMessage(created.toObject(), (key) => this.storage.url(key)),
     };
     this.publisher?.(MERCHANT_GROUP, payload);
     return payload;
+  }
+
+  /** The message being answered, which must be in the same room. */
+  private async replyTarget(id?: string) {
+    if (!id) return null;
+    const found = await this.messages.findOne({ _id: id, group: MERCHANT_GROUP }).select('_id').lean();
+    if (!found) throw badRequest('REPLY_NOT_FOUND', 'The message you are replying to is not in this room');
+    return found._id;
   }
 
   async findForCursor(id: string) {

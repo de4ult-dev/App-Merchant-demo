@@ -73,6 +73,25 @@ export function serializeOffer(offer: any, options: { viewerId?: string; revealT
   return data;
 }
 
+/**
+ * The message a reply answers: enough for a quote strip, never the whole thread. `replyTo` is
+ * either a populated document or a bare id; an id alone means it was not populated.
+ */
+export function serializeReply(message: any) {
+  if (!message || !message._id) return null;
+  const firstAttachment = (message.attachments ?? [])[0];
+  return {
+    id: idOf(message),
+    sender: message.sender && message.sender.name !== undefined ? userBrief(message.sender) : null,
+    body: message.body ?? '',
+    attachmentKind: firstAttachment
+      ? String(firstAttachment.mimeType ?? '').startsWith('audio/')
+        ? 'audio'
+        : 'image'
+      : null,
+  };
+}
+
 export function serializeMessage(message: any, urlFor?: (key: string) => string) {
   return {
     id: idOf(message),
@@ -86,6 +105,7 @@ export function serializeMessage(message: any, urlFor?: (key: string) => string)
       size: attachment.size,
       kind: String(attachment.mimeType ?? '').startsWith('audio/') ? 'audio' : 'image',
     })),
+    replyTo: serializeReply(message.replyTo),
     createdAt: message.createdAt,
   };
 }

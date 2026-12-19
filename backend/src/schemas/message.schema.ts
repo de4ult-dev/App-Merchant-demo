@@ -19,6 +19,10 @@ export class Message {
   @Prop({ type: [MessageAttachment], default: [] })
   attachments: MessageAttachment[];
 
+  /** The message this one answers, when the sender swiped it. Null for a plain message. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Message', default: null })
+  replyTo: Types.ObjectId | null;
+
   createdAt?: Date;
 }
 

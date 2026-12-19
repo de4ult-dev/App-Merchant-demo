@@ -534,6 +534,37 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   check(mediaOnly.status === 201, 'a picture goes on its own, with no text', mediaOnly.body);
   check(mediaOnly.body.message.attachments.length === 1 && mediaOnly.body.message.body === '', 'and the message carries the picture alone', mediaOnly.body.message);
 
+  // --- answering a message (patch 0033) ---
+  const asked = await call('POST', `/chats/${chatId}/messages`, { token: seller.token, body: { body: 'الجهاز لسه متاح؟' } });
+  check(asked.status === 201, 'a question in the thread', asked.body);
+  const answer = await call('POST', `/chats/${chatId}/messages`, {
+    token: buyerToken,
+    body: { body: 'متاح', replyTo: asked.body.message.id },
+  });
+  check(answer.status === 201, 'a message can answer another one', answer.body);
+  check(answer.body.message.replyTo?.id === asked.body.message.id, 'and carries the one it answers', answer.body.message.replyTo);
+  check(Boolean(answer.body.message.replyTo?.sender?.name), 'with the sender name for the quote strip', answer.body.message.replyTo);
+  check(answer.body.message.replyTo?.body === 'الجهاز لسه متاح؟', 'and the text that was answered', answer.body.message.replyTo);
+
+  const strangerReply = await call('POST', `/chats/${chatId}/messages`, {
+    token: buyerToken,
+    body: { body: 'x', replyTo: '6b2281616a0dea147d283a7e' },
+  });
+  check(strangerReply.status === 400 && strangerReply.body.error.code === 'REPLY_NOT_FOUND', 'answering a message from another thread is refused', strangerReply.body);
+
+  const roomSaid = await call('POST', '/groups/merchant/messages', { token: saver.token, body: { body: 'حد عنده 15 برو؟' } });
+  const roomAnswer = await call('POST', '/groups/merchant/messages', {
+    token: saver.token,
+    body: { body: 'عندي', replyTo: roomSaid.body.message.id },
+  });
+  check(roomAnswer.status === 201 && roomAnswer.body.message?.replyTo?.id === roomSaid.body.message.id, 'the room answers too', roomAnswer.body);
+
+  const pictureOnly = await call('POST', `/chats/${chatId}/messages`, { token: buyerToken, body: { attachments: [base64Image.body.attachment.key] } });
+  check(pictureOnly.status === 201, 'a picture alone again', pictureOnly.body);
+  const afterPicture = await call('GET', '/chats', { token: seller.token });
+  const threadNow = afterPicture.body.chats.find((c) => c.id === chatId);
+  check(threadNow.lastMessage?.preview === '[image]', 'an image-only message previews as [image], not a sentence', threadNow.lastMessage);
+
   // --- the morning digest (patch 0023) ---
   // The job runs on its own clock; start the server with DIGEST_HOUR set to the hour
   // you are running this, and DIGEST_TICK_SECONDS small, to watch it fire.

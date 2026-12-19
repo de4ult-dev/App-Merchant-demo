@@ -190,7 +190,13 @@ export class ChatsService {
   }
 
   /** The single write path for a message: REST and sockets both come through here. */
-  async send(chatId: string, senderId: string, body: string, attachmentKeys?: string[]) {
+  async send(
+    chatId: string,
+    senderId: string,
+    body: string,
+    attachmentKeys?: string[],
+    replyToId?: string,
+  ) {
     const chat = await this.getForUser(chatId, senderId);
 
     const text = typeof body === 'string' ? body.trim() : '';
@@ -202,18 +208,42 @@ export class ChatsService {
       throw badRequest('MESSAGE_TOO_LONG', 'Message body is limited to 2000 characters');
     }
 
+    let replyTo: Types.ObjectId | null = null;
+    if (replyToId) {
+      const target = await this.messages
+        .findOne({ _id: replyToId, chat: chat._id })
+        .select('_id')
+        .lean();
+      if (!target) {
+        throw badRequest('REPLY_NOT_FOUND', 'The message you are replying to is not in this chat');
+      }
+      replyTo = target._id;
+    }
+
     const message = await this.messages.create({
       chat: chat._id,
       sender: senderId,
       body: text,
       attachments,
+      replyTo,
     });
 
     chat.lastMessageAt = (message as any).createdAt ?? new Date();
-    chat.lastMessagePreview = text ? text.slice(0, 140) : '[image]';
+    // A marker, not a sentence: the app turns it into the reader's own language.
+    const firstAttachment = attachments[0];
+    chat.lastMessagePreview = text
+      ? text.slice(0, 140)
+      : firstAttachment && String(firstAttachment.mimeType).startsWith('audio/')
+        ? '[voice]'
+        : '[image]';
     await chat.save();
 
     await message.populate('sender', 'name role');
+    await message.populate({
+      path: 'replyTo',
+      select: 'sender body attachments',
+      populate: { path: 'sender', select: 'name role' },
+    });
     const payload = {
       message: serializeMessage(message.toObject(), (key) => this.storage.url(key)),
     };

@@ -58,7 +58,7 @@ export class ChatsController {
     @Body() dto: SendMessageDto,
   ) {
     return this.chats
-      .send(id, user.id, dto.body ?? '', dto.attachments)
+      .send(id, user.id, dto.body ?? '', dto.attachments, dto.replyTo)
       .then((result) => result.payload);
   }
 }
