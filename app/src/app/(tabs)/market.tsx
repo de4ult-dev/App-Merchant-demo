@@ -7,7 +7,7 @@ import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
-import { ApiError } from "../../api/client";
+import { ApiError, errorTag } from "../../api/client";
 import { group, legal, market, PickedImage, uploads } from "../../api/endpoints";
 import type { GroupMessage, MarketPost } from "../../api/types";
 import { Bubble, Composer, DayDivider, makeQuote } from "../../features/chat/ui";
@@ -129,12 +129,14 @@ function Room() {
     const local = img ? [{ key: `local-${clientId}`, url: img.uri, mimeType: img.type, size: 0, kind: "image" as const }] : [];
     const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body, attachments: local, createdAt: new Date().toISOString(), pending: true };
     setMessages((cur) => [...cur, pending]);
+    let stage: "upload" | "send" = "upload";
     try {
       let keys: string[] | undefined;
       if (img) {
         const up = await uploads.image(img);
         keys = [up.attachment.key];
       }
+      stage = "send";
       const ack = await emitAck<GroupMessage>("group:message", { body, attachments: keys, clientId });
       if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
       setMessages((cur) => {
@@ -143,9 +145,12 @@ function Room() {
       });
       setAttachment(null);
     } catch (e) {
+      console.warn(`[market] ${stage} failed`, e);
       setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
+      const tag = errorTag(e);
       const tooBig = e instanceof ApiError && e.status === 413;
-      setSendError(tooBig ? t("chat.imageTooBig") : img ? t("chat.imageFailed") : t("chat.sendFailed"));
+      const why = tooBig ? t("chat.imageTooBig") : stage === "upload" ? t("chat.imageFailed") : t("chat.sendFailed");
+      setSendError(`${why} (${tag})`);
     } finally {
       setBusy(false);
     }
@@ -175,17 +180,23 @@ function Room() {
     const clientId = newClientId();
     const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body: "", attachments: [{ key: `local-${clientId}`, url: file.uri, mimeType: file.type, size: 0, kind: "audio" as const }], createdAt: new Date().toISOString(), pending: true };
     setMessages((cur) => [...cur, pending]);
+    let stage: "upload" | "send" = "upload";
     try {
       const up = await uploads.audio(file);
+      stage = "send";
       const ack = await emitAck<GroupMessage>("group:message", { body: "", attachments: [up.attachment.key], clientId });
       if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
       setMessages((cur) => {
         const rest = cur.filter((m) => m.clientId !== clientId);
         return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
       });
-    } catch {
+    } catch (e) {
+      console.warn(`[market] voice ${stage} failed`, e);
       setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
-      setSendError(t("chat.voiceFailed"));
+      const tag = errorTag(e);
+      const tooBig = e instanceof ApiError && e.status === 413;
+      const why = tooBig ? t("chat.imageTooBig") : stage === "upload" ? t("chat.voiceFailed") : t("chat.sendFailed");
+      setSendError(`${why} (${tag})`);
     } finally {
       setBusy(false);
     }

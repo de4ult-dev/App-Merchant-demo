@@ -33,9 +33,22 @@ export function closeSocket() {
 
 export function emitAck<T>(event: string, payload: object, timeoutMs = 10_000): Promise<Ack<T>> {
   return new Promise((resolve) => {
-    getSocket().timeout(timeoutMs).emit(event, payload, (err: unknown, ack: Ack<T>) => {
-      resolve(err ? { ok: false, error: { code: "TIMEOUT", message: "timeout" } } : ack);
-    });
+    const s = getSocket();
+    let sent = false;
+    const send = () => {
+      if (sent) return;
+      sent = true;
+      s.timeout(timeoutMs).emit(event, payload, (err: unknown, ack: Ack<T>) => {
+        resolve(err ? { ok: false, error: { code: "TIMEOUT", message: "timeout" } } : ack);
+      });
+    };
+    // A phone that just came back from the background is often mid-reconnect, and an emit into a
+    // dead socket goes nowhere. Wait for the connection (up to 5s) before sending.
+    if (s.connected) send();
+    else {
+      s.once("connect", send);
+      setTimeout(send, Math.min(timeoutMs, 5000));
+    }
   });
 }
 

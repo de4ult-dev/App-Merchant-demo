@@ -86,12 +86,25 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
   }
 
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Not the API's error envelope: a proxy, a crashed server or an HTML page. Keep the status
+    // and a piece of what came back, so the banner can say something true.
+    throw new ApiError(res.status, "BAD_RESPONSE", text.slice(0, 120) || res.statusText);
+  }
   if (!res.ok) {
     const e = data?.error ?? {};
     throw new ApiError(res.status, e.code ?? "UNKNOWN", e.message ?? res.statusText, e.details);
   }
   return data as T;
+}
+
+/** "CODE 500" for a banner: a screenshot of a failure then says what actually broke. */
+export function errorTag(e: unknown): string {
+  if (e instanceof ApiError) return e.status ? `${e.code} ${e.status}` : e.code;
+  return "NETWORK";
 }
 
 /** Files are served under /api/files and need the same bearer token. */
