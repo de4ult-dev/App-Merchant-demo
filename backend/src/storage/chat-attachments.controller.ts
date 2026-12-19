@@ -108,7 +108,19 @@ export class ChatAttachmentsController {
     @Body() body?: Base64UploadBody,
   ) {
     const input = file ?? decodeBase64Upload(body, MAX_AUDIO_BYTES);
-    assertAcceptedAudio(input.buffer, input.mimetype);
+    try {
+      assertAcceptedAudio(input.buffer, input.mimetype);
+    } catch (error) {
+      // A refusal has to be as legible as an acceptance: the name the phone used, how many bytes
+      // actually arrived, and the head of the file in hex. That separates "old code" from "the
+      // client sent an empty or truncated body" from "a container we do not know".
+      this.logger.warn(
+        `voice note REFUSED: declared ${input.mimetype || 'nothing'}, ${input.buffer.length} bytes, head ${input.buffer
+          .subarray(0, 16)
+          .toString('hex')}`,
+      );
+      throw error;
+    }
 
     // Store the container the bytes really hold, so the key keeps a playable extension whatever the
     // phone called it (audio/m4a, audio/x-m4a, audio/mp4 all end up as .m4a).
