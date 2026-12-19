@@ -73,11 +73,13 @@ export function ListRow({
       onPress={onPress}
       disabled={!onPress}
       style={({ pressed }) => ({
-        flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 60, paddingVertical: 8,
         backgroundColor: pressed ? colors["surface-sunken"] : colors.surface,
         borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border,
       })}
     >
+      {/* The row geometry lives on a plain View: a Pressable style function is not the same
+          code path on every platform, and when it is dropped the row stacks into a column. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 60, paddingVertical: 8 }}>
       {icon ? (
         <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
           <Icon name={icon} size={20} color={danger ? "danger" : "ink"} />
@@ -91,6 +93,7 @@ export function ListRow({
       </View>
       {value ? <Txt v="body-sm" color={valueColor} weight={valueColor === "success" ? 600 : 400} style={{ maxWidth: "50%" }} numberOfLines={1}>{value}</Txt> : null}
       {chevron && onPress && !danger ? <ChevronForward /> : null}
+      </View>
     </Pressable>
   );
 }
