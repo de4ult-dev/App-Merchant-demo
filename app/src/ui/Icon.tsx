@@ -1,7 +1,7 @@
 import {
   ArrowLeft, Bell, BellOff, Camera, Check, ChevronDown, ChevronLeft, CircleHelp, Clock, FileText, GitCompareArrows,
   Globe, Image as ImageIcon, Info, Lock, LogOut, Megaphone, MessageCircle, Newspaper, Search, Share2, ShieldCheck,
-  ShoppingBag, Store, Tag, User, X, BadgeCheck, RefreshCw, Phone, Plus, Settings, SendHorizontal, EllipsisVertical, Smartphone, Copy, Reply, Pin, Minus, LucideIcon,
+  ShoppingBag, Store, Tag, User, X, BadgeCheck, RefreshCw, Phone, Plus, Settings, SendHorizontal, EllipsisVertical, Smartphone, Copy, Reply, Pin, Minus, Bookmark, Eye, FileSearch, LucideIcon,
 } from "lucide-react-native";
 
 import { colors } from "../theme";
@@ -14,6 +14,7 @@ const ICONS = {
   search: Search, share: Share2, shield: ShieldCheck, bag: ShoppingBag, store: Store, tag: Tag, user: User, x: X,
   verified: BadgeCheck, refresh: RefreshCw, phone: Phone, plus: Plus, settings: Settings,
   send: SendHorizontal, mobile: Smartphone, more: EllipsisVertical, copy: Copy, reply: Reply, pin: Pin, minus: Minus,
+  bookmark: Bookmark, eye: Eye, "file-search": FileSearch,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
@@ -22,13 +23,13 @@ export type IconName = keyof typeof ICONS;
 const DIRECTIONAL: IconName[] = ["back", "chevron-start", "send", "reply"];
 
 export function Icon({
-  name, size = 24, color = "ink", strokeWidth = 2,
-}: { name: IconName; size?: number; color?: keyof typeof colors; strokeWidth?: number }) {
+  name, size = 24, color = "ink", strokeWidth = 2, filled,
+}: { name: IconName; size?: number; color?: keyof typeof colors; strokeWidth?: number; filled?: boolean }) {
   const rtl = useIsRTL();
   const C = ICONS[name];
   // lucide's ArrowLeft points left: right for "back" in Arabic means flipping it.
   const flip = DIRECTIONAL.includes(name) && rtl;
-  return <C size={size} color={colors[color]} strokeWidth={strokeWidth} style={flip ? { transform: [{ scaleX: -1 }] } : undefined} />;
+  return <C size={size} color={colors[color]} fill={filled ? colors[color] : "none"} strokeWidth={strokeWidth} style={flip ? { transform: [{ scaleX: -1 }] } : undefined} />;
 }
 
 /** A chevron that points "forward" (to the next screen): left in Arabic, right in English. */

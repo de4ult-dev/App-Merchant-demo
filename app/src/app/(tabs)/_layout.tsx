@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import { notifications } from "../../api/endpoints";
+import { usePush } from "../../lib/push";
 import { colors } from "../../theme";
 import { Icon, IconName } from "../../ui/Icon";
 import { Txt } from "../../ui/Txt";
@@ -55,6 +56,8 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 }
 
 export default function TabsLayout() {
+  // The tabs only show for a signed-in merchant, so this is where the phone registers for push.
+  usePush(true);
   return (
     <Tabs screenOptions={{ headerShown: false }} tabBar={(p) => <TabBar {...p} />}>
       {TABS.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} />)}

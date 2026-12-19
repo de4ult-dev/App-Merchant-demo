@@ -46,7 +46,9 @@ export interface Merchant {
     logo: string | null;
     shopPhotos: string[];
   };
-  settings: { language: "ar" | "en" } & Record<string, unknown>;
+  settings: { language: "ar" | "en"; notifications?: Partial<NotificationSettings> };
+  account?: { id: string | null; name: string | null; mobile: string | null; createdAt: string | null };
+  createdAt?: string;
 }
 export type StepState = "done" | "pending" | "in_progress" | "open" | "locked";
 export interface MyMerchant {
@@ -327,4 +329,114 @@ export interface ChatHistory {
   count: number;
   hasMore: boolean;
   messages: ChatMessage[];
+}
+
+// ---------------------------------------------------------------- phase 3
+
+/** feed/feed.service.ts → serialize() + withExtras() */
+export type NewsCategory = "releases" | "market" | "rules" | "tips";
+export interface NewsModelCard {
+  id: string;
+  brand: string | null;
+  model: string | null;
+  lowestSellingPrice: number | null;
+  currency: string | null;
+}
+export interface NewsItem {
+  id: string;
+  title: string;
+  body: string;
+  category: NewsCategory;
+  coverUrl: string | null;
+  readMinutes: number;
+  models: NewsModelCard[];
+  publishedAt: string | null;
+  createdAt: string;
+}
+export interface NewsPage {
+  count: number;
+  hasMore: boolean;
+  announcements: NewsItem[];
+}
+
+/** merchants/merchants.service.ts → counters() */
+export interface Counters {
+  cards: { chats: number; following: number; activePosts: number };
+  rows: {
+    postsOpen: number;
+    postsClosed: number;
+    followedModels: number;
+    followedBrands: number;
+    saved: number;
+    savedOffers: number;
+    savedArticles: number;
+    unreadNotifications: number;
+  };
+}
+
+/** merchants/dto/merchant.dto.ts → NotificationSettingsDto */
+export interface NotificationSettings {
+  prices: boolean;
+  dailyDigest: boolean;
+  directMessages: boolean;
+  replyToMyOffer: boolean;
+  offersOnMyRequest: boolean;
+  allMarketMessages: boolean;
+  mentions: boolean;
+  importantNewsOnly: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: number;
+  quietHoursEnd: number;
+  newOffers: boolean;
+  newMessages: boolean;
+  announcements: boolean;
+}
+
+/** market/market.service.ts → mine() */
+export interface MyPostsPage extends PostsPage {
+  counts: { open: number; closed: number };
+}
+
+/** saved/saved.service.ts → list(). A saved "offer" is an offer on a buyer request. */
+export interface SavedArticle {
+  id: string;
+  title: string;
+  body: string;
+  publishedAt: string | null;
+  createdAt: string;
+}
+export interface SavedOffer {
+  id: string;
+  price: number;
+  currency: string;
+  condition: Condition | null;
+  status: string;
+  merchantAlias?: string | null;
+}
+export interface SavedRequest {
+  id: string;
+  brand: string | null;
+  model: string | null;
+  storage: string | null;
+  condition: Condition | null;
+  quantity: number;
+  status: string;
+}
+export type SavedItem =
+  | { kind: "offer"; savedAt: string | null; available: boolean; unavailableReason: "removed" | "closed" | null; offer: SavedOffer | null; request: SavedRequest | null }
+  | { kind: "announcement"; savedAt: string | null; available: boolean; unavailableReason: "removed" | "unpublished" | null; announcement: SavedArticle | null };
+export interface SavedPage {
+  items: SavedItem[];
+  page: number;
+  limit: number;
+  total: number;
+  counts: { offer: number; announcement: number };
+}
+
+/** support/support.service.ts → serialize() */
+export interface SupportMessage {
+  id: string;
+  from: "merchant" | "platform";
+  body: string;
+  createdAt: string;
 }

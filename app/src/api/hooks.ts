@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { notifications, phoneModels, prices } from "./endpoints";
+import { merchants, notifications, phoneModels, prices, saved } from "./endpoints";
 
 /** Today's move per model id, to put the ▲/▼ pill next to every price. */
 export function useTodayDeltas() {
@@ -23,4 +23,14 @@ export function useBrands() {
 
 export function useUnreadCounts() {
   return useQuery({ queryKey: ["notifications", "counts"], queryFn: notifications.counts, refetchInterval: 60_000 });
+}
+
+/** Which offers and stories this merchant saved, to fill the bookmark icons. */
+export function useSavedIds() {
+  return useQuery({ queryKey: ["saved", "ids"], queryFn: saved.ids, staleTime: 60_000 });
+}
+
+/** The numbers on the account screen (10). */
+export function useCounters() {
+  return useQuery({ queryKey: ["merchant", "counters"], queryFn: merchants.counters });
 }

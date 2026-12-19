@@ -50,6 +50,12 @@
           "photosPermission": "The app uses your photos to upload your commercial registry, ID and shop photos.",
           "cameraPermission": "The app uses the camera to photograph your commercial registry or ID."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#14325c"
+        }
       ]
     ],
     "scheme": "souqmobile",

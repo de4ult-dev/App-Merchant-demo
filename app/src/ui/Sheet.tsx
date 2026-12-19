@@ -1,0 +1,116 @@
+import { ReactNode } from "react";
+import { Modal, Pressable, ScrollView, Switch, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useSettings } from "../state/settings";
+import { colors, radius } from "../theme";
+import { ChevronForward, Icon, IconName } from "./Icon";
+import { Txt } from "./Txt";
+
+type C = keyof typeof colors;
+
+/** A bottom sheet on a dimmed backdrop. Tapping outside closes it. */
+export function Sheet({ open, onClose, title, sub, children }: { open: boolean; onClose: () => void; title?: string; sub?: string; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const lang = useSettings((s) => s.lang);
+  return (
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, direction: lang === "ar" ? "rtl" : "ltr" }}>
+        <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(15, 23, 42, 0.45)" }} accessibilityLabel="close" />
+        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: insets.bottom + 12, maxHeight: "80%" }}>
+          <View style={{ alignItems: "center", paddingTop: 8 }}>
+            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
+          </View>
+          {title ? (
+            <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 2 }}>
+              <Txt v="title">{title}</Txt>
+              {sub ? <Txt v="body-sm" color="ink-muted">{sub}</Txt> : null}
+            </View>
+          ) : null}
+          <ScrollView contentContainerStyle={{ paddingBottom: 4 }}>{children}</ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/** One choice inside a sheet: a radio when `selected` is given, a plain action otherwise. */
+export function SheetOption({ label, sub, selected, danger, icon, onPress }: { label: string; sub?: string; selected?: boolean; danger?: boolean; icon?: IconName; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 20, backgroundColor: pressed ? colors["surface-sunken"] : undefined })}>
+      {icon ? <Icon name={icon} size={20} color={danger ? "danger" : "ink-muted"} /> : null}
+      <View style={{ flex: 1, paddingVertical: 8 }}>
+        <Txt v="body" weight={selected ? 600 : 400} color={danger ? "danger" : "ink"}>{label}</Txt>
+        {sub ? <Txt v="caption" color="ink-muted">{sub}</Txt> : null}
+      </View>
+      {selected !== undefined ? (
+        <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: selected ? colors.primary : colors["border-strong"], alignItems: "center", justifyContent: "center" }}>
+          {selected ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary }} /> : null}
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** The settings-style row used on the account screens: icon tile, label, value, chevron. */
+export function ListRow({
+  icon, label, sub, value, valueColor = "ink-muted", badge, onPress, last, danger, chevron = true, children,
+}: {
+  icon?: IconName;
+  label: string;
+  sub?: string;
+  value?: string;
+  valueColor?: C;
+  badge?: ReactNode;
+  onPress?: () => void;
+  last?: boolean;
+  danger?: boolean;
+  chevron?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 60, paddingVertical: 8,
+        backgroundColor: pressed ? colors["surface-sunken"] : colors.surface,
+        borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border,
+      })}
+    >
+      {icon ? (
+        <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
+          <Icon name={icon} size={20} color={danger ? "danger" : "ink"} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt v="body" weight={500} color={danger ? "danger" : "ink"}>{label}</Txt>
+        {badge}
+        {sub ? <Txt v="caption" color="ink-muted">{sub}</Txt> : null}
+        {children}
+      </View>
+      {value ? <Txt v="body-sm" color={valueColor} weight={valueColor === "success" ? 600 : 400} style={{ maxWidth: "50%" }} numberOfLines={1}>{value}</Txt> : null}
+      {chevron && onPress && !danger ? <ChevronForward /> : null}
+    </Pressable>
+  );
+}
+
+/** A label/sub row with a switch at the end (screen 28). */
+export function ToggleRow({ label, sub, value, onChange, last, children }: { label: string; sub?: string; value: boolean; onChange: (v: boolean) => void; last?: boolean; children?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, minHeight: 60, paddingVertical: 10, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt v="body" weight={500}>{label}</Txt>
+        {sub ? <Txt v="caption" color="ink-muted">{sub}</Txt> : null}
+        {children}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ false: colors["ink-subtle"], true: colors.primary }}
+        thumbColor={colors.surface}
+        {...({ activeThumbColor: colors.surface } as object)}
+      />
+    </View>
+  );
+}
