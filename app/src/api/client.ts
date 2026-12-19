@@ -101,6 +101,11 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
   return data as T;
 }
 
+/** Just the host:port the app is talking to, for a failure banner. */
+export function apiHost(): string {
+  return API_URL.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+}
+
 /** "CODE 500" for a banner: a screenshot of a failure then says what actually broke. */
 export function errorTag(e: unknown): string {
   if (e instanceof ApiError) return e.status ? `${e.code} ${e.status}` : e.code;

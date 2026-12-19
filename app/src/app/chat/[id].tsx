@@ -6,7 +6,7 @@ import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
-import { ApiError, errorTag } from "../../api/client";
+import { ApiError, apiHost, errorTag } from "../../api/client";
 import { chats, market, PickedImage, uploads } from "../../api/endpoints";
 import type { ChatMessage } from "../../api/types";
 import { Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
@@ -103,12 +103,12 @@ export default function ChatScreen() {
       setSendError(t("chat.permission"));
       return;
     }
-    const res = fromCamera
-      ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7 })
-      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
+    // base64 rides along so the upload does not depend on the phone building a multipart body.
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, base64: true };
+    const res = fromCamera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
-    setAttachment({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg" });
+    setAttachment({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null });
   }
 
   async function send(body: string) {
@@ -142,9 +142,9 @@ export default function ChatScreen() {
       console.warn(`[chat] ${stage} failed`, e);
       setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
       const tag = errorTag(e);
-      const tooBig = e instanceof ApiError && e.status === 413;
+      const tooBig = e instanceof ApiError && (e.status === 413 || e.code === "FILE_TOO_LARGE");
       const why = tooBig ? t("chat.imageTooBig") : stage === "upload" ? t("chat.imageFailed") : t("chat.sendFailed");
-      setSendError(`${why} (${tag})`);
+      setSendError(`${why} (${tag} · ${apiHost()})`);
     } finally {
       setBusy(false);
     }
@@ -172,9 +172,9 @@ export default function ChatScreen() {
       console.warn(`[chat] voice ${stage} failed`, e);
       setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
       const tag = errorTag(e);
-      const tooBig = e instanceof ApiError && e.status === 413;
+      const tooBig = e instanceof ApiError && (e.status === 413 || e.code === "FILE_TOO_LARGE");
       const why = tooBig ? t("chat.imageTooBig") : stage === "upload" ? t("chat.voiceFailed") : t("chat.sendFailed");
-      setSendError(`${why} (${tag})`);
+      setSendError(`${why} (${tag} · ${apiHost()})`);
     } finally {
       setBusy(false);
     }

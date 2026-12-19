@@ -26,6 +26,8 @@ export interface PickedImage {
   uri: string;
   name: string;
   type: string;
+  /** The bytes as base64, when the picker gave them. See uploadChatFile. */
+  base64?: string | null;
 }
 function imageForm(img: PickedImage) {
   const form = new FormData();
@@ -107,10 +109,26 @@ export const chats = {
   read: (id: string) => api(`/chats/${id}/read`, { method: "POST" }),
 };
 
+/**
+ * A phone cannot always build the multipart part for a picked file: React Native fails the
+ * request before it leaves and the caller only sees a network error. When the picker handed us the
+ * bytes as base64, send them in a plain JSON body instead - the same transport every other request
+ * in the app already uses. Multipart stays for the web and for anything without base64.
+ */
+async function uploadChatFile(path: string, file: PickedImage) {
+  if (file.base64) {
+    return api<{ attachment: Attachment }>(path, {
+      method: "POST",
+      body: { data: file.base64, mimeType: file.type, name: file.name },
+    });
+  }
+  return api<{ attachment: Attachment }>(path, { method: "POST", form: await imageForm(file) });
+}
+
 export const uploads = {
-  image: async (img: PickedImage) => api<{ attachment: Attachment }>("/chat/attachments", { method: "POST", form: await imageForm(img) }),
+  image: (img: PickedImage) => uploadChatFile("/chat/attachments", img),
   /** A voice note is stored as recorded; the backend takes up to 10 MB of webm, ogg, mp4, mp3 or wav. */
-  audio: async (file: PickedImage) => api<{ attachment: Attachment }>("/chat/attachments/audio", { method: "POST", form: await imageForm(file) }),
+  audio: (file: PickedImage) => uploadChatFile("/chat/attachments/audio", file),
 };
 
 export const legal = {
