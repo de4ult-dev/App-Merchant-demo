@@ -87,7 +87,8 @@ const en: Strings = {
     appMerchant: "Another merchant on the app", outside: "Outside the app", cta: "Close offer",
   },
   chats: { title: "Messages", all: "All", unread: "Unread", none: "No chats yet. Start with “Reply privately” on any market offer.", photo: "Photo", voice: "Voice message" },
-  chat: { about: "About", yourOffer: "Your offer", hidden: "Your number is hidden · agree inside the chat", ph: "Write a message…", typing: "typing…", closeOffer: "Close" },
+  chat: { about: "About", yourOffer: "Your offer", hidden: "Your number is hidden · agree inside the chat", ph: "Write a message…", typing: "typing…", closeOffer: "Close",
+    imageReady: "The photo goes with this message", removeImage: "Remove photo", imageFailed: "The photo did not send, try again", imageTooBig: "That photo is too big, try a smaller one", permission: "We need permission for your photos or camera in the phone settings", sendFailed: "The message did not send, try again", sending: "Sending…" },
   rules: {
     title: "Market rules", intro: "So the market stays useful and clean for every merchant.", allowed: "Allowed", notAllowed: "Not allowed",
     ok1: "Offers and requests via “Post”", ok2: "Talk about prices, the market and work", ok3: "Photos of phones and invoices",

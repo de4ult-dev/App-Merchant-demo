@@ -3,10 +3,11 @@ import * as ImagePicker from "expo-image-picker";
 import { useQuery } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import { ApiError } from "../../api/client";
 import { group, legal, market, PickedImage, uploads } from "../../api/endpoints";
 import type { GroupMessage, MarketPost } from "../../api/types";
 import { Bubble, Composer, DayDivider, makeQuote } from "../../features/chat/ui";
@@ -18,6 +19,7 @@ import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/so
 import { useAuth } from "../../state/auth";
 import { colors, radius, shadow } from "../../theme";
 import { ChevronForward, Icon, IconName } from "../../ui/Icon";
+import { AuthImage } from "../../ui/AuthImage";
 import { IconButton } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 
@@ -52,6 +54,10 @@ function Room() {
   const [reply, setReply] = useState<{ name: string; text: string } | null>(null);
   const [menuFor, setMenuFor] = useState<Item | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [attachment, setAttachment] = useState<PickedImage | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [viewer, setViewer] = useState<string | null>(null);
 
   // First visit: the market rules (screen 29) must be accepted before writing.
   useEffect(() => {
@@ -113,31 +119,52 @@ function Room() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared]);
 
-  async function send(text: string, attachments?: string[]) {
-    const body = reply ? `${makeQuote(reply.name, reply.text)}\n${text}` : text;
+  async function send(text: string) {
+    const img = attachment;
     setReply(null);
+    setSendError(null);
+    setBusy(true);
+    const body = reply ? `${makeQuote(reply.name, reply.text)}\n${text}` : text;
     const clientId = newClientId();
-    const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body, attachments: [], createdAt: new Date().toISOString(), pending: true };
+    const local = img ? [{ key: `local-${clientId}`, url: img.uri, mimeType: img.type, size: 0, kind: "image" as const }] : [];
+    const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body, attachments: local, createdAt: new Date().toISOString(), pending: true };
     setMessages((cur) => [...cur, pending]);
-    const ack = await emitAck<GroupMessage>("group:message", { body, attachments, clientId });
-    setMessages((cur) => {
-      const rest = cur.filter((m) => m.clientId !== clientId);
-      if (ack.ok && ack.message && !rest.some((m) => m.id === ack.message!.id)) return [...rest, ack.message];
-      // Not delivered: keep it on screen with the clock icon.
-      return ack.ok ? rest : cur;
-    });
+    try {
+      let keys: string[] | undefined;
+      if (img) {
+        const up = await uploads.image(img);
+        keys = [up.attachment.key];
+      }
+      const ack = await emitAck<GroupMessage>("group:message", { body, attachments: keys, clientId });
+      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
+      setMessages((cur) => {
+        const rest = cur.filter((m) => m.clientId !== clientId);
+        return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
+      });
+      setAttachment(null);
+    } catch (e) {
+      setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
+      const tooBig = e instanceof ApiError && e.status === 413;
+      setSendError(tooBig ? t("chat.imageTooBig") : img ? t("chat.imageFailed") : t("chat.sendFailed"));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  async function sendImage(camera: boolean) {
+  /** Photo or camera: ask for the permission, keep the pick, and send it with the next message. */
+  async function pickImage(camera: boolean) {
     setAttachOpen(false);
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.8 };
-    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return;
+    setSendError(null);
+    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setSendError(t("chat.permission"));
+      return;
+    }
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7 };
     const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
-    const img: PickedImage = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg" };
-    const up = await uploads.image(img).catch(() => null);
-    if (up) await emitAck("group:message", { body: "", attachments: [up.attachment.key], clientId: newClientId() });
+    setAttachment({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg" });
   }
 
   // One timeline: messages and posts by time, with day dividers. Newest last.
@@ -220,6 +247,7 @@ function Room() {
               attachments={m.attachments}
               at={m.createdAt}
               pending={m.pending}
+              onPressImage={setViewer}
               onLongPress={() => setMenuFor(item)}
             />
           );
@@ -228,12 +256,17 @@ function Room() {
 
       <Composer
         placeholder={t("market.composer")}
-        onSend={(text) => send(text)}
+        onSend={send}
         onAttach={() => setAttachOpen(true)}
         onTyping={() => getTypingEmit()}
         reply={reply}
         onCancelReply={() => setReply(null)}
+        attachment={attachment}
+        onClearAttachment={() => setAttachment(null)}
+        error={sendError}
+        busy={busy}
       />
+      <ImageViewer url={viewer} onClose={() => setViewer(null)} />
 
       <AttachSheet
         open={attachOpen}
@@ -242,7 +275,7 @@ function Room() {
           setAttachOpen(false);
           if (what === "sale" || what === "wanted") router.push({ pathname: "/post/new", params: { type: what } });
           else if (what === "phone") router.push({ pathname: "/search", params: { pick: "share" } });
-          else sendImage(what === "camera");
+          else void pickImage(what === "camera");
         }}
       />
       <MessageMenu
@@ -323,6 +356,18 @@ function MessageMenu({ item, myId, onClose, onReply }: { item: Item | null; myId
             </Pressable>
           ))}
         </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/** Full-screen photo: tap anywhere to close. */
+function ImageViewer({ url, onClose }: { url: string | null; onClose: () => void }) {
+  const { width, height } = useWindowDimensions();
+  return (
+    <Modal visible={!!url} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.94)", alignItems: "center", justifyContent: "center" }} onPress={onClose} accessibilityLabel="close image">
+        {url ? <AuthImage url={url} width={width} height={Math.round(height * 0.8)} radius={0} /> : null}
       </Pressable>
     </Modal>
   );

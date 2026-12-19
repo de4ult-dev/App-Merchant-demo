@@ -2,10 +2,11 @@ import * as ImagePicker from "expo-image-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import { ApiError } from "../../api/client";
 import { chats, market, PickedImage, uploads } from "../../api/endpoints";
 import type { ChatMessage } from "../../api/types";
 import { Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
@@ -14,6 +15,7 @@ import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/so
 import { useAuth } from "../../state/auth";
 import { colors, radius } from "../../theme";
 import { Icon } from "../../ui/Icon";
+import { AuthImage } from "../../ui/AuthImage";
 import { StateView } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 
@@ -87,25 +89,59 @@ export default function ChatScreen() {
     setTimeout(() => setTyping(false), 3500);
   });
 
-  async function send(body: string, attachments?: string[]) {
-    const clientId = newClientId();
-    const pending: ChatMessage = { id: clientId, clientId, chat: id, sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body, attachments: [], createdAt: new Date().toISOString(), pending: true };
-    setMessages((cur) => [...cur, pending]);
-    const ack = await emitAck<ChatMessage>("chat:message", { chatId: id, body, attachments, clientId });
-    setMessages((cur) => {
-      if (!ack.ok) return cur;
-      const rest = cur.filter((m) => m.clientId !== clientId);
-      return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
-    });
-  }
+  /** A photo the user picked and has not sent yet, and why the last send failed. */
+  const [attachment, setAttachment] = useState<PickedImage | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [viewer, setViewer] = useState<string | null>(null);
 
-  async function sendImage() {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+  /** Ask for the permission the picker needs, and say so if it is refused instead of doing nothing. */
+  async function pickImage(fromCamera: boolean) {
+    setSendError(null);
+    const perm = fromCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setSendError(t("chat.permission"));
+      return;
+    }
+    const res = fromCamera
+      ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7 })
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
-    const img: PickedImage = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg" };
-    const up = await uploads.image(img).catch(() => null);
-    if (up) await emitAck("chat:message", { chatId: id, body: "", attachments: [up.attachment.key], clientId: newClientId() });
+    setAttachment({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg" });
+  }
+
+  async function send(body: string) {
+    const img = attachment;
+    setSendError(null);
+    setBusy(true);
+    const clientId = newClientId();
+    // Show the photo in the thread straight away, from the phone's own file, so a slow upload
+    // never looks like nothing happened.
+    const local = img ? [{ key: `local-${clientId}`, url: img.uri, mimeType: img.type, size: 0, kind: "image" as const }] : [];
+    const pending: ChatMessage = { id: clientId, clientId, chat: id, sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body, attachments: local, createdAt: new Date().toISOString(), pending: true };
+    setMessages((cur) => [...cur, pending]);
+    try {
+      let keys: string[] | undefined;
+      if (img) {
+        const up = await uploads.image(img);
+        keys = [up.attachment.key];
+      }
+      const ack = await emitAck<ChatMessage>("chat:message", { chatId: id, body, attachments: keys, clientId });
+      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
+      setMessages((cur) => {
+        const rest = cur.filter((m) => m.clientId !== clientId);
+        return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
+      });
+      setAttachment(null);
+    } catch (e) {
+      // Nothing was sent: take the optimistic bubble back and say why.
+      setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
+      const tooBig = e instanceof ApiError && e.status === 413;
+      setSendError(tooBig ? t("chat.imageTooBig") : img ? t("chat.imageFailed") : t("chat.sendFailed"));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const rows = useMemo(() => {
@@ -173,16 +209,33 @@ export default function ChatScreen() {
           item.kind === "day" ? (
             <DayDivider label={item.label} />
           ) : (
-            <Bubble mine={item.msg.sender?.id === me?.id} body={item.msg.body} attachments={item.msg.attachments} at={item.msg.createdAt} pending={item.msg.pending} />
+            <Bubble mine={item.msg.sender?.id === me?.id} body={item.msg.body} attachments={item.msg.attachments} at={item.msg.createdAt} pending={item.msg.pending} onPressImage={setViewer} />
           )
         }
       />
       <Composer
         placeholder={t("chat.ph")}
-        onSend={(text) => send(text)}
-        onAttach={sendImage}
+        onSend={send}
+        onAttach={() => { void pickImage(false); }}
         onTyping={() => emitAck("chat:typing", { chatId: id }, 1000)}
+        attachment={attachment}
+        onClearAttachment={() => setAttachment(null)}
+        error={sendError}
+        busy={busy}
       />
+      <ImageViewer url={viewer} onClose={() => setViewer(null)} />
     </KeyboardAvoidingView>
+  );
+}
+
+/** Full-screen photo: tap anywhere to close. */
+function ImageViewer({ url, onClose }: { url: string | null; onClose: () => void }) {
+  const { width, height } = useWindowDimensions();
+  return (
+    <Modal visible={!!url} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.94)", alignItems: "center", justifyContent: "center" }} onPress={onClose} accessibilityLabel="close image">
+        {url ? <AuthImage url={url} width={width} height={Math.round(height * 0.8)} radius={0} /> : null}
+      </Pressable>
+    </Modal>
   );
 }

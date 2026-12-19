@@ -1,5 +1,6 @@
+import { Image } from "expo-image";
 import { ReactNode, useRef, useState } from "react";
-import { Platform, Pressable, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
@@ -41,7 +42,7 @@ export function makeQuote(name: string, text: string) {
 }
 
 export function Bubble({
-  mine, senderName, senderId, body, attachments, at, pending, onLongPress, showName,
+  mine, senderName, senderId, body, attachments, at, pending, onLongPress, showName, onPressImage,
 }: {
   mine: boolean;
   senderName?: string;
@@ -52,6 +53,7 @@ export function Bubble({
   pending?: boolean;
   onLongPress?: () => void;
   showName?: boolean;
+  onPressImage?: (url: string) => void;
 }) {
   const { t } = useTranslation();
   const { quote, text } = splitQuote(body);
@@ -81,7 +83,11 @@ export function Bubble({
             <Txt v="caption" color="ink-muted" numberOfLines={2}>{quote.text}</Txt>
           </View>
         ) : null}
-        {images.map((a) => <AuthImage key={a.key} url={a.url} width={220} height={220} />)}
+        {images.map((a) => (
+          <Pressable key={a.key} onPress={() => a.url && onPressImage?.(a.url)} accessibilityRole="imagebutton">
+            <AuthImage url={a.url} width={220} height={220} />
+          </Pressable>
+        ))}
         {audio.length ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Icon name="phone" size={16} color="ink-muted" />
@@ -111,6 +117,7 @@ export function DayDivider({ label }: { label: string }) {
 /** WhatsApp-like composer: attach, text, send. A reply shows above it. */
 export function Composer({
   placeholder, onSend, onAttach, onTyping, reply, onCancelReply, disabled, above,
+  attachment, onClearAttachment, error, busy,
 }: {
   placeholder: string;
   onSend: (text: string) => void;
@@ -120,20 +127,43 @@ export function Composer({
   onCancelReply?: () => void;
   disabled?: boolean;
   above?: ReactNode;
+  /** A picked photo waiting to go with the next message. */
+  attachment?: { uri: string; name: string; type: string } | null;
+  onClearAttachment?: () => void;
+  /** Why the last photo or message did not send: shown here instead of vanishing. */
+  error?: string | null;
+  busy?: boolean;
 }) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const rtl = useIsRTL();
   const [text, setText] = useState("");
   const lastTyping = useRef(0);
+  const canSend = !!text.trim() || !!attachment;
   const send = () => {
     const v = text.trim();
-    if (!v) return;
+    if ((!v && !attachment) || busy) return;
     onSend(v);
     setText("");
   };
   return (
     <View style={{ backgroundColor: colors["surface-chat"], paddingBottom: Math.max(insets.bottom, 8) }}>
       {above}
+      {attachment ? (
+        <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 4, padding: 6, backgroundColor: colors.surface, borderRadius: radius.md, gap: 8 }}>
+          <Image source={{ uri: attachment.uri }} style={{ width: 48, height: 48, borderRadius: 8 }} contentFit="cover" />
+          <Txt v="caption" color="ink-muted" style={{ flex: 1 }}>{busy ? t("chat.sending") : t("chat.imageReady")}</Txt>
+          <Pressable onPress={onClearAttachment} disabled={busy} hitSlop={8} accessibilityLabel={t("chat.removeImage")}>
+            <Icon name="x" size={18} color="ink-muted" />
+          </Pressable>
+        </View>
+      ) : null}
+      {error ? (
+        <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 4, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radius.md, backgroundColor: colors["danger-soft"], gap: 8 }}>
+          <Icon name="info" size={16} color="danger" />
+          <Txt v="caption" color="danger" style={{ flex: 1 }}>{error}</Txt>
+        </View>
+      ) : null}
       {reply ? (
         <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 4, padding: 8, backgroundColor: colors.surface, borderRadius: radius.md, borderStartWidth: 3, borderStartColor: colors.primary, gap: 8 }}>
           <View style={{ flex: 1 }}>
@@ -171,11 +201,11 @@ export function Composer({
         </View>
         <Pressable
           onPress={send}
-          disabled={disabled || !text.trim()}
+          disabled={disabled || busy || !canSend}
           accessibilityLabel="send"
-          style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: text.trim() ? colors.primary : colors["border-strong"], alignItems: "center", justifyContent: "center" }}
+          style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: canSend && !busy ? colors.primary : colors["border-strong"], alignItems: "center", justifyContent: "center" }}
         >
-          <Icon name="send" color="on-primary" />
+          {busy ? <ActivityIndicator color={colors["on-primary"]} /> : <Icon name="send" color="on-primary" />}
         </Pressable>
       </View>
     </View>
