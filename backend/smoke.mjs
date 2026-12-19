@@ -490,6 +490,30 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
 
   const pictureForm = new FormData();
   pictureForm.append('file', new Blob([PNG], { type: 'image/png' }), 'photo.png');
+  // What an Android recorder actually writes: an MP4 container, so 'ftyp' sits at offset 4.
+  const M4A = Buffer.concat([
+    Buffer.from([0x00, 0x00, 0x00, 0x20]),
+    Buffer.from('ftypM4A ', 'latin1'),
+    Buffer.alloc(400, 3),
+  ]);
+  const m4aForm = new FormData();
+  m4aForm.append('file', new Blob([M4A], { type: 'audio/mp4' }), 'note.m4a');
+  const m4aUpload = await call('POST', '/chat/attachments/audio', { token: buyerToken, form: m4aForm });
+  check(m4aUpload.status === 201 && m4aUpload.body.attachment.kind === 'audio', 'an m4a from a phone recorder is accepted', m4aUpload.body);
+  check(String(m4aUpload.body.attachment.key).endsWith('.m4a'), 'and is stored with a playable extension', m4aUpload.body.attachment);
+
+  const m4aBase64 = await call('POST', '/chat/attachments/audio', {
+    token: buyerToken,
+    body: { data: M4A.toString('base64'), mimeType: 'audio/mp4', name: 'note.m4a' },
+  });
+  check(m4aBase64.status === 201 && m4aBase64.body.attachment.kind === 'audio', 'the same m4a as base64 json', m4aBase64.body);
+
+  const notAudio = await call('POST', '/chat/attachments/audio', {
+    token: buyerToken,
+    body: { data: Buffer.from('ftyp is not enough here').toString('base64'), mimeType: 'audio/mp4' },
+  });
+  check(notAudio.status === 400 && notAudio.body.error.code === 'AUDIO_TYPE_NOT_SUPPORTED', 'and something that only claims to be audio is still refused', notAudio.body);
+
   const pictureToAudio = await call('POST', '/chat/attachments/audio', { token: buyerToken, form: pictureForm });
   check(pictureToAudio.status === 400 && pictureToAudio.body.error.code === 'AUDIO_TYPE_NOT_SUPPORTED', 'a picture is refused on the audio field', pictureToAudio.body);
 

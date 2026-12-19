@@ -47,7 +47,10 @@ export function assertAcceptedAudio(buffer: Buffer, mimeType: string): void {
   const declared = (mimeType ?? '').toLowerCase();
   const isWebm = startsWith(buffer, [0x1a, 0x45, 0xdf, 0xa3]);
   const isOgg = ascii(buffer, 'OggS');
-  const isMp4 = ascii(buffer, 'ftyp');
+  // An MP4/M4A starts with a 4-byte box size and then the 'ftyp' brand, so 'ftyp' is at offset 4.
+  // Reading it at offset 0 meant a real m4a - what an Android recorder writes - never matched, and
+  // every voice note from a phone was refused as an unsupported type.
+  const isMp4 = buffer.length >= 8 && ascii(buffer.subarray(4), 'ftyp');
   const isWav = ascii(buffer, 'RIFF');
   const isMp3 = ascii(buffer, 'ID3') || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0);
 
