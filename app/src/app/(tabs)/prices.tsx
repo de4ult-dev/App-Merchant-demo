@@ -28,6 +28,18 @@ export default function Prices() {
 
   const refresh = () => Promise.all([list.refetch(), summary.refetch(), deltas.refetch()]);
 
+  const rows = list.data?.prices ?? [];
+  /*
+   * The three counters describe the rows under the current filter, read from the same map the
+   * row badge reads. The header used to show market-wide totals while the list showed one brand,
+   * so "7 changed" sat above a screen where only some rows carried a move.
+   */
+  const moves = { changed: 0, up: 0, down: 0 };
+  for (const row of rows) {
+    const delta = deltas.data?.get(row.phoneModel.id)?.delta ?? 0;
+    if (delta > 0) { moves.up += 1; moves.changed += 1; } else if (delta < 0) { moves.down += 1; moves.changed += 1; }
+  }
+
   const header = (
     <View>
       <View style={{ backgroundColor: colors.primary, paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 16, borderBottomLeftRadius: radius.header, borderBottomRightRadius: radius.header, gap: 12 }}>
@@ -43,9 +55,9 @@ export default function Prices() {
           <Txt v="body" color="ink-subtle">{t("prices.search")}</Txt>
         </Pressable>
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <Stat label={t("prices.changed")} value={summary.data?.changedToday} onPress={() => router.push("/changes")} />
-          <Stat label={t("prices.up")} value={summary.data?.up} tone="up" onPress={() => router.push({ pathname: "/changes", params: { direction: "up" } })} />
-          <Stat label={t("prices.down")} value={summary.data?.down} tone="down" onPress={() => router.push({ pathname: "/changes", params: { direction: "down" } })} />
+          <Stat label={t("prices.changed")} value={moves.changed} onPress={() => router.push("/changes")} />
+          <Stat label={t("prices.up")} value={moves.up} tone="up" onPress={() => router.push({ pathname: "/changes", params: { direction: "up" } })} />
+          <Stat label={t("prices.down")} value={moves.down} tone="down" onPress={() => router.push({ pathname: "/changes", params: { direction: "down" } })} />
         </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
@@ -55,7 +67,6 @@ export default function Prices() {
     </View>
   );
 
-  const rows = list.data?.prices ?? [];
   return (
     <View style={{ flex: 1, backgroundColor: colors["surface-page"] }}>
       <FlashList
