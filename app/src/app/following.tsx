@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { following } from "../api/endpoints";
 import { useBrands } from "../api/hooks";
 import type { FollowedModel, Following as FollowingData } from "../api/types";
-import { money } from "../lib/format";
+import { modelName, money } from "../lib/format";
 import { useLang } from "../state/settings";
 import { colors, radius } from "../theme";
 import { Icon } from "../ui/Icon";
@@ -109,14 +109,19 @@ export default function FollowingScreen() {
                     >
                       <PhoneThumb />
                       <View style={{ flex: 1, gap: 4 }}>
-                        <Txt v="label" weight={700} ltr>{[m.phoneModel.brand, m.phoneModel.model].filter(Boolean).join(" ")}</Txt>
+                        <Txt v="label" weight={700} ltr numberOfLines={2}>{modelName(m.phoneModel.brand, m.phoneModel.model)}</Txt>
                         <AlertPill label={levelLabel(l)} off={l === "off"} onPress={() => setPick({ kind: "model", row: m })} />
                       </View>
                       <View style={{ alignItems: "flex-end", gap: 4 }}>
-                        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
-                          <Txt v="price-row" ltr>{money(m.currentPrice)}</Txt>
-                          <Txt v="caption" color="ink-muted">{lang === "ar" ? "ج.م" : "EGP"}</Txt>
-                        </View>
+                        {m.currentPrice == null ? (
+                          // No price for this model yet: say so, never leave a bare dash.
+                          <Txt v="caption" color="ink-muted">{t("prices.noPrice")}</Txt>
+                        ) : (
+                          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
+                            <Txt v="price-row" ltr>{money(m.currentPrice)}</Txt>
+                            <Txt v="caption" color="ink-muted">{lang === "ar" ? "ج.م" : "EGP"}</Txt>
+                          </View>
+                        )}
                         <PriceChange delta={m.todayDelta} size="sm" />
                       </View>
                     </Pressable>
@@ -128,7 +133,7 @@ export default function FollowingScreen() {
         </ScrollView>
       ) : null}
 
-      <Sheet open={pick?.kind === "model"} onClose={() => setPick(null)} title={pick?.kind === "model" ? t("following.alertFor", { name: `${pick.row.phoneModel.brand ?? ""} ${pick.row.phoneModel.model ?? ""}`.trim() }) : ""}>
+      <Sheet open={pick?.kind === "model"} onClose={() => setPick(null)} title={pick?.kind === "model" ? t("following.alertFor", { name: modelName(pick.row.phoneModel.brand, pick.row.phoneModel.model) }) : ""}>
         {pick?.kind === "model" ? (
           <>
             {(["any", "500", "1000", "off"] as const).map((l) => (
@@ -161,7 +166,7 @@ export default function FollowingScreen() {
         <SheetOption icon="mobile" label={t("following.pickPhone")} onPress={() => { setPick(null); router.push({ pathname: "/search", params: { pick: "follow" } }); }} />
         <View style={{ paddingHorizontal: 20, paddingTop: 8, gap: 8 }}>
           <Txt v="caption" weight={600} color="ink-muted">{t("following.pickBrand")}</Txt>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 16 }}>
             {(brands.data ?? []).map((b) => (
               <Chip key={b} label={b} on={followedBrands.has(b)} onPress={() => (followedBrands.has(b) ? setPick(null) : run(() => following.followBrand(b, { notify: true })))} />
             ))}

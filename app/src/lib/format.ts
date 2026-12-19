@@ -6,6 +6,15 @@ export function money(n: number | null | undefined) {
   return Math.round(n).toLocaleString("en-US");
 }
 
+/** The catalog stores some models with the brand already in the name: never repeat it. */
+export function modelName(brand?: string | null, model?: string | null) {
+  const b = (brand ?? "").trim();
+  const m = (model ?? "").trim();
+  if (!b) return m;
+  if (!m) return b;
+  return m.toLowerCase().startsWith(b.toLowerCase()) ? m : `${b} ${m}`;
+}
+
 export function signed(n: number) {
   if (n > 0) return `+${money(n)}`;
   if (n < 0) return `−${money(Math.abs(n))}`;

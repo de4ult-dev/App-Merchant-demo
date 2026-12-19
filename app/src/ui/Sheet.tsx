@@ -54,7 +54,20 @@ export function SheetOption({ label, sub, selected, danger, icon, onPress }: { l
   );
   const leading = icon ? <View style={{ width: 20, flexShrink: 0 }}><Icon name={icon} size={20} color={danger ? "danger" : "ink-muted"} /></View> : null;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? colors["surface-sunken"] : undefined })}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      style={({ pressed }) => ({
+        marginHorizontal: 16,
+        marginBottom: 8,
+        borderRadius: radius.md,
+        borderWidth: 1,
+        borderColor: selected ? colors.primary : colors.border,
+        backgroundColor: pressed ? colors["surface-sunken"] : colors.surface,
+        overflow: "hidden",
+      })}
+    >
       {/* Geometry on a plain View with its own direction, every block sized: nothing is left to
           an inherited direction or to a child's intrinsic width. */}
       <View
@@ -64,11 +77,14 @@ export function SheetOption({ label, sub, selected, danger, icon, onPress }: { l
           alignItems: "center",
           gap: 12,
           minHeight: 56,
-          paddingHorizontal: 20,
+          paddingHorizontal: 16,
           width: "100%",
         }}
       >
-        {rtl ? <>{radio}{label_}{leading}</> : <>{leading}{label_}{radio}</>}
+        {/* The row starts on the side the language reads from: the radio leads in Arabic, and a
+            row with only an icon leads with the icon there too, so nothing sits stranded at the
+            far edge away from its label. */}
+        {rtl ? <>{radio ?? leading}{label_}{radio ? leading : null}</> : <>{leading}{label_}{radio}</>}
       </View>
     </Pressable>
   );

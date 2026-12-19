@@ -36,23 +36,28 @@ export function Button({
       onPress={off ? undefined : onPress}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!off }}
-      style={({ pressed }) => ({
-        height: size === "md" ? 48 : 36,
-        paddingHorizontal: size === "md" ? 20 : 12,
-        borderRadius: radius.md,
-        backgroundColor: bg[kind] ? colors[bg[kind]!] : "transparent",
-        borderWidth: kind === "secondary" ? 1 : 0,
-        borderColor: colors["border-strong"],
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        opacity: off ? 0.5 : pressed ? 0.85 : 1,
-        alignSelf: full ? "stretch" : undefined,
-      })}
+      style={({ pressed }) => ({ opacity: off ? 0.5 : pressed ? 0.85 : 1, alignSelf: full ? "stretch" : undefined, borderRadius: radius.md })}
     >
-      {loading ? <ActivityIndicator color={colors[fg[kind]]} /> : icon ? <Icon name={icon} size={18} color={fg[kind]} /> : null}
-      <Txt v="label" weight={600} color={fg[kind]}>{label}</Txt>
+      {/* The button's own geometry sits on a plain View, so the icon and the label stay on one
+          line and the height holds wherever the pressed-state style is not applied. */}
+      <View
+        style={{
+          height: size === "md" ? 48 : 36,
+          width: full ? "100%" : undefined,
+          paddingHorizontal: size === "md" ? 20 : 12,
+          borderRadius: radius.md,
+          backgroundColor: bg[kind] ? colors[bg[kind]!] : "transparent",
+          borderWidth: kind === "secondary" ? 1 : 0,
+          borderColor: colors["border-strong"],
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+        }}
+      >
+        {loading ? <ActivityIndicator color={colors[fg[kind]]} /> : icon ? <Icon name={icon} size={18} color={fg[kind]} /> : null}
+        <Txt v="label" weight={600} color={fg[kind]}>{label}</Txt>
+      </View>
     </Pressable>
   );
 }
