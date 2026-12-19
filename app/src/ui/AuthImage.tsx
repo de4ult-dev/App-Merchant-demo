@@ -2,7 +2,7 @@ import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 
-import { fileSource } from "../api/client";
+import { absoluteFileUrl, fileSource } from "../api/client";
 import { tokens } from "../api/tokens";
 import { colors } from "../theme";
 
@@ -36,7 +36,7 @@ export function AuthImage({
     if (local || Platform.OS !== "web") return setSrc(url);
     let alive = true;
     let objectUrl: string | null = null;
-    fetch(url, { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
+    fetch(absoluteFileUrl(url), { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
       .then((r) => (r.ok ? r.blob() : null))
       .then((blob) => {
         if (!alive || !blob) return;

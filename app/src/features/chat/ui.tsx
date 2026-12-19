@@ -5,6 +5,7 @@ import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, TextInp
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import { absoluteFileUrl } from "../../api/client";
 import { tokens } from "../../api/tokens";
 import type { Attachment, ReplyTo } from "../../api/types";
 import { clock } from "../../lib/format";
@@ -203,7 +204,7 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
     if (local || Platform.OS !== "web") return;
     let alive = true;
     let objectUrl: string | null = null;
-    fetch(url, { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
+    fetch(absoluteFileUrl(url), { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.blob();
@@ -225,7 +226,7 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
     if (local) return { uri: url };
     if (Platform.OS === "web") return webUri ? { uri: webUri } : null;
     if (fetchedUri) return { uri: fetchedUri };
-    return { uri: url, headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
+    return { uri: absoluteFileUrl(url), headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
   }, [url, local, webUri, fetchedUri]);
   const player = useAudioPlayer(source);
   const status = useAudioPlayerStatus(player);

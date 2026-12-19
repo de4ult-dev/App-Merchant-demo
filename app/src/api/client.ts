@@ -112,8 +112,29 @@ export function errorTag(e: unknown): string {
   return "NETWORK";
 }
 
+/**
+ * A file url is built by the server from PUBLIC_BASE_URL. On a laptop that is often localhost, which
+ * means the laptop to the server and the phone itself to the phone - so the picture never loads and
+ * the bubble sits there grey. The app can only reach the host it already talks to, so a loopback url
+ * is pointed at the API's own host.
+ */
+export function absoluteFileUrl(url: string): string {
+  try {
+    const target = new URL(url);
+    const api = new URL(API_URL);
+    const loopback = ["localhost", "127.0.0.1", "0.0.0.0", "[::1]"].includes(target.hostname);
+    if (loopback && api.hostname && api.hostname !== target.hostname) {
+      return `${api.origin}${target.pathname}${target.search}`;
+    }
+    return url;
+  } catch {
+    return url;
+  }
+}
+
 /** Files are served under /api/files and need the same bearer token. */
 export function fileSource(url: string | null | undefined) {
   if (!url) return undefined;
-  return { uri: url, headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
+  const reachable = absoluteFileUrl(url);
+  return { uri: reachable, headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
 }
