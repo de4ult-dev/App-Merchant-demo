@@ -117,7 +117,7 @@ export class AppConfig {
     this.storage = {
       driver,
       localDir: config.get<string>('STORAGE_LOCAL_DIR') ?? './storage',
-      maxUploadBytes: numberFrom(config, 'UPLOAD_MAX_BYTES', 5 * 1024 * 1024),
+      maxUploadBytes: numberFrom(config, 'UPLOAD_MAX_BYTES', 12 * 1024 * 1024),
       publicBaseUrl: config.get<string>('PUBLIC_BASE_URL') ?? `http://localhost:${this.port}`,
     };
 

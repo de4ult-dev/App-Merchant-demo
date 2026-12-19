@@ -8,11 +8,11 @@ import { configureApp } from './bootstrap';
 import { EnsureSuperAdmin } from './seed/ensure-super-admin';
 
 async function bootstrap() {
-  // A photo can also arrive as base64 JSON (a phone that cannot build a multipart body), so the
-  // JSON limit is set to the same order as the upload limit instead of the 100kb default.
+  // A photo can also arrive as base64 JSON (a phone that cannot build a multipart body), and base64
+  // is a third larger than the file, so the JSON limit sits above the upload limit, not at 100kb.
   const app = await NestFactory.create(AppModule, { bodyParser: false });
-  app.use(json({ limit: '12mb' }));
-  app.use(urlencoded({ extended: true, limit: '12mb' }));
+  app.use(json({ limit: '24mb' }));
+  app.use(urlencoded({ extended: true, limit: '24mb' }));
   const config = app.get(AppConfig);
   configureApp(app, config);
 

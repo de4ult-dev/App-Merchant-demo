@@ -175,6 +175,11 @@ export class ChatsService {
       .sort({ createdAt: -1, _id: -1 })
       .limit(query.limit + 1)
       .populate('sender', 'name role')
+      .populate({
+        path: 'replyTo',
+        select: 'sender body attachments',
+        populate: { path: 'sender', select: 'name role' },
+      })
       .lean();
 
     const hasMore = rows.length > query.limit;
