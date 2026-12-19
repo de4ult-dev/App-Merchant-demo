@@ -68,6 +68,7 @@ export function ListRow({
   chevron?: boolean;
   children?: ReactNode;
 }) {
+  const rtl = useSettings((s) => s.lang) === "ar";
   return (
     <Pressable
       onPress={onPress}
@@ -77,15 +78,26 @@ export function ListRow({
         borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border,
       })}
     >
-      {/* The row geometry lives on a plain View: a Pressable style function is not the same
-          code path on every platform, and when it is dropped the row stacks into a column. */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 60, paddingVertical: 8 }}>
+      {/* Geometry on a plain View, with its own direction and explicit child sizes: a
+          Pressable style function is not the same code path on every platform, and when it
+          is dropped the row stacks into a column. */}
+      <View
+        style={{
+          direction: rtl ? "rtl" : "ltr",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          paddingHorizontal: 14,
+          minHeight: 60,
+          paddingVertical: 8,
+        }}
+      >
       {icon ? (
         <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
           <Icon name={icon} size={20} color={danger ? "danger" : "ink"} />
         </View>
       ) : null}
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Txt v="body" weight={500} color={danger ? "danger" : "ink"}>{label}</Txt>
         {badge}
         {sub ? <Txt v="caption" color="ink-muted">{sub}</Txt> : null}

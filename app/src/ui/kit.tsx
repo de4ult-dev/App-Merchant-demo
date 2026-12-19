@@ -223,29 +223,54 @@ export function PriceRow({
   model, meta, price, delta, colour, onPress, extra, last,
 }: { model: string; meta?: string; price: number | null; delta: number; colour?: string | null; onPress?: () => void; extra?: ReactNode; last?: boolean }) {
   const lang = useLang();
+  const rtl = lang === "ar";
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10,
         backgroundColor: pressed ? colors["surface-sunken"] : colors.surface,
         borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border,
       })}
     >
-      <PhoneThumb colour={colour} />
-      <View style={{ flex: 1, flexShrink: 1, gap: 2, alignItems: "flex-start" }}>
-        <Txt v="label" weight={600} ltr numberOfLines={1}>{model}</Txt>
-        {meta ? <Txt v="caption" color="ink-muted" numberOfLines={1}>{meta}</Txt> : null}
-        {extra}
-      </View>
-      {/* The price and its currency are numbers: left to right in both languages, and never
-          squeezed, so the currency cannot slide under the card edge in Arabic. */}
-      <View style={{ flexShrink: 0, alignItems: "flex-end", gap: 4, direction: "ltr" }}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4, direction: "ltr" }}>
-          <Txt v="price-row" ltr>{money(price)}</Txt>
-          <Txt v="caption" color="ink-muted" ltr>{lang === "ar" ? "ج.م" : "EGP"}</Txt>
+      {/*
+        The row carries its own direction and every block has an explicit size, so nothing
+        here depends on an inherited direction or on a child's intrinsic width. That is what
+        a device needs: when the geometry lived in the Pressable style function the row
+        collapsed into a column there, and an implicit main-axis size let the price push the
+        row wider than the card.
+      */}
+      <View
+        style={{
+          width: "100%",
+          direction: rtl ? "rtl" : "ltr",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          overflow: "hidden",
+        }}
+      >
+        <View style={{ width: 56, flexShrink: 0 }}>
+          <PhoneThumb colour={colour} />
         </View>
-        <PriceChange delta={delta} size="sm" />
+        <View style={{ flex: 1, flexBasis: 0, minWidth: 0, gap: 2, alignItems: rtl ? "flex-end" : "flex-start", overflow: "hidden" }}>
+          <Txt v="label" weight={600} ltr numberOfLines={1}>{model}</Txt>
+          {meta ? <Txt v="caption" color="ink-muted" numberOfLines={1}>{meta}</Txt> : null}
+          {extra}
+        </View>
+        {/* The number, then its currency, reading the way the language reads. */}
+        <View style={{ width: 116, flexShrink: 0, direction: "ltr", alignItems: rtl ? "flex-start" : "flex-end", gap: 4 }}>
+          {/* One left-to-right flow with the two parts in the order the language reads them:
+              in Arabic the currency sits to the left of the number, exactly as it does on the
+              phone page, instead of being pushed to the far side of the row. */}
+          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
+            {rtl ? <Txt v="caption" color="ink-muted" ltr>{"ج.م"}</Txt> : null}
+            <Txt v="price-row" ltr>{money(price)}</Txt>
+            {rtl ? null : <Txt v="caption" color="ink-muted" ltr>{"EGP"}</Txt>}
+          </View>
+          <PriceChange delta={delta} size="sm" />
+        </View>
       </View>
     </Pressable>
   );
