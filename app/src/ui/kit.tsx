@@ -192,10 +192,10 @@ export function AppBar({
   );
 }
 
-export function IconButton({ name, onPress, label, color = "ink", badge }: { name: IconName; onPress?: () => void; label: string; color?: C; badge?: number }) {
+export function IconButton({ name, onPress, label, color = "ink", badge, filled }: { name: IconName; onPress?: () => void; label: string; color?: C; badge?: number; filled?: boolean }) {
   return (
     <Pressable accessibilityLabel={label} onPress={onPress} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-      <Icon name={name} color={color} />
+      <Icon name={name} color={color} filled={filled} />
       {badge ? (
         <View style={{ position: "absolute", top: 6, end: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
           <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 11, lineHeight: 14 }}>{badge > 99 ? "99+" : String(badge)}</Txt>

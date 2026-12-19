@@ -38,8 +38,32 @@ Zustand, React Hook Form + Zod, FlashList, lucide icons, Readex Pro.
 | 07 | Private chat | `/chat/[id]` | `GET /chats/:id`, `…/messages`, `POST …/read`, `POST /market/posts/:id/chat`; Socket.IO `chat:join`, `chat:message`, `chat:typing` |
 | 29 | Market rules (gate on first visit) | `/rules` | `GET /legal/market-rules`, `POST …/accept` |
 
-News is still a placeholder until phase 3. Market and Messages show the "under review" lock for a
-merchant who is not approved yet.
+Market and Messages show the "under review" lock for a merchant who is not approved yet.
+
+## Phase 3 — news and account
+
+| # | Screen | Route | API |
+| --- | --- | --- | --- |
+| 08 | News | `/news` tab | `GET /feed?category=&before=` |
+| 09 | Article | `/news/[id]` | `GET /feed/:id`, `GET /saved/ids`, `PUT/DELETE /saved/announcement/:id` |
+| 10 | Account (full) | `/account` tab | `GET /merchants/me/counters` |
+| 31 | Language sheet | sheet on 10 | `PATCH /merchants/me/settings` (`language`) |
+| 24 | My offers (active / closed) | `/my-offers` | `GET /market/posts/mine` |
+| 25 | Following (brands and phones) | `/following` | `GET /following`, `PUT/DELETE /following/models/:id`, `…/brands/:brand` |
+| 26 | Saved (news / offers) | `/saved` | `GET /saved?kind=`, `DELETE /saved/:kind/:id` |
+| 27 | Shop details | `/shop` | `POST /merchants/me/logo`; editing opens 15/15b |
+| 28 | Notification settings | `/notification-settings` | `PATCH /merchants/me/settings` (`notifications`) |
+| 30 | Contact us, with the in-app support thread | `/contact`, `/support` | `GET/POST /support/messages` |
+
+Also in phase 3:
+
+- **20b** Open offers for one model: `/offers?q=<model>&label=<brand model>`, opened from the phone page (02).
+- **17** Search before typing: recent searches (kept on the phone) and brand chips. `/search?pick=follow` follows the picked phone (used by 25).
+- **Push notifications:** after sign-in the app asks for permission and sends the phone's FCM/APNs token to
+  `PATCH /auth/devices/:deviceId`. Tapping a notification opens the screen it is about. This needs a development or
+  store build with Firebase set up (`google-services.json` / `googleServicesFile` in `app.json`); in Expo Go and on
+  web it quietly does nothing.
+- **Support number:** set `EXPO_PUBLIC_SUPPORT_PHONE` for the Call and WhatsApp buttons on screen 30.
 
 ## Run it on your phone
 
@@ -105,3 +129,11 @@ npx expo export -p web   # builds; used to screenshot the screens
 - `PUT /saved/offer/:id` saves request offers, not market posts, so "save offer" is left out of the
   long-press menu (22) for now. Reporting a message (22) has no endpoint yet.
 - The chat has no read receipt from the other side, so sent messages show one tick.
+- `GET /merchants/me` returns only 4 of the notification settings (`newOffers`, `newMessages`, `announcements`,
+  `quietHours`). The rest are saved by `PATCH /merchants/me/settings` but not returned, so screen 28 also keeps them on
+  the phone. Returning the full `settings.notifications` would fix that.
+- The backend stores push tokens but nothing sends push yet (no FCM sender). When it does, the app expects the
+  notification's `data` to carry `type` plus the same fields as the in-app notification (`chatId`, `phoneModelId`,
+  `announcementId`, `status`) to open the right screen.
+- Saved "offers" are request offers (see above), so the Offers tab on screen 26 shows those, with Remove only.
+- There is no news search endpoint, so the search button from the design is not on screen 08.

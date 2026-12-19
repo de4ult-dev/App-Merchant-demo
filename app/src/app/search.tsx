@@ -4,20 +4,22 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { prices } from "../api/endpoints";
-import { useTodayDeltas } from "../api/hooks";
+import { following, prices } from "../api/endpoints";
+import { useBrands, useTodayDeltas } from "../api/hooks";
 import { useShareQueue } from "../features/market/actions";
 import { money } from "../lib/format";
+import { useRecent } from "../state/recent";
 import { useIsRTL } from "../state/settings";
 import { colors, radius } from "../theme";
 import { fontFamily } from "../theme/type";
 import { Icon } from "../ui/Icon";
-import { Button, Card, PriceRow, Screen, StateView } from "../ui/kit";
+import { Button, Card, Chip, PriceRow, Screen, StateView } from "../ui/kit";
 import { Txt } from "../ui/Txt";
 
 /**
  * Screen 17 · Search. Also used to pick a phone for compare (03):
- * /search?pick=compare&ids=<already chosen> sends the choice back to /compare.
+ * /search?pick=compare&ids=<already chosen> sends the choice back to /compare,
+ * /search?pick=follow follows the phone and goes back to /following (25).
  */
 export default function Search() {
   const { t } = useTranslation();
@@ -33,8 +35,14 @@ export default function Search() {
   const res = useQuery({ queryKey: ["prices", "search", q], queryFn: () => prices.list({ q, limit: 30 }), enabled: q.length > 0 });
   const deltas = useTodayDeltas();
   const rows = res.data?.prices ?? [];
+  const brands = useBrands();
+  const recent = useRecent();
+  useEffect(() => {
+    useRecent.getState().load();
+  }, []);
 
   function open(id: string) {
+    if (q) useRecent.getState().add(q);
     if (params.pick === "share") {
       const r = rows.find((x) => x.phoneModel.id === id);
       if (r) useShareQueue.getState().set(`${r.phoneModel.brand} ${r.phoneModel.model} · ${t("prices.title")}: ${money(r.lowestSellingPrice)} ${t("common.currency")}`);
@@ -42,6 +50,8 @@ export default function Search() {
     } else if (params.pick === "compare") {
       const ids = [...(params.ids ?? "").split(",").filter(Boolean), id].slice(0, 3);
       router.dismissTo({ pathname: "/compare", params: { ids: ids.join(",") } });
+    } else if (params.pick === "follow") {
+      following.followModel(id).catch(() => undefined).finally(() => router.back());
     } else router.push({ pathname: "/phone/[id]", params: { id } });
   }
 
@@ -71,7 +81,35 @@ export default function Search() {
       </View>
 
       <ScrollView style={{ backgroundColor: colors["surface-page"] }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-        {!q ? <Txt v="body-sm" color="ink-muted" align="center">{t("search.hint")}</Txt> : null}
+        {!q ? (
+          <View style={{ gap: 16 }}>
+            {recent.list.length ? (
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Txt v="caption" weight={600} color="ink-muted">{t("search.recent")}</Txt>
+                  <Pressable onPress={() => recent.clear()} hitSlop={8}><Txt v="caption" weight={600} color="primary">{t("search.clear")}</Txt></Pressable>
+                </View>
+                <Card>
+                  {recent.list.map((r, i) => (
+                    <Pressable key={r} onPress={() => setText(r)} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, height: 48, borderBottomWidth: i === recent.list.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
+                      <Icon name="clock" size={18} color="ink-subtle" />
+                      <Txt v="body" style={{ flex: 1 }} numberOfLines={1}>{r}</Txt>
+                    </Pressable>
+                  ))}
+                </Card>
+              </View>
+            ) : null}
+            {brands.data?.length ? (
+              <View style={{ gap: 8 }}>
+                <Txt v="caption" weight={600} color="ink-muted">{t("search.brands")}</Txt>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {brands.data.map((b) => <Chip key={b} label={b} onPress={() => setText(b)} />)}
+                </View>
+              </View>
+            ) : null}
+            <Txt v="body-sm" color="ink-muted" align="center">{t("search.hint")}</Txt>
+          </View>
+        ) : null}
         {q && res.isLoading ? <StateView kind="loading" /> : null}
         {res.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => res.refetch()} /> : null}
         {q && res.data ? (

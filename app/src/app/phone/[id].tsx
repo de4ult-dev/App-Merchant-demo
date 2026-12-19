@@ -111,7 +111,7 @@ export default function PhoneDetails() {
       </ScrollView>
       <View style={{ flexDirection: "row", gap: 8, padding: 16, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, ...shadow.sheet }}>
         <View style={{ flex: 1 }}><Button kind="secondary" icon="compare" label={t("phone.compare")} onPress={() => router.push({ pathname: "/compare", params: { ids: id } })} full /></View>
-        <View style={{ flex: 1 }}><Button label={t("phone.market")} onPress={() => router.push("/market")} full /></View>
+        <View style={{ flex: 1 }}><Button label={t("phone.market")} onPress={() => router.push(model ? { pathname: "/offers", params: { q: model.model, label: `${model.brand} ${model.model}` } } : "/offers")} full /></View>
       </View>
     </Screen>
   );

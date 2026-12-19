@@ -10,3 +10,9 @@ export const GOVERNORATES: { ar: string; en: string }[] = [
   { ar: "أسوان", en: "Aswan" }, { ar: "البحر الأحمر", en: "Red Sea" }, { ar: "الوادي الجديد", en: "New Valley" },
   { ar: "مطروح", en: "Matrouh" }, { ar: "شمال سيناء", en: "North Sinai" }, { ar: "جنوب سيناء", en: "South Sinai" },
 ];
+
+/** "مدينة نصر، القاهرة" / "Nasr City, Cairo" from the stored area and governorate. */
+export function placeLabel(area: string | null | undefined, governorate: string | null | undefined, lang: "ar" | "en") {
+  const g = governorate ? (lang === "en" ? GOVERNORATES.find((x) => x.ar === governorate)?.en ?? governorate : governorate) : null;
+  return [area, g].filter(Boolean).join(lang === "ar" ? "، " : ", ");
+}

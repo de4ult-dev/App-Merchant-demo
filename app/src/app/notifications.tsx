@@ -12,6 +12,7 @@ import { colors } from "../theme";
 import { Icon, IconName } from "../ui/Icon";
 import { AppBar, Card, Chip, Screen, SectionHeader, StateView } from "../ui/kit";
 import { Txt } from "../ui/Txt";
+import { target } from "../features/notifications/target";
 
 type Cat = "all" | "prices" | "messages" | "offers" | "news";
 
@@ -108,20 +109,5 @@ function iconFor(n: AppNotification): IconName {
     case "mention": case "offer_on_request": return "bag";
     case "account_status": return "check";
     default: return "news";
-  }
-}
-
-/** Where a notification leads. News and account targets open their tab until phase 3. */
-function target(n: AppNotification): string | object | null {
-  switch (n.type) {
-    case "price_change":
-      return n.data.phoneModelId ? { pathname: "/phone/[id]", params: { id: n.data.phoneModelId } } : "/changes";
-    case "daily_digest": return "/changes";
-    case "chat_reply": return n.data.chatId ? { pathname: "/chat/[id]", params: { id: n.data.chatId } } : "/messages";
-    case "support_reply": return "/messages";
-    case "mention": case "offer_on_request": return "/market";
-    case "news": return "/news";
-    case "account_status": return "/";
-    default: return null;
   }
 }
