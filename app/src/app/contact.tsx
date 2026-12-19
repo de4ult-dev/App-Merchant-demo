@@ -49,12 +49,12 @@ export default function Contact() {
         </View>
 
         <View style={{ flexDirection: "row", gap: 12 }}>
-          <Tile icon="chat" title={t("contact.message")} sub={t("contact.inApp")} onPress={() => router.push("/support")} />
+          <Tile primary icon="chat" title={t("contact.message")} sub={t("contact.inApp")} onPress={() => router.push("/support")} />
           <Tile icon="phone" title={t("contact.call")} sub={SUPPORT_PHONE || t("contact.outsideApp")} onPress={call} />
         </View>
 
         <SectionHeader title={t("contact.faq")} />
-        <Card style={{ marginTop: -8 }}>
+        <Card>
           {[1, 2, 3, 4, 5].map((n, i) => {
             const on = openQ === n;
             return (
@@ -83,15 +83,44 @@ export default function Contact() {
   );
 }
 
-function Tile({ icon, title, sub, onPress }: { icon: IconName; title: string; sub: string; onPress: () => void }) {
-  // Both cards are built the same way and share one state: none of them looks pre-selected.
+/**
+ * One action card. The in-app message is the primary action (filled navy), the call is tonal
+ * (white with a border and the navy icon). The pressed state is tracked in React rather than in
+ * the Pressable style function, which the phone drops: that is what made these cards collapse
+ * and overlap the section heading below them.
+ */
+function Tile({ icon, title, sub, onPress, primary }: { icon: IconName; title: string; sub: string; onPress: () => void; primary?: boolean }) {
+  const [pressed, setPressed] = useState(false);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ flex: 1, backgroundColor: pressed ? colors["surface-sunken"] : colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingVertical: 16, paddingHorizontal: 8, alignItems: "center", justifyContent: "flex-start", gap: 6, ...shadow.card })}>
-      <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors["primary-soft"], alignItems: "center", justifyContent: "center" }}>
-        <Icon name={icon} color="primary" />
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      accessibilityRole="button"
+      style={{ flex: 1 }}
+    >
+      <View
+        style={{
+          minHeight: 148,
+          borderRadius: radius.lg,
+          paddingVertical: 18,
+          paddingHorizontal: 10,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+          backgroundColor: primary ? colors.primary : colors.surface,
+          borderWidth: primary ? 0 : 1,
+          borderColor: colors["border-strong"],
+          opacity: pressed ? 0.88 : 1,
+          ...shadow.card,
+        }}
+      >
+        <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: primary ? "rgba(255,255,255,0.18)" : colors["primary-soft"] }}>
+          <Icon name={icon} size={24} color={primary ? "on-primary" : "primary"} />
+        </View>
+        <Txt v="label" weight={700} color={primary ? "on-primary" : "ink"} align="center">{title}</Txt>
+        <Txt v="caption" color={primary ? "on-primary" : "ink-muted"} align="center" numberOfLines={1} ltr={/\d/.test(sub)}>{sub}</Txt>
       </View>
-      <Txt v="label" weight={700}>{title}</Txt>
-      <Txt v="caption" color="ink-muted" ltr={/\d/.test(sub)}>{sub}</Txt>
     </Pressable>
   );
 }

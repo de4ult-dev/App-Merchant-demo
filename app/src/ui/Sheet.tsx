@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { Modal, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -34,15 +34,7 @@ export function Sheet({ open, onClose, title, sub, children }: { open: boolean; 
               {title ? <Txt v="title">{title}</Txt> : null}
               {sub ? <Txt v="body-sm" color="ink-muted">{sub}</Txt> : null}
             </View>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.closeSheet")}
-              hitSlop={6}
-              style={({ pressed }) => ({ width: 40, height: 40, flexShrink: 0, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? colors["border-strong"] : colors["surface-sunken"] })}
-            >
-              <Icon name="x" size={18} color="ink-muted" />
-            </Pressable>
+            <CloseButton onPress={onClose} label={t("common.closeSheet")} />
           </View>
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 4 }}>{children}</ScrollView>
         </View>
@@ -54,6 +46,9 @@ export function Sheet({ open, onClose, title, sub, children }: { open: boolean; 
 /** One choice inside a sheet: a radio when `selected` is given, a plain action otherwise. */
 export function SheetOption({ label, sub, selected, danger, icon, onPress }: { label: string; sub?: string; selected?: boolean; danger?: boolean; icon?: IconName; onPress: () => void }) {
   const rtl = useSettings((s) => s.lang) === "ar";
+  // Pressed state lives in React: the phone drops a Pressable's style function, and with it the
+  // border, the surface and the margins that make a row look like something you can press.
+  const [pressed, setPressed] = useState(false);
   // In Arabic the row reads from the right, so the radio leads: it sits at the right edge and
   // the label follows it. In English the label leads and the radio closes the row.
   const radio = selected !== undefined ? (
@@ -69,24 +64,12 @@ export function SheetOption({ label, sub, selected, danger, icon, onPress }: { l
   );
   const leading = icon ? <View style={{ width: 20, flexShrink: 0 }}><Icon name={icon} size={20} color={danger ? "danger" : "ink-muted"} /></View> : null;
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      style={({ pressed }) => ({
-        marginHorizontal: 16,
-        marginBottom: 8,
-        borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: selected ? colors.primary : colors.border,
-        backgroundColor: pressed ? colors["surface-sunken"] : colors.surface,
-        overflow: "hidden",
-      })}
-    >
-      {/* Geometry on a plain View with its own direction, every block sized: nothing is left to
-          an inherited direction or to a child's intrinsic width. */}
-      <View
-        style={{
+    <Pressable onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} accessibilityRole="button" accessibilityState={{ selected }} style={{ marginHorizontal: 16, marginBottom: 8 }}>
+      <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: pressed ? colors["surface-sunken"] : colors.surface, overflow: "hidden" }}>
+        {/* Geometry on a plain View with its own direction, every block sized: nothing is left to
+            an inherited direction or to a child's intrinsic width. */}
+        <View
+          style={{
           direction: rtl ? "rtl" : "ltr",
           flexDirection: "row",
           alignItems: "center",
@@ -99,7 +82,8 @@ export function SheetOption({ label, sub, selected, danger, icon, onPress }: { l
         {/* The row starts on the side the language reads from: the radio leads in Arabic, and a
             row with only an icon leads with the icon there too, so nothing sits stranded at the
             far edge away from its label. */}
-        {rtl ? <>{radio ?? leading}{label_}{radio ? leading : null}</> : <>{leading}{label_}{radio}</>}
+          {rtl ? <>{radio ?? leading}{label_}{radio ? leading : null}</> : <>{leading}{label_}{radio}</>}
+        </View>
       </View>
     </Pressable>
   );
@@ -180,5 +164,26 @@ export function ToggleRow({ label, sub, value, onChange, last, children }: { lab
         {...({ activeThumbColor: colors.surface } as object)}
       />
     </View>
+  );
+}
+
+/** The sheet's close control: a plain button whose own geometry is static, with the pressed
+ *  look tracked in React so the phone cannot drop it. */
+function CloseButton({ onPress, label }: { onPress: () => void; label: string }) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      style={{ width: 40, height: 40, flexShrink: 0 }}
+    >
+      <View style={{ flex: 1, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? colors["border-strong"] : colors["surface-sunken"] }}>
+        <Icon name="x" size={18} color="ink-muted" />
+      </View>
+    </Pressable>
   );
 }
