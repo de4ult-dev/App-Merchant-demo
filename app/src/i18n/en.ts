@@ -143,6 +143,11 @@ const en: Strings = {
   },
   support: { title: "Support", sub: "We usually reply within an hour during working hours", ph: "Write your message…", team: "Souq Mobile team", empty: "Write your question and we'll answer here" },
   langSheet: { title: "Language", sub: "The whole app switches to the language you pick" },
+  restart: {
+    title: "Restart needed",
+    body: "The layout direction changes on the next launch. Close the app and open it again so the language reads the right way.",
+    now: "Restart now",
+  },
   pushNotif: { channel: "Souq Mobile notifications" },
   status: { under_review: "Under review", approved: "Verified", rejected: "Rejected", suspended: "Suspended" },
 };

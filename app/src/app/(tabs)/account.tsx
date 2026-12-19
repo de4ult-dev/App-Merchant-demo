@@ -1,7 +1,7 @@
 import { useFocusEffect, router } from "expo-router";
 import { Image } from "expo-image";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Alert, DevSettings, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
@@ -11,7 +11,7 @@ import { useCounters } from "../../api/hooks";
 import { monthYear } from "../../lib/dates";
 import { placeLabel } from "../../lib/governorates";
 import { useAuth } from "../../state/auth";
-import { useSettings } from "../../state/settings";
+import { needsDirectionRestart, useSettings } from "../../state/settings";
 import { colors, radius } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Button, Card, SectionHeader } from "../../ui/kit";
@@ -43,9 +43,19 @@ export default function Account() {
   const pickLang = (l: "ar" | "en") => {
     setSheet(null);
     if (l === lang) return;
+    const flip = needsDirectionRestart(l);
     useSettings.getState().setLang(l);
     // Keep the backend in step so its own texts (notifications) come in the same language.
     merchants.settings({ language: l }).catch(() => undefined);
+    // Android takes the direction from a native flag, which only lands on the next launch.
+    if (flip) {
+      Alert.alert(t("restart.title"), t("restart.body"), [
+        { text: t("common.back"), style: "cancel" },
+        ...(Platform.OS !== "web" && typeof DevSettings?.reload === "function"
+          ? [{ text: t("restart.now"), onPress: () => DevSettings.reload() }]
+          : []),
+      ]);
+    }
   };
 
   return (
