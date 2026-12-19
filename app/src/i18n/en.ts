@@ -133,7 +133,7 @@ const en: Strings = {
   },
   contact: {
     title: "Contact us", available: "We're available now", closedNow: "We're offline now", hours: "Every day, 9 AM to 9 PM",
-    message: "Message", inApp: "In the app", call: "Call", whatsapp: "WhatsApp", sameNumber: "Same number", faq: "Common questions",
+    message: "Message", inApp: "In the app", call: "Call", outsideApp: "Outside the app", faq: "Common questions",
     rules: "Market rules", version: "Version {{v}}", noNumber: "The support number isn't set in the app config yet",
     q1: "How do I get verified?", a1: "Send your shop details and a photo of your commercial registry (or your ID if you have no shop) from the sign-up screen. Review takes up to one working day and you'll get a notification once you're active.",
     q2: "Why isn't my offer showing?", a2: "Offers are shown to verified merchants only and close by themselves after 7 days. Open “My offers” to check the offer is still active.",

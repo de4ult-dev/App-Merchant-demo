@@ -26,7 +26,7 @@ function isOpenNow() {
   }
 }
 
-/** Screen 30 · Contact us: in-app message, call, WhatsApp, and common questions. */
+/** Screen 30 · Contact us: in-app message, call, and common questions. */
 export default function Contact() {
   const { t } = useTranslation();
   const [openQ, setOpenQ] = useState<number | null>(null);
@@ -35,11 +35,6 @@ export default function Contact() {
   const version = Constants.expoConfig?.version ?? "1.0.0";
 
   const call = () => (SUPPORT_PHONE ? Linking.openURL(`tel:${SUPPORT_PHONE}`).catch(() => undefined) : setNoNumber(true));
-  const whatsapp = () => {
-    if (!SUPPORT_PHONE) return setNoNumber(true);
-    const intl = SUPPORT_PHONE.replace(/^0/, "20").replace(/\D/g, "");
-    Linking.openURL(`https://wa.me/${intl}`).catch(() => undefined);
-  };
 
   return (
     <Screen>
@@ -53,10 +48,9 @@ export default function Contact() {
           </View>
         </View>
 
-        <View style={{ flexDirection: "row", gap: 8 }}>
+        <View style={{ flexDirection: "row", gap: 12 }}>
           <Tile icon="chat" title={t("contact.message")} sub={t("contact.inApp")} onPress={() => router.push("/support")} />
-          <Tile icon="phone" title={t("contact.call")} sub={SUPPORT_PHONE || "—"} onPress={call} />
-          <Tile icon="chat" title={t("contact.whatsapp")} sub={t("contact.sameNumber")} onPress={whatsapp} tone="success" />
+          <Tile icon="phone" title={t("contact.call")} sub={SUPPORT_PHONE || t("contact.outsideApp")} onPress={call} />
         </View>
 
         <SectionHeader title={t("contact.faq")} />
@@ -89,11 +83,12 @@ export default function Contact() {
   );
 }
 
-function Tile({ icon, title, sub, onPress, tone = "primary" }: { icon: IconName; title: string; sub: string; onPress: () => void; tone?: "primary" | "success" }) {
+function Tile({ icon, title, sub, onPress }: { icon: IconName; title: string; sub: string; onPress: () => void }) {
+  // Both cards are built the same way and share one state: none of them looks pre-selected.
   return (
-    <Pressable onPress={onPress} style={{ flex: 1, backgroundColor: colors.surface, borderRadius: radius.lg, paddingVertical: 16, alignItems: "center", gap: 6, ...shadow.card }}>
-      <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: tone === "success" ? colors["success-soft"] : colors["primary-soft"], alignItems: "center", justifyContent: "center" }}>
-        <Icon name={icon} color={tone === "success" ? "success" : "primary"} />
+    <Pressable onPress={onPress} style={({ pressed }) => ({ flex: 1, backgroundColor: pressed ? colors["surface-sunken"] : colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingVertical: 16, paddingHorizontal: 8, alignItems: "center", justifyContent: "flex-start", gap: 6, ...shadow.card })}>
+      <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors["primary-soft"], alignItems: "center", justifyContent: "center" }}>
+        <Icon name={icon} color="primary" />
       </View>
       <Txt v="label" weight={700}>{title}</Txt>
       <Txt v="caption" color="ink-muted" ltr={/\d/.test(sub)}>{sub}</Txt>
