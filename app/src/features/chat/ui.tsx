@@ -202,7 +202,11 @@ function mmss(seconds: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The bytes of a protected file, with the token, as a data URL the player can take directly. */
+/**
+ * The bytes of a protected file, with the token, as a data URL the player can take directly. The url
+ * goes through absoluteFileUrl first: a file url the server built from a localhost PUBLIC_BASE_URL is
+ * unreachable from a phone, and this path is exactly where that used to be missed.
+ */
 function dataUrlFor(url: string): Promise<string> {
   return fetch(url, { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
     .then((r) => {
@@ -224,6 +228,9 @@ function dataUrlFor(url: string): Promise<string> {
 export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
   const { t } = useTranslation();
   const local = /^(file:|content:|blob:|data:)/.test(url);
+  // One reachable address for every path this bubble takes - the byte fetch, the web blob and the
+  // player's own source - so no new path can skip the loopback rewrite again.
+  const target = useMemo(() => absoluteFileUrl(url), [url]);
   // The browser cannot put an Authorization header on an audio request, so on the web the file is
   // fetched with the token into a blob URL first, exactly like a protected image.
   const [webUri, setWebUri] = useState<string | null>(null);
@@ -236,7 +243,7 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
     if (local || Platform.OS !== "web") return;
     let alive = true;
     let objectUrl: string | null = null;
-    fetch(absoluteFileUrl(url), { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
+    fetch(target, { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.blob();
@@ -258,8 +265,8 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
     if (local) return { uri: url };
     if (Platform.OS === "web") return webUri ? { uri: webUri } : null;
     if (fetchedUri) return { uri: fetchedUri };
-    return { uri: absoluteFileUrl(url), headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
-  }, [url, local, webUri, fetchedUri]);
+    return { uri: target, headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
+  }, [target, local, webUri, fetchedUri]);
   const player = useAudioPlayer(source);
   const status = useAudioPlayerStatus(player);
   const problem = status?.error ?? null;
@@ -278,17 +285,19 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
     if (Platform.OS === "web" || local || (!problem && !stalled) || tried.current) return;
     tried.current = true;
     let alive = true;
-    dataUrlFor(url)
+    dataUrlFor(target)
       .then((dataUrl) => {
         if (alive) setFetchedUri(dataUrl);
       })
       .catch((e: any) => {
-        if (alive) setFetchError(String(e?.message ?? "error"));
+        // "network" rather than a raw ConnectException: there is nothing a merchant can do with a
+        // Java stack message, and the url rewrite means this should not happen at all.
+        if (alive) setFetchError(String(e?.message ?? "").startsWith("HTTP ") ? String(e.message) : "network");
       });
     return () => {
       alive = false;
     };
-  }, [problem, stalled, local, url]);
+  }, [problem, stalled, local, target]);
 
   const bars = useMemo(() => waveform(url), [url]);
   const total = status?.duration || 0;
