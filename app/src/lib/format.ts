@@ -6,6 +6,19 @@ export function money(n: number | null | undefined) {
   return Math.round(n).toLocaleString("en-US");
 }
 
+/**
+ * A price in the width of a list row: 29,100 becomes 29.1k and 40,700 becomes 40.7k, which is
+ * what buys the room for the phone's whole name beside it. Under a thousand nothing is shortened,
+ * and a round thousand keeps no decimal point: 29,000 is 29k, not 29.0k.
+ */
+export function moneyK(n: number | null | undefined) {
+  if (n === null || n === undefined) return "—";
+  const value = Math.round(n);
+  if (Math.abs(value) < 1000) return value.toLocaleString("en-US");
+  const short = Math.round(value / 100) / 10;
+  return `${Number.isInteger(short) ? short.toFixed(0) : short.toFixed(1)}k`;
+}
+
 /** The catalog stores some models with the brand already in the name: never repeat it. */
 export function modelName(brand?: string | null, model?: string | null) {
   const b = (brand ?? "").trim();

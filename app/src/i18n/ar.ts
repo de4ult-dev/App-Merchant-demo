@@ -43,7 +43,7 @@ const ar = {
   phone: {
     title: "تفاصيل الموبايل", lowest: "أقل سعر النهارده", range: "من {{lo}} لـ {{hi}}", distributors: "{{n}} موزّع",
     storage: "المساحة", colour: "اللون", specs: "المواصفات", compare: "قارن", follow: "تابع السعر", following: "بتتابعه",
-    market: "عروضه في السوق", screen: "الشاشة", chipset: "المعالج", ram: "الرامات", battery: "البطارية", camera: "الكاميرا",
+    market: "عروض السوق", screen: "الشاشة", chipset: "المعالج", ram: "الرامات", battery: "البطارية", camera: "الكاميرا",
     os: "النظام", network: "الشبكة", release: "سنة النزول", storageOptions: "المساحات",
   },
   compare: { title: "قارن", onlyDiff: "الاختلافات بس", change: "غيّر", add: "ضيف موبايل", pick: "اختار موبايل تقارنه", price: "السعر" },

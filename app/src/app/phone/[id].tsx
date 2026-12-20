@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { push } from "../../lib/nav";
 import { useState } from "react";
 import { Pressable, ScrollView, Share, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import { following, prices } from "../../api/endpoints";
@@ -18,6 +19,7 @@ import { Txt } from "../../ui/Txt";
 /** Screen 02 · Phone details: pick storage and colour, see the price for that variant, specs, follow. */
 export default function PhoneDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const lang = useLang();
   const qc = useQueryClient();
@@ -110,9 +112,12 @@ export default function PhoneDetails() {
           ))}
         </Card>
       </ScrollView>
-      <View style={{ flexDirection: "row", gap: 8, padding: 16, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, ...shadow.sheet }}>
+      {/* One set of two: same height, same radius, same padding, and one line each. The primary's
+          label is the longer of the two, so it takes the larger share of the row rather than
+          wrapping into a second line while "قارن" sits on one. */}
+      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, ...shadow.sheet }}>
         <View style={{ flex: 1 }}><Button kind="secondary" icon="compare" label={t("phone.compare")} onPress={() => push({ pathname: "/compare", params: { ids: id } })} full /></View>
-        <View style={{ flex: 1 }}><Button label={t("phone.market")} onPress={() => push(model ? { pathname: "/offers", params: { q: model.model, label: `${model.brand} ${model.model}` } } : "/offers")} full /></View>
+        <View style={{ flex: 1.4 }}><Button label={t("phone.market")} onPress={() => push(model ? { pathname: "/offers", params: { q: model.model, label: `${model.brand} ${model.model}` } } : "/offers")} full /></View>
       </View>
     </Screen>
   );

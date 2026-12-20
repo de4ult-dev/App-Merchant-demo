@@ -10,7 +10,7 @@ import { colors, radius, shadow } from "../theme";
 import { fontFamily } from "../theme/type";
 import { useIsRTL, useLang } from "../state/settings";
 import { colourHex } from "../lib/colours";
-import { money, signed } from "../lib/format";
+import { money, moneyK, signed } from "../lib/format";
 import { Icon, IconName } from "./Icon";
 import { Txt } from "./Txt";
 
@@ -67,7 +67,7 @@ export function Button({
         }}
       >
         {loading ? <ActivityIndicator color={colors[fg[kind]]} /> : icon ? <Icon name={icon} size={18} color={fg[kind]} /> : null}
-        <Txt v="label" weight={600} color={fg[kind]}>{label}</Txt>
+        <Txt v="label" weight={600} color={fg[kind]} numberOfLines={1}>{label}</Txt>
       </View>
     </Pressable>
   );
@@ -306,20 +306,22 @@ export function PriceRow({
           <PhoneThumb colour={colour} />
         </View>
         <View style={{ flex: 1, flexBasis: 0, minWidth: 0, gap: 2, alignItems: rtl ? "flex-end" : "flex-start", overflow: "hidden" }}>
-          {/* Without a price beside it the name has the whole row, so a long model wraps to a
-              second line instead of being cut to "Apple iPhon…". */}
-          <Txt v="label" weight={600} ltr numberOfLines={nameOnly ? 2 : 1}>{model}</Txt>
-          {meta ? <Txt v="caption" color="ink-muted" numberOfLines={1}>{meta}</Txt> : null}
+          {/* The name wraps to a second line instead of being cut to "Apple iPhon…", and the
+              storage line under it does the same instead of ending in "…". */}
+          <Txt v="label" weight={600} ltr numberOfLines={2}>{model}</Txt>
+          {meta ? <Txt v="caption" color="ink-muted" numberOfLines={2}>{meta}</Txt> : null}
           {extra}
         </View>
         {/* The number, then its currency, reading the way the language reads. */}
-        {nameOnly ? null : <View style={{ width: 116, flexShrink: 0, direction: "ltr", alignItems: rtl ? "flex-start" : "flex-end", gap: 4 }}>
+        {/* 84 rather than 116: a compact price ("40.7k ج.م") needs less than half of what the
+            full thousands did, and the name column gets the difference. */}
+        {nameOnly ? null : <View style={{ width: 84, flexShrink: 0, direction: "ltr", alignItems: rtl ? "flex-start" : "flex-end", gap: 4 }}>
           {/* One left-to-right flow with the two parts in the order the language reads them:
               in Arabic the currency sits to the left of the number, exactly as it does on the
               phone page, instead of being pushed to the far side of the row. */}
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
             {rtl ? <Txt v="caption" color="ink-muted" ltr>{"ج.م"}</Txt> : null}
-            <Txt v="price-row" ltr>{money(price)}</Txt>
+            <Txt v="price-row" ltr>{moneyK(price)}</Txt>
             {rtl ? null : <Txt v="caption" color="ink-muted" ltr>{"EGP"}</Txt>}
           </View>
           <PriceChange delta={delta} size="sm" />
