@@ -5,19 +5,19 @@ import { useCallback, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { chats } from "../../api/endpoints";
+import { chats, group, market } from "../../api/endpoints";
 import type { Chat } from "../../api/types";
 import { senderColour } from "../../features/chat/ui";
 import { ComingSoon } from "../../features/ComingSoon";
 import { ago, clock, isToday } from "../../lib/format";
 import { useAuth } from "../../state/auth";
 import { useLang } from "../../state/settings";
-import { colors, radius } from "../../theme";
+import { colors, radius, shadow } from "../../theme";
 import { AppBar, Button, Chip, Screen, StateView } from "../../ui/kit";
-import { Icon } from "../../ui/Icon";
+import { ChevronForward, Icon } from "../../ui/Icon";
 import { Txt } from "../../ui/Txt";
 
-/** Screen 06 · Private chats only (the market room is its own tab). */
+/** Screen 06 · The market room pinned on top, then the private chats with merchants. */
 export default function MessagesTab() {
   const { t } = useTranslation();
   const approved = useAuth((s) => s.merchant?.merchant.status === "approved");
@@ -30,6 +30,10 @@ function ChatList() {
   const lang = useLang();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const q = useQuery({ queryKey: ["chats"], queryFn: chats.list, refetchInterval: 15_000 });
+  // What the pinned marketplace row says about itself: how many merchants are in the room and how
+  // many offers are open right now.
+  const room = useQuery({ queryKey: ["group", "info"], queryFn: group.info, refetchInterval: 60_000 });
+  const openOffers = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }), refetchInterval: 60_000 });
   // `q` is a new object every render; keying the callback on `refetch` keeps the
   // effect from re-running itself into a refetch loop.
   const { refetch: refetchChats } = q;
@@ -39,6 +43,9 @@ function ChatList() {
   return (
     <Screen bg="surface">
       <AppBar title={t("chats.title")} onBack={false} />
+      {/* The marketplace thread, pinned above the private chats and drawn as what it is: the
+          room every merchant is in, not a conversation with one person. */}
+      <MarketplaceRow members={room.data?.group.memberCount} offers={openOffers.data?.total} />
       <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
         <Chip label={t("chats.all")} on={!unreadOnly} onPress={() => setUnreadOnly(false)} />
         <Chip label={t("chats.unread")} on={unreadOnly} count={q.data?.unreadTotal || undefined} onPress={() => setUnreadOnly(true)} />
@@ -52,6 +59,42 @@ function ChatList() {
         renderItem={({ item }) => <Row chat={item} lang={lang} />}
       />
     </Screen>
+  );
+}
+
+/**
+ * The market room as the first conversation in the list: a filled card in the app's own colour
+ * with the marketplace mark, so it cannot be mistaken for a thread with one merchant.
+ */
+function MarketplaceRow({ members, offers }: { members?: number; offers?: number }) {
+  const { t } = useTranslation();
+  return (
+    <Pressable onPress={() => push("/room")} accessibilityRole="button" accessibilityLabel={t("chats.marketRow")} style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          padding: 14,
+          borderRadius: radius.lg,
+          backgroundColor: colors.primary,
+          ...shadow.card,
+        }}
+      >
+        <View style={{ width: 48, height: 48, flexShrink: 0, borderRadius: 24, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="bag" size={22} color="on-accent" />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Txt v="label" weight={700} color="on-primary" numberOfLines={1}>{t("chats.marketRow")}</Txt>
+          <Txt v="caption" color="on-primary-muted" numberOfLines={1}>
+            {members !== undefined && offers !== undefined ? t("chats.marketSub", { n: members.toLocaleString("en-US"), o: offers.toLocaleString("en-US") }) : t("chats.marketHint")}
+          </Txt>
+        </View>
+        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" }}>
+          <ChevronForward size={14} color="on-primary" />
+        </View>
+      </View>
+    </Pressable>
   );
 }
 

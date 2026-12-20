@@ -1,0 +1,489 @@
+import * as Clipboard from "expo-clipboard";
+import * as ImagePicker from "expo-image-picker";
+import { useQuery } from "@tanstack/react-query";
+import { router, useFocusEffect } from "expo-router";
+import { back, push, replace } from "../lib/nav";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
+
+import { ApiError, apiHost, errorTag } from "../api/client";
+import { group, legal, market, PickedImage, uploads } from "../api/endpoints";
+import { preparePhoto, readBase64 } from "../lib/media";
+import type { GroupMessage, MarketPost } from "../api/types";
+import { PhotoEditor } from "../features/chat/PhotoEditor";
+import { Bubble, Composer, DayDivider, makeQuote } from "../features/chat/ui";
+import { ComingSoon } from "../features/ComingSoon";
+import { openPostChat, useShareQueue } from "../features/market/actions";
+import { RoomPostCard } from "../features/market/PostCard";
+import { isToday, isYesterday, money } from "../lib/format";
+import { emitAck, newClientId, useRoom, useSocketEvent } from "../realtime/socket";
+import { useAuth } from "../state/auth";
+import { colors, radius, shadow } from "../theme";
+import { ChevronForward, Icon, IconName } from "../ui/Icon";
+import { AuthImage } from "../ui/AuthImage";
+import { IconButton } from "../ui/kit";
+import { Txt } from "../ui/Txt";
+
+type Item =
+  | { kind: "msg"; at: string; key: string; msg: GroupMessage & { pending?: boolean; clientId?: string } }
+  | { kind: "post"; at: string; key: string; post: MarketPost }
+  | { kind: "day"; at: string; key: string; label: string };
+
+/**
+ * Screen 04 · The general market room: chat and trade posts in one timeline, WhatsApp-style.
+ *
+ * It used to be the market tab. It is a conversation, so it lives where conversations live: the
+ * first row of the messages list, and its own screen with no tab bar under it.
+ */
+export default function MarketRoom() {
+  const { t } = useTranslation();
+  const approved = useAuth((s) => s.merchant?.merchant.status === "approved");
+  if (!approved) return <ComingSoon title={t("market.room")} icon="bag" needsApproval />;
+  return <Room />;
+}
+
+function Room() {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const me = useAuth((s) => s.user);
+  const myName = useAuth((s) => s.merchant?.merchant.displayName) ?? me?.name ?? "";
+
+  const info = useQuery({ queryKey: ["group", "info"], queryFn: group.info, refetchInterval: 60_000 });
+  const openCount = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }) });
+  const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", limit: 30 }), refetchInterval: 30_000 });
+  const rules = useQuery({ queryKey: ["legal", "market-rules"], queryFn: legal.marketRules });
+
+  const [messages, setMessages] = useState<(GroupMessage & { pending?: boolean; clientId?: string })[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [typing, setTyping] = useState<string | null>(null);
+  const [reply, setReply] = useState<{ id?: string; name: string; text: string } | null>(null);
+  const [menuFor, setMenuFor] = useState<Item | null>(null);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachment, setAttachment] = useState<PickedImage | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [viewer, setViewer] = useState<string | null>(null);
+  /** A photo on the editor's table, before it becomes the attachment. */
+  const [editing, setEditing] = useState<PickedImage | null>(null);
+
+  // First visit: the market rules (screen 29) must be accepted before writing.
+  useEffect(() => {
+    if (rules.data && !rules.data.accepted) push("/rules");
+  }, [rules.data]);
+
+  const loadHistory = useCallback(async (before?: string) => {
+    const h = await group.history(before).catch(() => null);
+    if (h) {
+      setMessages((cur) => (before ? [...h.messages, ...cur] : h.messages));
+      setHasMore(h.hasMore);
+    }
+    setLoading(false);
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    group.history().then(
+      (h) => {
+        if (!alive) return;
+        setMessages(h.messages);
+        setHasMore(h.hasMore);
+        setLoading(false);
+      },
+      () => alive && setLoading(false),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  // Keyed on the stable refetch functions: `posts` and `openCount` are new objects every
+  // render, which made this effect refetch on every render.
+  const { refetch: refetchPosts } = posts;
+  const { refetch: refetchOpen } = openCount;
+  useFocusEffect(useCallback(() => { refetchPosts(); refetchOpen(); }, [refetchPosts, refetchOpen]));
+
+  // Realtime: join the room, receive messages and typing.
+  useRoom("group:join", "group:leave", {});
+  useSocketEvent<{ message: GroupMessage }>("group:message", ({ message }) => {
+    setMessages((cur) => {
+      if (cur.some((m) => m.id === message.id)) return cur;
+      // My own message coming back before the ack: drop its pending copy.
+      const mine = message.sender?.id === me?.id;
+      const withoutPending = mine ? cur.filter((m) => !(m.pending && m.body === message.body)) : cur;
+      return [...withoutPending, message];
+    });
+  });
+  useSocketEvent<{ userId: string; name: string }>("group:typing", ({ name }) => {
+    setTyping(name || t("market.merchant"));
+    setTimeout(() => setTyping(null), 3500);
+  });
+
+  // A phone shared from the search screen ("موبايل من الأسعار").
+  const shared = useShareQueue((s) => s.text);
+  useEffect(() => {
+    if (shared) {
+      useShareQueue.getState().set(null);
+      send(shared);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shared]);
+
+  async function send(text: string) {
+    const img = attachment;
+    setReply(null);
+    setSendError(null);
+    setBusy(true);
+    // A swipe reply carries the real message id; the long-press menu still writes the "> " line.
+    const body = reply && !reply.id ? `${makeQuote(reply.name, reply.text)}\n${text}` : text;
+    const clientId = newClientId();
+    const local = img ? [{ key: `local-${clientId}`, url: img.uri, mimeType: img.type, size: 0, kind: "image" as const }] : [];
+    const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body, attachments: local, createdAt: new Date().toISOString(), pending: true };
+    setMessages((cur) => [...cur, pending]);
+    let stage: "upload" | "send" = "upload";
+    try {
+      let keys: string[] | undefined;
+      if (img) {
+        const up = await uploads.image(img);
+        keys = [up.attachment.key];
+      }
+      stage = "send";
+      const ack = await emitAck<GroupMessage>("group:message", { body, attachments: keys, clientId, replyTo: reply?.id });
+      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
+      setMessages((cur) => {
+        const rest = cur.filter((m) => m.clientId !== clientId);
+        return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
+      });
+      setAttachment(null);
+    } catch (e) {
+      console.warn(`[market] ${stage} failed`, e);
+      setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
+      const tag = errorTag(e);
+      const tooBig = e instanceof ApiError && (e.status === 413 || e.code === "FILE_TOO_LARGE");
+      const why = tooBig ? t("chat.imageTooBig") : stage === "upload" ? t("chat.imageFailed") : t("chat.sendFailed");
+      setSendError(`${why} (${tag} · ${apiHost()})`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Photo or camera: ask for the permission, keep the pick, and send it with the next message. */
+  async function pickImage(camera: boolean) {
+    setAttachOpen(false);
+    setSendError(null);
+    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setSendError(t("chat.permission"));
+      return;
+    }
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, base64: true };
+    const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    const picked = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height };
+    // The photo goes to the editor first: crop it or write on it, or keep it as it is.
+    setEditing(await preparePhoto(picked));
+  }
+
+
+  /** A recorded voice note in the market room: same path as a photo, with the audio endpoint. */
+  async function sendVoice(file: { uri: string; name: string; type: string }) {
+    setSendError(null);
+    setBusy(true);
+    const clientId = newClientId();
+    const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body: "", attachments: [{ key: `local-${clientId}`, url: file.uri, mimeType: file.type, size: 0, kind: "audio" as const }], createdAt: new Date().toISOString(), pending: true };
+    setMessages((cur) => [...cur, pending]);
+    let stage: "upload" | "send" = "upload";
+    try {
+      // A recording the app cannot read is its own failure: sending an empty body would come back as
+      // a type refusal and hide the real reason.
+      const bytes = await readBase64(file.uri);
+      if (!bytes && Platform.OS !== "web") throw new ApiError(0, "RECORDING_EMPTY", "recording has no bytes");
+      const up = await uploads.audio(bytes ? { ...file, base64: bytes } : file);
+      stage = "send";
+      const ack = await emitAck<GroupMessage>("group:message", { body: "", attachments: [up.attachment.key], clientId });
+      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
+      setMessages((cur) => {
+        const rest = cur.filter((m) => m.clientId !== clientId);
+        return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
+      });
+    } catch (e) {
+      console.warn(`[market] voice ${stage} failed`, e);
+      setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
+      const tag = errorTag(e);
+      const tooBig = e instanceof ApiError && (e.status === 413 || e.code === "FILE_TOO_LARGE");
+      const why =
+        e instanceof ApiError && e.code === "RECORDING_EMPTY"
+          ? t("chat.recordingEmpty")
+          : tooBig
+            ? t("chat.imageTooBig")
+            : stage === "upload"
+              ? t("chat.voiceFailed")
+              : t("chat.sendFailed");
+      setSendError(`${why} (${tag} · ${apiHost()})`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // One timeline: messages and posts by time, with day dividers. Newest last.
+  const items = useMemo(() => {
+    const all: Item[] = [
+      ...messages.map((m) => ({ kind: "msg" as const, at: m.createdAt, key: `m-${m.id}`, msg: m })),
+      ...(posts.data?.posts ?? []).map((p) => ({ kind: "post" as const, at: p.createdAt, key: `p-${p.id}`, post: p })),
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    const out: Item[] = [];
+    let lastDay = "";
+    for (const it of all) {
+      const day = new Date(it.at).toDateString();
+      if (day !== lastDay) {
+        lastDay = day;
+        out.push({ kind: "day", at: it.at, key: `d-${day}`, label: isToday(it.at) ? t("common.today") : isYesterday(it.at) ? t("common.yesterday") : new Date(it.at).toLocaleDateString() });
+      }
+      out.push(it);
+    }
+    return out.reverse(); // the list is inverted
+  }, [messages, posts.data, t]);
+
+  const g = info.data?.group;
+  const canGoBack = () => router.canGoBack();
+  // Tapping a quote in the room goes to the message it answers, and flashes it.
+  const listRef = useRef<FlatList<Item>>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const jumpToMessage = useCallback(
+    (messageId: string) => {
+      const index = items.findIndex((i) => i.kind === "msg" && i.msg.id === messageId);
+      if (index < 0) return;
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+      // The first scroll is an estimate from the average row height; each pass measures the target
+      // and the next pass lands on it exactly.
+      let attempt = 0;
+      const go = () => {
+        listRef.current?.scrollToIndex({ index, animated: attempt === 0, viewPosition: 0.5 });
+        attempt += 1;
+        if (attempt < 4) timers.current.push(setTimeout(go, 260));
+      };
+      go();
+      timers.current.push(setTimeout(() => setHighlightId(messageId), 820));
+      timers.current.push(setTimeout(() => setHighlightId(null), 2600));
+    },
+    [items],
+  );
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      {/* RoomHeader */}
+      <View style={{ backgroundColor: colors.primary, paddingTop: insets.top + 4, paddingBottom: 8, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Pressable
+          onPress={() => (canGoBack() ? back() : replace("/messages"))}
+          accessibilityLabel={t("common.back")}
+          style={{ width: 32, height: 40, alignItems: "center", justifyContent: "center" }}
+        >
+          <Icon name="back" color="on-primary" />
+        </Pressable>
+        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="bag" size={20} color="on-accent" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt v="title" color="on-primary">{t("market.room")}</Txt>
+          <Txt v="caption" color="on-primary-muted">{typing ? `${typing} ${t("chat.typing")}` : g ? t("market.members", { n: g.memberCount.toLocaleString("en-US"), o: g.onlineCount }) : " "}</Txt>
+        </View>
+        <IconButton name="search" color="on-primary" label="search" onPress={() => push({ pathname: "/offers", params: { focus: "1" } })} />
+        <IconButton name="more" color="on-primary" label="rules" onPress={() => push("/rules")} />
+      </View>
+      {/* PinnedBar */}
+      <Pressable onPress={() => push("/offers")} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <Icon name="pin" size={18} color="accent" />
+        <View style={{ flex: 1 }}>
+          <Txt v="label" weight={600}>{t("market.pinned")} ({openCount.data?.total ?? "…"})</Txt>
+          <Txt v="caption" color="ink-muted">{t("market.pinnedSub")}</Txt>
+        </View>
+        <ChevronForward />
+      </Pressable>
+
+      <FlatList
+        ref={listRef}
+        inverted
+        data={items}
+        keyExtractor={(i) => i.key}
+        contentContainerStyle={{ paddingVertical: 8 }}
+        onEndReached={() => hasMore && messages[0] && loadHistory(messages[0].id)}
+        onEndReachedThreshold={0.3}
+        onScrollToIndexFailed={(info) => {
+          listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+          setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 140);
+        }}
+        ListFooterComponent={loading ? <Txt v="caption" color="ink-muted" align="center">…</Txt> : undefined}
+        renderItem={({ item }) => {
+          if (item.kind === "day") return <DayDivider label={item.label} />;
+          if (item.kind === "post") {
+            return (
+              <View style={{ paddingHorizontal: 12, marginVertical: 4, alignItems: item.post.isMine ? "flex-end" : "flex-start" }}>
+                <View style={{ width: "86%", gap: 2 }}>
+                  {!item.post.isMine ? <Txt v="caption" weight={600} color="primary">{item.post.seller?.displayName ?? t("market.merchant")}</Txt> : null}
+                  <RoomPostCard
+                    post={item.post}
+                    onReply={() => openPostChat(item.post.id)}
+                    onClose={() => push({ pathname: "/close/[id]", params: { id: item.post.id } })}
+                    onLongPress={() => setMenuFor(item)}
+                  />
+                </View>
+              </View>
+            );
+          }
+          const m = item.msg;
+          return (
+            <Bubble
+              mine={m.sender?.id === me?.id}
+              showName
+              senderId={m.sender?.id}
+              senderName={m.sender?.name ?? t("market.merchant")}
+              body={m.body}
+              attachments={m.attachments}
+              at={m.createdAt}
+              pending={m.pending}
+              onPressImage={setViewer}
+              onLongPress={() => setMenuFor(item)}
+              replyTo={m.replyTo}
+              onPressReply={jumpToMessage}
+              highlight={highlightId === m.id}
+              onSwipeReply={() =>
+                setReply({
+                  id: m.id,
+                  name: m.sender?.name ?? t("market.merchant"),
+                  text: m.body || (m.attachments.some((a) => a.kind === "audio") ? t("chats.voice") : t("chats.photo")),
+                })
+              }
+            />
+          );
+        }}
+      />
+
+      <Composer
+        placeholder={t("market.composer")}
+        onSend={send}
+        onAttach={() => setAttachOpen(true)}
+        onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
+        onTyping={() => getTypingEmit()}
+        reply={reply}
+        onCancelReply={() => setReply(null)}
+        attachment={attachment}
+        onClearAttachment={() => setAttachment(null)}
+        error={sendError}
+        busy={busy}
+        onVoice={(file) => { void sendVoice(file); }}
+        onError={setSendError}
+      />
+      <ImageViewer url={viewer} onClose={() => setViewer(null)} />
+      <PhotoEditor
+        photo={editing}
+        onCancel={() => { setAttachment(editing); setEditing(null); }}
+        onDone={(photo) => { setAttachment(photo); setEditing(null); }}
+      />
+
+      <AttachSheet
+        open={attachOpen}
+        onClose={() => setAttachOpen(false)}
+        onPick={(what) => {
+          setAttachOpen(false);
+          if (what === "sale" || what === "wanted") push({ pathname: "/post/new", params: { type: what } });
+          else if (what === "phone") push({ pathname: "/search", params: { pick: "share" } });
+          else void pickImage(what === "camera");
+        }}
+      />
+      <MessageMenu
+        item={menuFor}
+        myId={me?.id}
+        onClose={() => setMenuFor(null)}
+        onReply={(name, text) => setReply({ name, text })}
+      />
+    </KeyboardAvoidingView>
+  );
+}
+
+function getTypingEmit() {
+  emitAck("group:typing", {}, 1000).catch(() => undefined);
+}
+
+// ---------------------------------------------------------------- Screen 21 · Attach sheet
+type AttachChoice = "sale" | "wanted" | "phone" | "photo" | "camera";
+function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (c: AttachChoice) => void }) {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const items: { c: AttachChoice; icon: IconName; label: string; tone: "sale" | "wanted" | "n" }[] = [
+    { c: "sale", icon: "tag", label: t("attach.sale"), tone: "sale" },
+    { c: "wanted", icon: "search", label: t("attach.wanted"), tone: "wanted" },
+    { c: "phone", icon: "mobile", label: t("attach.phone"), tone: "n" },
+    { c: "photo", icon: "image", label: t("attach.photo"), tone: "n" },
+    { c: "camera", icon: "camera", label: t("attach.camera"), tone: "n" },
+  ];
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={onClose} />
+      <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 16, paddingBottom: insets.bottom + 16, gap: 16, ...shadow.sheet }}>
+        <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 16 }}>
+          {items.map((i) => (
+            <Pressable key={i.c} onPress={() => onPick(i.c)} style={{ width: "33.33%", alignItems: "center", gap: 6 }}>
+              <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: i.tone === "sale" ? colors.accent : i.tone === "wanted" ? colors.primary : colors["surface-sunken"] }}>
+                <Icon name={i.icon} color={i.tone === "sale" ? "on-accent" : i.tone === "wanted" ? "on-primary" : "ink"} />
+              </View>
+              <Txt v="caption" align="center">{i.label}</Txt>
+            </Pressable>
+          ))}
+        </View>
+        <Txt v="caption" color="ink-muted" align="center">{t("attach.hint")}</Txt>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Screen 22 · Long-press menu
+function MessageMenu({ item, myId, onClose, onReply }: { item: Item | null; myId?: string; onClose: () => void; onReply: (name: string, text: string) => void }) {
+  const { t } = useTranslation();
+  if (!item || item.kind === "day") return null;
+  const post = item.kind === "post" ? item.post : null;
+  const msg = item.kind === "msg" ? item.msg : null;
+  const mine = post ? post.isMine : msg?.sender?.id === myId;
+  const name = post ? post.seller?.displayName ?? t("market.merchant") : msg?.sender?.name ?? t("market.merchant");
+  const text = post ? `${post.brand} ${post.model} · ${money(post.price)} ${t("common.currency")}` : msg?.body.replace(/^> .*\n/, "") ?? "";
+
+  const rows: { icon: IconName; label: string; run: () => void; show: boolean }[] = [
+    { icon: "reply", label: t("menu.reply"), run: () => onReply(name, text), show: true },
+    { icon: "chat", label: t("menu.replyPrivately"), run: () => post && openPostChat(post.id), show: !!post && !mine && post.status === "open" },
+    { icon: "copy", label: t("menu.copy"), run: () => Clipboard.setStringAsync(text), show: !!text },
+    { icon: "x", label: t("menu.close"), run: () => post && push({ pathname: "/close/[id]", params: { id: post.id } }), show: !!post && mine && post.status === "open" },
+  ];
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: "center", padding: 24 }} onPress={onClose}>
+        <View style={{ backgroundColor: colors["bubble-in"], borderRadius: radius.lg, padding: 12, marginBottom: 12, ...shadow.pop }}>
+          <Txt v="caption" weight={600} color="primary">{name}</Txt>
+          <Txt v="body" numberOfLines={4}>{text}</Txt>
+        </View>
+        <View style={{ backgroundColor: colors.surface, borderRadius: radius.lg, overflow: "hidden", ...shadow.pop }}>
+          {rows.filter((r) => r.show).map((r, i, all) => (
+            <Pressable key={r.label} onPress={() => { onClose(); r.run(); }} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 48, paddingHorizontal: 16, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
+              <Txt v="body">{r.label}</Txt>
+              <Icon name={r.icon} size={20} color="ink-muted" />
+            </Pressable>
+          ))}
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/** Full-screen photo: tap anywhere to close. */
+function ImageViewer({ url, onClose }: { url: string | null; onClose: () => void }) {
+  const { width, height } = useWindowDimensions();
+  return (
+    <Modal visible={!!url} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.94)", alignItems: "center", justifyContent: "center" }} onPress={onClose} accessibilityLabel="close image">
+        {url ? <AuthImage url={url} width={width} maxHeight={Math.round(height * 0.8)} radius={0} /> : null}
+      </Pressable>
+    </Modal>
+  );
+}
