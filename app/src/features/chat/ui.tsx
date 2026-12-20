@@ -230,6 +230,7 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
   // A phone player that could not open the protected url gets the file itself instead.
   const [fetchedUri, setFetchedUri] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [stalled, setStalled] = useState(false);
   const tried = useRef(false);
   useEffect(() => {
     if (local || Platform.OS !== "web") return;
@@ -263,10 +264,18 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
   const status = useAudioPlayerStatus(player);
   const problem = status?.error ?? null;
 
+  // A phone player that never reports anything - neither loaded nor an error - is the one case that
+  // left the bubble spinning forever. If the file has not loaded in a few seconds, take over.
+  useEffect(() => {
+    if (status?.isLoaded) return;
+    const timer = setTimeout(() => setStalled(true), 3500);
+    return () => clearTimeout(timer);
+  }, [status?.isLoaded, source]);
+
   // The phone's player did not accept the url: pull the bytes with the token and hand it the file
   // itself. If that fails too, the bubble says why instead of looking dead.
   useEffect(() => {
-    if (Platform.OS === "web" || local || !problem || tried.current) return;
+    if (Platform.OS === "web" || local || (!problem && !stalled) || tried.current) return;
     tried.current = true;
     let alive = true;
     dataUrlFor(url)
@@ -279,13 +288,13 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
     return () => {
       alive = false;
     };
-  }, [problem, local, url]);
+  }, [problem, stalled, local, url]);
 
   const bars = useMemo(() => waveform(url), [url]);
   const total = status?.duration || 0;
   const progress = total ? Math.min(1, (status?.currentTime || 0) / total) : 0;
   const playing = !!status?.playing;
-  const loading = !status?.isLoaded && !problem;
+  const loading = !status?.isLoaded && !problem && !stalled;
   const tint = mine ? colors.primary : colors.primary;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minWidth: 190, paddingVertical: 2 }}>
@@ -293,12 +302,16 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
         onPress={() => {
           if (playing) player.pause();
           else {
+            // The recorder leaves the phone in record mode; a player started in that mode reports
+            // playing and makes no sound. Playback mode goes back on before every play.
+            void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
             if (status?.didJustFinish || (total && (status?.currentTime || 0) >= total - 0.05)) player.seekTo(0);
             player.play();
           }
         }}
         accessibilityRole="button"
-        accessibilityLabel={playing ? "pause" : "play"}
+        // The length rides in the label so a check can prove it is not a 0:00 note.
+        accessibilityLabel={`${playing ? "pause" : "play"} ${mmss(total)}`}
         style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}
       >
         {loading ? (
