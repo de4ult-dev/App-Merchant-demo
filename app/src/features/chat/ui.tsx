@@ -46,7 +46,7 @@ export function makeQuote(name: string, text: string) {
 
 export function Bubble({
   mine, senderName, senderId, body, attachments, at, pending, onLongPress, showName, onPressImage,
-  replyTo, onSwipeReply,
+  replyTo, onSwipeReply, onPressReply, highlight,
 }: {
   mine: boolean;
   senderName?: string;
@@ -60,49 +60,61 @@ export function Bubble({
   onPressImage?: (url: string) => void;
   /** The message this one answers, drawn as a quote above the body. */
   replyTo?: ReplyTo | null;
-  /** Swipe a bubble sideways to answer it. */
+  /** Swipe anywhere on the row to answer the message. */
   onSwipeReply?: () => void;
+  /** Tapping the quote jumps to the message it answers. */
+  onPressReply?: (messageId: string) => void;
+  /** Set for a moment after a jump, so the eye finds the message it landed on. */
+  highlight?: boolean;
 }) {
   const { t } = useTranslation();
   const { quote, text } = splitQuote(body);
-  // Swipe to answer: the bubble follows the finger, and past the threshold it snaps back and asks
-  // the screen for a reply. The gesture only claims horizontal movement, so the list still scrolls.
+  // Swipe to answer: the whole row is the handle, the way a chat app behaves - the empty gutter
+  // beside a bubble answers too, not only the bubble itself. The offset is written straight to the
+  // animated node and nothing re-renders while the finger moves, so the bubble tracks it exactly.
   const shift = useRef(new Animated.Value(0)).current;
-  const [swiping, setSwiping] = useState(false);
+  const replyHint = shift.interpolate({ inputRange: [-96, 0, 96], outputRange: [1, 0, 1], extrapolate: "clamp" });
   const pan = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
-        onPanResponderMove: (_e, g) => {
-          setSwiping(true);
-          shift.setValue(Math.max(-96, Math.min(96, g.dx)));
-        },
+        onPanResponderMove: (_e, g) => shift.setValue(Math.max(-96, Math.min(96, g.dx))),
         onPanResponderRelease: (_e, g) => {
-          setSwiping(false);
           if (Math.abs(g.dx) > 56) onSwipeReply?.();
           Animated.spring(shift, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
         },
         onPanResponderTerminate: () => {
-          setSwiping(false);
           Animated.spring(shift, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
         },
       }),
     [onSwipeReply, shift],
   );
+  // A jump lands on this message: flash it once so the merchant sees which one it was.
+  const flash = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!highlight) return;
+    flash.setValue(0);
+    Animated.sequence([
+      Animated.timing(flash, { toValue: 1, duration: 140, useNativeDriver: true }),
+      Animated.delay(650),
+      Animated.timing(flash, { toValue: 0, duration: 420, useNativeDriver: true }),
+    ]).start();
+  }, [highlight, flash]);
   const images = attachments.filter((a) => a.kind === "image");
   const audio = attachments.filter((a) => a.kind === "audio");
   return (
-    <View style={{ flexDirection: "row", justifyContent: mine ? "flex-end" : "flex-start", paddingHorizontal: 12, marginVertical: 2 }}>
-      <View style={{ maxWidth: "82%" }}>
-        <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, justifyContent: "center", opacity: swiping ? 1 : 0, [mine ? "right" : "left"]: -26 }}>
-          <Icon name="reply" size={18} color={swiping ? "primary" : "border-strong"} />
-        </View>
-        <Animated.View style={{ transform: [{ translateX: shift }] }} {...pan.panHandlers}>
+    <View
+      {...pan.panHandlers}
+      style={{ flexDirection: "row", justifyContent: mine ? "flex-end" : "flex-start", paddingHorizontal: 12, marginVertical: 2 }}
+    >
+      <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, justifyContent: "center", opacity: replyHint, [mine ? "right" : "left"]: 10 }}>
+        <Icon name="reply" size={18} color="primary" />
+      </Animated.View>
+      <Animated.View style={{ maxWidth: "82%", transform: [{ translateX: shift }] }}>
       <Pressable
         onLongPress={onLongPress}
         delayLongPress={350}
         style={{
-          maxWidth: "82%",
           backgroundColor: colors[mine ? "bubble-out" : "bubble-in"],
           borderRadius: radius.lg,
           borderTopRightRadius: mine ? 4 : radius.lg,
@@ -116,14 +128,22 @@ export function Bubble({
           ...shadow.card,
         }}
       >
+        {/* The flash after a jump: behind the words, above the bubble, never in the way of a touch. */}
+        <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, backgroundColor: colors["primary-soft"], opacity: flash }} />
         {showName && !mine ? <Txt v="caption" weight={600} color={senderColour(senderId)} style={{ paddingHorizontal: images.length ? 10 : 0, paddingTop: images.length ? 6 : 0 }}>{senderName}</Txt> : null}
         {replyTo ? (
-          <View style={{ marginHorizontal: images.length ? 8 : 0, marginTop: images.length ? 6 : 0, borderStartWidth: 3, borderStartColor: colors.primary, backgroundColor: "rgba(20,50,92,0.06)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+          <Pressable
+            onPress={() => onPressReply?.(replyTo.id)}
+            disabled={!onPressReply}
+            accessibilityRole="button"
+            accessibilityLabel={t("chat.jumpToReply")}
+            style={{ marginHorizontal: images.length ? 8 : 0, marginTop: images.length ? 6 : 0, borderStartWidth: 3, borderStartColor: colors.primary, backgroundColor: "rgba(20,50,92,0.06)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}
+          >
             <Txt v="caption" weight={600} color="primary">{replyTo.sender?.name ?? ""}</Txt>
             <Txt v="caption" color="ink-muted" numberOfLines={2}>
               {replyTo.body || (replyTo.attachmentKind === "audio" ? t("chats.voice") : t("chats.photo"))}
             </Txt>
-          </View>
+          </Pressable>
         ) : null}
         {quote ? (
           <View style={{ marginHorizontal: images.length ? 8 : 0, marginTop: images.length ? 6 : 0, borderStartWidth: 3, borderStartColor: colors.primary, backgroundColor: "rgba(20,50,92,0.06)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
@@ -171,8 +191,7 @@ export function Bubble({
           </View>
         ) : null}
       </Pressable>
-        </Animated.View>
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -348,7 +367,7 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
 /** WhatsApp-like composer: attach, text, send. A reply shows above it. */
 export function Composer({
   placeholder, onSend, onAttach, onTyping, reply, onCancelReply, disabled, above,
-  attachment, onClearAttachment, error, busy, onVoice, onError,
+  attachment, onClearAttachment, onEditAttachment, error, busy, onVoice, onError,
 }: {
   placeholder: string;
   onSend: (text: string) => void;
@@ -361,6 +380,8 @@ export function Composer({
   /** A picked photo waiting to go with the next message. */
   attachment?: { uri: string; name: string; type: string } | null;
   onClearAttachment?: () => void;
+  /** Open the photo again for a crop or a pen stroke before it goes. */
+  onEditAttachment?: () => void;
   /** Why the last photo or message did not send: shown here instead of vanishing. */
   error?: string | null;
   busy?: boolean;
@@ -436,6 +457,12 @@ export function Composer({
         <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 4, padding: 6, backgroundColor: colors.surface, borderRadius: radius.md, gap: 8 }}>
           <Image source={{ uri: attachment.uri }} style={{ width: 48, height: 48, borderRadius: 8 }} contentFit="cover" />
           <Txt v="caption" color="ink-muted" style={{ flex: 1 }}>{busy ? t("chat.sending") : t("chat.imageReady")}</Txt>
+          {onEditAttachment ? (
+            <Pressable onPress={onEditAttachment} disabled={busy} hitSlop={8} accessibilityLabel={t("chat.editImage")} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, height: 28, borderRadius: radius.pill, backgroundColor: colors["primary-soft"] }}>
+              <Icon name="image" size={14} color="primary" />
+              <Txt v="caption" weight={600} color="primary">{t("chat.editImage")}</Txt>
+            </Pressable>
+          ) : null}
           <Pressable onPress={onClearAttachment} disabled={busy} hitSlop={8} accessibilityLabel={t("chat.removeImage")}>
             <Icon name="x" size={18} color="ink-muted" />
           </Pressable>

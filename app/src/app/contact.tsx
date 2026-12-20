@@ -1,5 +1,5 @@
 import Constants from "expo-constants";
-import { router } from "expo-router";
+import { push } from "../lib/nav";
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -49,7 +49,7 @@ export default function Contact() {
         </View>
 
         <View style={{ flexDirection: "row", gap: 12 }}>
-          <Tile primary icon="chat" title={t("contact.message")} sub={t("contact.inApp")} onPress={() => router.push("/support")} />
+          <Tile primary icon="chat" title={t("contact.message")} sub={t("contact.inApp")} onPress={() => push("/support")} />
           <Tile icon="phone" title={t("contact.call")} sub={SUPPORT_PHONE || t("contact.outsideApp")} onPress={call} />
         </View>
 
@@ -70,14 +70,14 @@ export default function Contact() {
         </Card>
 
         <Card>
-          <ListRow label={t("contact.rules")} onPress={() => router.push("/rules")} last />
+          <ListRow label={t("contact.rules")} onPress={() => push("/rules")} last />
         </Card>
 
         <Txt v="caption" color="ink-muted" align="center" style={{ marginTop: 8 }}>{t("contact.version", { v: version })}</Txt>
       </ScrollView>
 
       <Sheet open={noNumber} onClose={() => setNoNumber(false)} title={t("contact.call")} sub={t("contact.noNumber")}>
-        <ListRow icon="chat" label={t("contact.message")} sub={t("contact.inApp")} onPress={() => { setNoNumber(false); router.push("/support"); }} last />
+        <ListRow icon="chat" label={t("contact.message")} sub={t("contact.inApp")} onPress={() => { setNoNumber(false); push("/support"); }} last />
       </Sheet>
     </Screen>
   );

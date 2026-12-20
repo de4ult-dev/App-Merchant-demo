@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
+import { push } from "../lib/nav";
 import { useState } from "react";
 import { RefreshControl, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -65,7 +66,7 @@ export default function Changes() {
                   colour={m.colours?.[0]}
                   last={last}
                   extra={<Txt v="caption" color="ink-muted">{t("changes.was", { p: money(item.openPrice), t: clock(item.changedAt) })}</Txt>}
-                  onPress={() => router.push({ pathname: "/phone/[id]", params: { id: m.id } })}
+                  onPress={() => push({ pathname: "/phone/[id]", params: { id: m.id } })}
                 />
               </Card>
             </View>

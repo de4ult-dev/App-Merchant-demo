@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
+import { push } from "../lib/nav";
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -71,7 +72,7 @@ export default function MyOffers() {
         renderItem={({ item }) => <MineCard post={item} />}
       />
       <Pressable
-        onPress={() => router.push({ pathname: "/post/new", params: { type: "sale" } })}
+        onPress={() => push({ pathname: "/post/new", params: { type: "sale" } })}
         style={{ position: "absolute", bottom: insets.bottom + 24, end: 16, height: 52, paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", gap: 8, ...shadow.pop }}
       >
         <Icon name="plus" color="on-accent" />
@@ -110,8 +111,8 @@ function MineCard({ post }: { post: MarketPost }) {
         </View>
         {open ? (
           <>
-            <Button kind="secondary" size="sm" label={t("myOffers.edit")} onPress={() => router.push({ pathname: "/post/new", params: { edit: post.id } })} />
-            <Button kind="secondary" size="sm" label={t("myOffers.close")} onPress={() => router.push({ pathname: "/close/[id]", params: { id: post.id } })} />
+            <Button kind="secondary" size="sm" label={t("myOffers.edit")} onPress={() => push({ pathname: "/post/new", params: { edit: post.id } })} />
+            <Button kind="secondary" size="sm" label={t("myOffers.close")} onPress={() => push({ pathname: "/close/[id]", params: { id: post.id } })} />
           </>
         ) : (
           <Txt v="caption" color="ink-muted">{post.outcome === "sold" ? t("myOffers.soldUnits", { n: post.outcomeUnits ?? post.quantity }) : t("myOffers.notSold")}</Txt>

@@ -1,8 +1,9 @@
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { useQuery } from "@tanstack/react-query";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { push } from "../../lib/nav";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { ApiError, apiHost, errorTag } from "../../api/client";
 import { group, legal, market, PickedImage, uploads } from "../../api/endpoints";
 import { preparePhoto, readBase64 } from "../../lib/media";
 import type { GroupMessage, MarketPost } from "../../api/types";
+import { PhotoEditor } from "../../features/chat/PhotoEditor";
 import { Bubble, Composer, DayDivider, makeQuote } from "../../features/chat/ui";
 import { ComingSoon } from "../../features/ComingSoon";
 import { openPostChat, useShareQueue } from "../../features/market/actions";
@@ -59,10 +61,12 @@ function Room() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState<string | null>(null);
+  /** A photo on the editor's table, before it becomes the attachment. */
+  const [editing, setEditing] = useState<PickedImage | null>(null);
 
   // First visit: the market rules (screen 29) must be accepted before writing.
   useEffect(() => {
-    if (rules.data && !rules.data.accepted) router.push("/rules");
+    if (rules.data && !rules.data.accepted) push("/rules");
   }, [rules.data]);
 
   const loadHistory = useCallback(async (before?: string) => {
@@ -172,7 +176,8 @@ function Room() {
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
     const picked = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height };
-    setAttachment(await preparePhoto(picked));
+    // The photo goes to the editor first: crop it or write on it, or keep it as it is.
+    setEditing(await preparePhoto(picked));
   }
 
 
@@ -236,6 +241,31 @@ function Room() {
   }, [messages, posts.data, t]);
 
   const g = info.data?.group;
+  // Tapping a quote in the room goes to the message it answers, and flashes it.
+  const listRef = useRef<FlatList<Item>>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const jumpToMessage = useCallback(
+    (messageId: string) => {
+      const index = items.findIndex((i) => i.kind === "msg" && i.msg.id === messageId);
+      if (index < 0) return;
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+      // The first scroll is an estimate from the average row height; each pass measures the target
+      // and the next pass lands on it exactly.
+      let attempt = 0;
+      const go = () => {
+        listRef.current?.scrollToIndex({ index, animated: attempt === 0, viewPosition: 0.5 });
+        attempt += 1;
+        if (attempt < 4) timers.current.push(setTimeout(go, 260));
+      };
+      go();
+      timers.current.push(setTimeout(() => setHighlightId(messageId), 820));
+      timers.current.push(setTimeout(() => setHighlightId(null), 2600));
+    },
+    [items],
+  );
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       {/* RoomHeader */}
@@ -247,11 +277,11 @@ function Room() {
           <Txt v="title" color="on-primary">{t("market.room")}</Txt>
           <Txt v="caption" color="on-primary-muted">{typing ? `${typing} ${t("chat.typing")}` : g ? t("market.members", { n: g.memberCount.toLocaleString("en-US"), o: g.onlineCount }) : " "}</Txt>
         </View>
-        <IconButton name="search" color="on-primary" label="search" onPress={() => router.push("/offers")} />
-        <IconButton name="more" color="on-primary" label="rules" onPress={() => router.push("/rules")} />
+        <IconButton name="search" color="on-primary" label="search" onPress={() => push({ pathname: "/offers", params: { focus: "1" } })} />
+        <IconButton name="more" color="on-primary" label="rules" onPress={() => push("/rules")} />
       </View>
       {/* PinnedBar */}
-      <Pressable onPress={() => router.push("/offers")} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+      <Pressable onPress={() => push("/offers")} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
         <Icon name="pin" size={18} color="accent" />
         <View style={{ flex: 1 }}>
           <Txt v="label" weight={600}>{t("market.pinned")} ({openCount.data?.total ?? "…"})</Txt>
@@ -261,12 +291,17 @@ function Room() {
       </Pressable>
 
       <FlatList
+        ref={listRef}
         inverted
         data={items}
         keyExtractor={(i) => i.key}
         contentContainerStyle={{ paddingVertical: 8 }}
         onEndReached={() => hasMore && messages[0] && loadHistory(messages[0].id)}
         onEndReachedThreshold={0.3}
+        onScrollToIndexFailed={(info) => {
+          listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+          setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 140);
+        }}
         ListFooterComponent={loading ? <Txt v="caption" color="ink-muted" align="center">…</Txt> : undefined}
         renderItem={({ item }) => {
           if (item.kind === "day") return <DayDivider label={item.label} />;
@@ -278,7 +313,7 @@ function Room() {
                   <RoomPostCard
                     post={item.post}
                     onReply={() => openPostChat(item.post.id)}
-                    onClose={() => router.push({ pathname: "/close/[id]", params: { id: item.post.id } })}
+                    onClose={() => push({ pathname: "/close/[id]", params: { id: item.post.id } })}
                     onLongPress={() => setMenuFor(item)}
                   />
                 </View>
@@ -299,6 +334,8 @@ function Room() {
               onPressImage={setViewer}
               onLongPress={() => setMenuFor(item)}
               replyTo={m.replyTo}
+              onPressReply={jumpToMessage}
+              highlight={highlightId === m.id}
               onSwipeReply={() =>
                 setReply({
                   id: m.id,
@@ -315,6 +352,7 @@ function Room() {
         placeholder={t("market.composer")}
         onSend={send}
         onAttach={() => setAttachOpen(true)}
+        onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
         onTyping={() => getTypingEmit()}
         reply={reply}
         onCancelReply={() => setReply(null)}
@@ -326,14 +364,19 @@ function Room() {
         onError={setSendError}
       />
       <ImageViewer url={viewer} onClose={() => setViewer(null)} />
+      <PhotoEditor
+        photo={editing}
+        onCancel={() => { setAttachment(editing); setEditing(null); }}
+        onDone={(photo) => { setAttachment(photo); setEditing(null); }}
+      />
 
       <AttachSheet
         open={attachOpen}
         onClose={() => setAttachOpen(false)}
         onPick={(what) => {
           setAttachOpen(false);
-          if (what === "sale" || what === "wanted") router.push({ pathname: "/post/new", params: { type: what } });
-          else if (what === "phone") router.push({ pathname: "/search", params: { pick: "share" } });
+          if (what === "sale" || what === "wanted") push({ pathname: "/post/new", params: { type: what } });
+          else if (what === "phone") push({ pathname: "/search", params: { pick: "share" } });
           else void pickImage(what === "camera");
         }}
       />
@@ -398,7 +441,7 @@ function MessageMenu({ item, myId, onClose, onReply }: { item: Item | null; myId
     { icon: "reply", label: t("menu.reply"), run: () => onReply(name, text), show: true },
     { icon: "chat", label: t("menu.replyPrivately"), run: () => post && openPostChat(post.id), show: !!post && !mine && post.status === "open" },
     { icon: "copy", label: t("menu.copy"), run: () => Clipboard.setStringAsync(text), show: !!text },
-    { icon: "x", label: t("menu.close"), run: () => post && router.push({ pathname: "/close/[id]", params: { id: post.id } }), show: !!post && mine && post.status === "open" },
+    { icon: "x", label: t("menu.close"), run: () => post && push({ pathname: "/close/[id]", params: { id: post.id } }), show: !!post && mine && post.status === "open" },
   ];
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>

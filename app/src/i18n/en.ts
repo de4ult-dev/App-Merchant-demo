@@ -78,7 +78,7 @@ const en: Strings = {
     notes: "Notes", notesPh: "e.g. company invoice, 1-year warranty", publish: "Post to the market", save: "Save changes", required: "Required",
     fromPrices: "Today's price list: {{p}} EGP",
   },
-  offers: { title: "Open offers", sub: "General market · {{n}} offers", all: "All", contact: "Message", post: "Post", allBrands: "All brands", none: "No open offers right now", ago: "{{t}} ago", forModel: "Offers for {{m}}", noneModel: "No offers on this model right now", askModel: "Ask in the market", seeAll: "All offers" },
+  offers: { title: "Open offers", sub: "General market · {{n}} offers", all: "All", contact: "Message", post: "Post", allBrands: "All brands", none: "No open offers right now", ago: "{{t}} ago", forModel: "Offers for {{m}}", noneModel: "No offers on this model right now", askModel: "Ask in the market", seeAll: "All offers", searchPh: "Search a model, a brand or words in the offer", searchClear: "Clear the search" },
   attach: { sale: "Sell offer", wanted: "Request", phone: "Phone from prices", photo: "Photo", camera: "Camera", hint: "Offers and requests also show in “Open offers”" },
   menu: { reply: "Reply", replyPrivately: "Reply privately", copy: "Copy", close: "Close offer", copied: "Copied" },
   close: {
@@ -88,7 +88,11 @@ const en: Strings = {
   },
   chats: { emptyTitle: "No messages yet", emptyBody: "When you contact a merchant about an offer in the market, the conversation shows up here. Everything stays in the chat and your number stays hidden.", emptyCta: "Browse the market", tipTitle: "Want to talk to someone?", tipBody: "Open the market, pick the offer you like, and tap Reply privately.", tipCta: "Open the market", title: "Messages", all: "All", unread: "Unread", none: "No chats yet. Start with “Reply privately” on any market offer.", photo: "Photo", voice: "Voice message", file: "File" },
   chat: { about: "About", yourOffer: "Your offer", hidden: "Your number is hidden · agree inside the chat", ph: "Write a message…", typing: "typing…", closeOffer: "Close",
-    holdToRecord: "Press and hold to record", recording: "Recording…", slideToCancel: "Slide away to cancel", releaseToCancel: "Release to cancel", permissionMic: "We need microphone permission in the phone settings", recordFailed: "Recording did not work, try again", voicePlayFailed: "This voice note will not play", recordingEmpty: "The recording has no data, try recording again", voiceFailed: "The voice note did not send, try again", imageReady: "The photo goes with this message", removeImage: "Remove photo", imageFailed: "The photo did not send, try again", imageTooBig: "That photo is too big, try a smaller one", permission: "We need permission for your photos or camera in the phone settings", sendFailed: "The message did not send, try again", sending: "Sending…" },
+    holdToRecord: "Press and hold to record", recording: "Recording…", slideToCancel: "Slide away to cancel", releaseToCancel: "Release to cancel", permissionMic: "We need microphone permission in the phone settings", recordFailed: "Recording did not work, try again", voicePlayFailed: "This voice note will not play", recordingEmpty: "The recording has no data, try recording again", voiceFailed: "The voice note did not send, try again", imageReady: "The photo goes with this message", removeImage: "Remove photo", imageFailed: "The photo did not send, try again", imageTooBig: "That photo is too big, try a smaller one", permission: "We need permission for your photos or camera in the phone settings", sendFailed: "The message did not send, try again", sending: "Sending…", jumpToReply: "Go to the original message", editImage: "Edit" },
+  editor: {
+    title: "Edit the photo", cancel: "Cancel", done: "Done", crop: "Crop", applyCrop: "Crop it", cancelCrop: "Cancel crop",
+    undo: "Undo", penHint: "Draw on the photo with your finger", cropHint: "Move the frame, or drag a corner", failed: "The edit did not work, try again",
+  },
   rules: {
     title: "Market rules", intro: "So the market stays useful and clean for every merchant.", allowed: "Allowed", notAllowed: "Not allowed",
     ok1: "Offers and requests via “Post”", ok2: "Talk about prices, the market and work", ok3: "Photos of phones and invoices",

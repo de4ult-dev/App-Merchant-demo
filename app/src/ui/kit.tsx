@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { ReactNode } from "react";
+import { replace, back } from "../lib/nav";
+import { ReactNode, useRef } from "react";
 import { ActivityIndicator, Pressable, TextInput, TextInputProps, View, ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
@@ -31,9 +32,19 @@ export function Button({
   const bg: Record<string, C | undefined> = { primary: "primary", accent: "accent", secondary: "surface", ghost: undefined };
   const fg: Record<string, C> = { primary: "on-primary", accent: "on-accent", secondary: "primary", ghost: "primary" };
   const off = disabled || loading;
+  // A second tap that lands before the screen has reacted is the same tap: publishing an offer or
+  // closing a sale must not run twice because the merchant pressed twice.
+  const lastPress = useRef(0);
+  const fire = () => {
+    if (off) return;
+    const now = Date.now();
+    if (now - lastPress.current < 600) return;
+    lastPress.current = now;
+    onPress?.();
+  };
   return (
     <Pressable
-      onPress={off ? undefined : onPress}
+      onPress={onPress ? fire : undefined}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!off }}
       style={({ pressed }) => ({ opacity: off ? 0.5 : pressed ? 0.85 : 1, alignSelf: full ? "stretch" : undefined, borderRadius: radius.md })}
@@ -207,7 +218,7 @@ export function AppBar({
       {onBack !== false ? (
         <Pressable
           accessibilityLabel={t("common.back")}
-          onPress={() => (onBack ? onBack() : router.canGoBack() ? router.back() : router.replace("/"))}
+          onPress={() => (onBack ? onBack() : router.canGoBack() ? back() : replace("/"))}
           style={{ width: 44, height: 44, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
         >
           <Icon name="back" />
@@ -226,8 +237,15 @@ export function AppBar({
 }
 
 export function IconButton({ name, onPress, label, color = "ink", badge, filled }: { name: IconName; onPress?: () => void; label: string; color?: C; badge?: number; filled?: boolean }) {
+  const lastPress = useRef(0);
+  const fire = () => {
+    const now = Date.now();
+    if (now - lastPress.current < 600) return;
+    lastPress.current = now;
+    onPress?.();
+  };
   return (
-    <Pressable accessibilityLabel={label} onPress={onPress} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+    <Pressable accessibilityLabel={label} onPress={onPress ? fire : undefined} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
       <Icon name={name} color={color} filled={filled} />
       {badge ? (
         <View style={{ position: "absolute", top: 6, end: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>

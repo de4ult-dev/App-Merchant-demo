@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
+import { push } from "../lib/nav";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -110,7 +111,7 @@ export default function FollowingScreen() {
                   return (
                     <Pressable
                       key={m.phoneModel.id}
-                      onPress={() => router.push({ pathname: "/phone/[id]", params: { id: m.phoneModel.id } })}
+                      onPress={() => push({ pathname: "/phone/[id]", params: { id: m.phoneModel.id } })}
                       style={{ flexDirection: "row", gap: 12, padding: 14, borderBottomWidth: i === d.models.length - 1 ? 0 : 1, borderBottomColor: colors.border }}
                     >
                       <PhoneThumb />
@@ -176,7 +177,7 @@ export default function FollowingScreen() {
         {addStep === "menu" ? (
           <>
             {/* Step one is two choices and nothing else: which kind of thing to follow. */}
-            <SheetOption icon="mobile" label={t("following.pickPhone")} onPress={() => { setPick(null); router.push({ pathname: "/search", params: { pick: "follow" } }); }} />
+            <SheetOption icon="mobile" label={t("following.pickPhone")} onPress={() => { setPick(null); push({ pathname: "/search", params: { pick: "follow" } }); }} />
             <SheetOption icon="store" label={t("following.pickBrand")} onPress={() => setAddStep("brand")} />
           </>
         ) : (

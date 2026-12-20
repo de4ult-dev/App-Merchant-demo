@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
+import { push } from "../lib/nav";
 import { useState } from "react";
 import { Pressable, ScrollView, Switch, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,7 @@ export default function Compare() {
 
   const models: PhoneModel[] = cmp.data?.phoneModels ?? (single.data ? [single.data.phoneModel] : []);
   const pickMore = (without?: string) =>
-    router.push({ pathname: "/search", params: { pick: "compare", ids: list.filter((x) => x !== without).join(",") } });
+    push({ pathname: "/search", params: { pick: "compare", ids: list.filter((x) => x !== without).join(",") } });
 
   // Rows by spec label, each with one value per phone.
   const perModel = models.map((m) => Object.fromEntries(specRows(m, t)));

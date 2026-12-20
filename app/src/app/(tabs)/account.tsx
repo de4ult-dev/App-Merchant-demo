@@ -1,4 +1,5 @@
-import { useFocusEffect, router } from "expo-router";
+import { useFocusEffect } from "expo-router";
+import { push } from "../../lib/nav";
 import { Image } from "expo-image";
 import { useCallback, useState } from "react";
 import { Alert, DevSettings, Platform, Pressable, ScrollView, View } from "react-native";
@@ -81,7 +82,7 @@ export default function Account() {
                   <Txt v="caption" color="price-down-inverse">{verifiedLine}</Txt>
                 </View>
               ) : m ? (
-                <Pressable onPress={() => router.push("/review")} style={{ alignSelf: "flex-start", paddingHorizontal: 8, borderRadius: 999, backgroundColor: colors.accent }}>
+                <Pressable onPress={() => push("/review")} style={{ alignSelf: "flex-start", paddingHorizontal: 8, borderRadius: 999, backgroundColor: colors.accent }}>
                   <Txt v="caption" weight={600} color="on-accent">{t(`status.${m.status}`)}</Txt>
                 </Pressable>
               ) : null}
@@ -89,17 +90,17 @@ export default function Account() {
             </View>
           </View>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Stat value={c?.cards.activePosts} label={t("account.activeOffers")} onPress={() => router.push("/my-offers")} />
-            <Stat value={c?.cards.following} label={t("account.following")} onPress={() => router.push("/following")} />
-            <Stat value={c?.cards.chats} label={t("account.chats")} onPress={() => router.push("/messages")} />
+            <Stat value={c?.cards.activePosts} label={t("account.activeOffers")} onPress={() => push("/my-offers")} />
+            <Stat value={c?.cards.following} label={t("account.following")} onPress={() => push("/following")} />
+            <Stat value={c?.cards.chats} label={t("account.chats")} onPress={() => push("/messages")} />
           </View>
         </View>
 
         <SectionHeader title={t("account.activity")} />
         <Card style={{ marginHorizontal: 16 }}>
-          <ListRow icon="tag" label={t("account.myOffers")} value={c ? String(c.rows.postsOpen) : undefined} onPress={() => router.push("/my-offers")} />
-          <ListRow icon="bell" label={t("account.phonesIFollow")} value={c ? String(c.rows.followedModels + c.rows.followedBrands) : undefined} onPress={() => router.push("/following")} />
-          <ListRow icon="bookmark" label={t("account.savedNews")} value={c ? String(c.rows.saved) : undefined} onPress={() => router.push("/saved")} last />
+          <ListRow icon="tag" label={t("account.myOffers")} value={c ? String(c.rows.postsOpen) : undefined} onPress={() => push("/my-offers")} />
+          <ListRow icon="bell" label={t("account.phonesIFollow")} value={c ? String(c.rows.followedModels + c.rows.followedBrands) : undefined} onPress={() => push("/following")} />
+          <ListRow icon="bookmark" label={t("account.savedNews")} value={c ? String(c.rows.saved) : undefined} onPress={() => push("/saved")} last />
         </Card>
 
         <SectionHeader title={t("account.section")} />
@@ -109,17 +110,17 @@ export default function Account() {
             label={t("account.shopRegistry")}
             value={m ? t(`status.${m.status}`) : undefined}
             valueColor={approved ? "success" : "on-accent"}
-            onPress={() => router.push(approved ? "/shop" : "/review")}
+            onPress={() => push(approved ? "/shop" : "/review")}
           />
-          <ListRow icon="bell" label={t("account.notifications")} onPress={() => router.push("/notification-settings")} />
+          <ListRow icon="bell" label={t("account.notifications")} onPress={() => push("/notification-settings")} />
           <ListRow icon="globe" label={t("account.language")} value={lang === "ar" ? t("account.arabic") : t("account.english")} onPress={() => setSheet("lang")} />
           <ListRow icon="lock" label={t("account.privacy")} value={t("account.numberHidden")} onPress={() => setSheet("privacy")} last />
         </Card>
 
         <SectionHeader title={t("account.help")} />
         <Card style={{ marginHorizontal: 16 }}>
-          <ListRow icon="help" label={t("account.rules")} onPress={() => router.push("/rules")} />
-          <ListRow icon="chat" label={t("account.contact")} onPress={() => router.push("/contact")} last />
+          <ListRow icon="help" label={t("account.rules")} onPress={() => push("/rules")} />
+          <ListRow icon="chat" label={t("account.contact")} onPress={() => push("/contact")} last />
         </Card>
 
         <Card style={{ marginHorizontal: 16, marginTop: 24 }}>

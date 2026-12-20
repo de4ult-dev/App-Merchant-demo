@@ -1,5 +1,5 @@
 import * as SecureStore from "expo-secure-store";
-import { router } from "expo-router";
+import { push } from "../lib/nav";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -94,7 +94,7 @@ export default function NotificationSettingsScreen() {
         <SectionHeader title={t("notifSettings.prices")} />
         <Card style={{ marginHorizontal: 16 }}>
           <ToggleRow label={t("notifSettings.followed")} sub={t("notifSettings.followedSub")} value={s.prices} onChange={toggle("prices")}>
-            <Pressable onPress={() => router.push("/following")} hitSlop={6}><Txt v="caption" weight={700} color="primary">{t("notifSettings.manage")}</Txt></Pressable>
+            <Pressable onPress={() => push("/following")} hitSlop={6}><Txt v="caption" weight={700} color="primary">{t("notifSettings.manage")}</Txt></Pressable>
           </ToggleRow>
           <ToggleRow label={t("notifSettings.digest")} sub={t("notifSettings.digestSub")} value={s.dailyDigest} onChange={toggle("dailyDigest")} last />
         </Card>

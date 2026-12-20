@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
+import { push } from "../lib/nav";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -42,7 +42,7 @@ export default function Shop() {
   const m = mine?.merchant;
   if (!m) return <Screen><AppBar title={t("shopInfo.title")} /></Screen>;
   const approved = m.status === "approved";
-  const edit = () => router.push("/edit-shop");
+  const edit = () => push("/edit-shop");
   const review = <ReviewTag />;
 
   async function changeLogo() {
@@ -127,7 +127,7 @@ export default function Shop() {
       </ScrollView>
 
       <Sheet open={mobileNote} onClose={() => setMobileNote(false)} title={t("shopInfo.mobile")} sub={t("shopInfo.mobileNote")}>
-        <ListRow icon="chat" label={t("account.contact")} onPress={() => { setMobileNote(false); router.push("/contact"); }} last />
+        <ListRow icon="chat" label={t("account.contact")} onPress={() => { setMobileNote(false); push("/contact"); }} last />
       </Sheet>
     </Screen>
   );

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
+import { push } from "../../lib/nav";
 import { useState } from "react";
 import { Pressable, ScrollView, Share, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -110,8 +111,8 @@ export default function PhoneDetails() {
         </Card>
       </ScrollView>
       <View style={{ flexDirection: "row", gap: 8, padding: 16, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, ...shadow.sheet }}>
-        <View style={{ flex: 1 }}><Button kind="secondary" icon="compare" label={t("phone.compare")} onPress={() => router.push({ pathname: "/compare", params: { ids: id } })} full /></View>
-        <View style={{ flex: 1 }}><Button label={t("phone.market")} onPress={() => router.push(model ? { pathname: "/offers", params: { q: model.model, label: `${model.brand} ${model.model}` } } : "/offers")} full /></View>
+        <View style={{ flex: 1 }}><Button kind="secondary" icon="compare" label={t("phone.compare")} onPress={() => push({ pathname: "/compare", params: { ids: id } })} full /></View>
+        <View style={{ flex: 1 }}><Button label={t("phone.market")} onPress={() => push(model ? { pathname: "/offers", params: { q: model.model, label: `${model.brand} ${model.model}` } } : "/offers")} full /></View>
       </View>
     </Screen>
   );

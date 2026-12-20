@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
+import { push } from "../lib/nav";
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -79,7 +80,7 @@ function SavedCard({ item, onRemove }: { item: SavedItem; onRemove: (kind: Tab, 
     return (
       <Pressable
         disabled={!item.available}
-        onPress={() => router.push({ pathname: "/news/[id]", params: { id: a.id } })}
+        onPress={() => push({ pathname: "/news/[id]", params: { id: a.id } })}
         style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 6, ...shadow.card, opacity: item.available ? 1 : 0.7 }}
       >
         <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>

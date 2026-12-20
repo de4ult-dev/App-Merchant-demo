@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { push } from "../../lib/nav";
 import { useState } from "react";
 import { FlatList, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -48,7 +48,7 @@ export default function News() {
         ListFooterComponent={q.isFetchingNextPage ? <StateView kind="loading" /> : undefined}
         ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : <StateView kind="empty" title={t("news.none")} />}
         renderItem={({ item, index }) => (
-          <NewsCard item={item} hero={index === 0} onPress={() => router.push({ pathname: "/news/[id]", params: { id: item.id } })} />
+          <NewsCard item={item} hero={index === 0} onPress={() => push({ pathname: "/news/[id]", params: { id: item.id } })} />
         )}
       />
     </View>

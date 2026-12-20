@@ -1,7 +1,7 @@
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
-import { router } from "expo-router";
+import { push } from "../lib/nav";
 import { useEffect } from "react";
 import { Platform } from "react-native";
 
@@ -49,7 +49,7 @@ function openFrom(response: Notifications.NotificationResponse | null | undefine
   const type = typeof data.type === "string" ? data.type : null;
   if (!type) return;
   const to = target({ type: type as never, data: data as Record<string, any> });
-  if (to) router.push(to as never);
+  if (to) push(to as never);
 }
 
 /** Registers the token when signed in, and opens the right screen when a notification is tapped. */

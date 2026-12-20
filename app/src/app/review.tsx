@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { push, replace } from "../lib/nav";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -24,7 +24,7 @@ export default function Review() {
     setRefreshing(true);
     const fresh = await useAuth.getState().refreshMerchant().catch(() => null);
     setRefreshing(false);
-    if (fresh?.merchant.status === "approved") router.replace("/prices");
+    if (fresh?.merchant.status === "approved") replace("/prices");
   }
 
   const steps: [string, StepState][] = [
@@ -78,13 +78,13 @@ export default function Review() {
               {[m.area, m.governorate].filter(Boolean).join("، ")} · {m.identityDocument === "commercial_registry" ? t("review.registry") : m.identityDocument === "national_id" ? t("review.nationalId") : t("review.noDoc")}
             </Txt>
           </View>
-          <Pressable onPress={() => router.push("/edit-shop")}><Txt v="label" weight={600} color="primary">{t("review.edit")}</Txt></Pressable>
+          <Pressable onPress={() => push("/edit-shop")}><Txt v="label" weight={600} color="primary">{t("review.edit")}</Txt></Pressable>
         </View>
       </ScrollView>
 
       <View style={{ padding: 16, gap: 8, backgroundColor: colors.surface, ...shadow.sheet }}>
         <Txt v="caption" color="ink-muted" align="center">{t("review.meanwhile")}</Txt>
-        <Button label={t("review.cta")} onPress={() => router.replace("/prices")} full />
+        <Button label={t("review.cta")} onPress={() => replace("/prices")} full />
         <Button kind="ghost" label={t("review.check")} icon="refresh" onPress={check} loading={refreshing} full />
       </View>
     </Screen>

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { back } from "../lib/nav";
 import { ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
@@ -18,7 +18,7 @@ export default function Rules() {
     mutationFn: legal.acceptMarketRules,
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["legal", "market-rules"] });
-      router.back();
+      back();
     },
   });
   const accepted = status.data?.accepted;
@@ -50,7 +50,7 @@ export default function Rules() {
         </View>
       </ScrollView>
       <View style={{ padding: 16, backgroundColor: colors.surface, ...shadow.sheet }}>
-        <Button label={accepted ? t("common.back") : t("rules.accept")} loading={accept.isPending} onPress={() => (accepted ? router.back() : accept.mutate())} full />
+        <Button label={accepted ? t("common.back") : t("rules.accept")} loading={accept.isPending} onPress={() => (accepted ? back() : accept.mutate())} full />
       </View>
     </Screen>
   );

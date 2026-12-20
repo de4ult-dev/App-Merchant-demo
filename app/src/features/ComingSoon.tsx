@@ -6,7 +6,7 @@ import { colors } from "../theme";
 import { Icon, IconName } from "../ui/Icon";
 import { AppBar, Button, Screen } from "../ui/kit";
 import { Txt } from "../ui/Txt";
-import { router } from "expo-router";
+import { push } from "../lib/nav";
 
 /** Placeholder for the tabs that come in phase 2 and 3. Market and messages also explain the review lock. */
 export function ComingSoon({ title, icon, needsApproval }: { title: string; icon: IconName; needsApproval?: boolean }) {
@@ -22,7 +22,7 @@ export function ComingSoon({ title, icon, needsApproval }: { title: string; icon
         </View>
         <Txt v="title" align="center">{locked ? t("review.title") : title}</Txt>
         <Txt v="body" color="ink-muted" align="center">{locked ? t("review.sub") : t("common.soon")}</Txt>
-        {locked ? <Button kind="secondary" label={t("review.check")} onPress={() => router.push("/review")} /> : null}
+        {locked ? <Button kind="secondary" label={t("review.check")} onPress={() => push("/review")} /> : null}
       </View>
     </Screen>
   );

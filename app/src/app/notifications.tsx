@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { push } from "../lib/nav";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -29,7 +29,7 @@ export default function Notifications() {
   async function open(n: AppNotification) {
     if (!n.read) notifications.read(n.id).then(invalidate).catch(() => undefined);
     const to = target(n);
-    if (to) router.push(to as never);
+    if (to) push(to as never);
   }
 
   const items = q.data?.items ?? [];

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
+import { back } from "../../lib/nav";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -73,7 +74,7 @@ export default function NewPost() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["market"] });
-      router.back();
+      back();
     },
     onError: (err) => setError(err instanceof ApiError && err.status === 0 ? t("common.network") : (err as Error).message),
   });

@@ -6,6 +6,7 @@ import {
 } from "@expo-google-fonts/readex-pro";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SplashScreen, Stack, useRouter } from "expo-router";
+import { replace } from "../lib/nav";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
@@ -47,7 +48,7 @@ export default function RootLayout() {
     }
     if (status === "signedOut" && wasSignedIn.current) {
       wasSignedIn.current = false;
-      router.replace("/login");
+      replace("/login");
     }
   }, [status, router]);
 

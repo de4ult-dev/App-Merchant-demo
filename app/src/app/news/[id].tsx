@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
+import { push } from "../../lib/nav";
 import { ScrollView, Share, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
@@ -71,7 +72,7 @@ export default function Article() {
                     price={m.lowestSellingPrice}
                     delta={deltas.data?.get(m.id)?.delta ?? 0}
                     last={i === a.models.length - 1}
-                    onPress={() => router.push({ pathname: "/phone/[id]", params: { id: m.id } })}
+                    onPress={() => push({ pathname: "/phone/[id]", params: { id: m.id } })}
                   />
                 ))}
               </Card>

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
+import { push } from "../../lib/nav";
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -65,7 +66,7 @@ function NoChats() {
       <Txt v="title" align="center" style={{ marginTop: 4 }}>{t("chats.emptyTitle")}</Txt>
       <Txt v="body-sm" color="ink-muted" align="center">{t("chats.emptyBody")}</Txt>
       <View style={{ marginTop: 10, minWidth: 220 }}>
-        <Button kind="primary" icon="bag" label={t("chats.emptyCta")} onPress={() => router.push("/market")} full />
+        <Button kind="primary" icon="bag" label={t("chats.emptyCta")} onPress={() => push("/market")} full />
       </View>
     </View>
   );
@@ -82,7 +83,7 @@ function ChatsTip() {
       </View>
       <Txt v="body-sm" color="ink-muted">{t("chats.tipBody")}</Txt>
       <View style={{ marginTop: 4 }}>
-        <Button kind="secondary" size="sm" label={t("chats.tipCta")} onPress={() => router.push("/market")} />
+        <Button kind="secondary" size="sm" label={t("chats.tipCta")} onPress={() => push("/market")} />
       </View>
     </View>
   );
@@ -105,7 +106,7 @@ function Row({ chat, lang }: { chat: Chat; lang: "ar" | "en" }) {
   const unread = chat.unreadCount > 0;
   const rtl = lang === "ar";
   return (
-    <Pressable onPress={() => router.push({ pathname: "/chat/[id]", params: { id: chat.id } })} style={({ pressed }) => ({ backgroundColor: pressed ? colors["surface-sunken"] : colors.surface })}>
+    <Pressable onPress={() => push({ pathname: "/chat/[id]", params: { id: chat.id } })} style={({ pressed }) => ({ backgroundColor: pressed ? colors["surface-sunken"] : colors.surface })}>
       {/* Geometry on a plain View, every block sized: the avatar cannot shrink, the text column
           takes the rest and clips, so a long preview line ends inside the row instead of running
           off the edge of the screen. */}

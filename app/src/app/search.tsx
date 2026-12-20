@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
+import { push, dismissTo, back } from "../lib/nav";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -46,19 +47,19 @@ export default function Search() {
     if (params.pick === "share") {
       const r = rows.find((x) => x.phoneModel.id === id);
       if (r) useShareQueue.getState().set(`${r.phoneModel.brand} ${r.phoneModel.model} · ${t("prices.title")}: ${money(r.lowestSellingPrice)} ${t("common.currency")}`);
-      router.back();
+      back();
     } else if (params.pick === "compare") {
       const ids = [...(params.ids ?? "").split(",").filter(Boolean), id].slice(0, 3);
-      router.dismissTo({ pathname: "/compare", params: { ids: ids.join(",") } });
+      dismissTo({ pathname: "/compare", params: { ids: ids.join(",") } });
     } else if (params.pick === "follow") {
-      following.followModel(id).catch(() => undefined).finally(() => router.back());
-    } else router.push({ pathname: "/phone/[id]", params: { id } });
+      following.followModel(id).catch(() => undefined).finally(() => back());
+    } else push({ pathname: "/phone/[id]", params: { id } });
   }
 
   return (
     <Screen bg="surface">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 8 }}>
-        <Pressable onPress={() => router.back()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+        <Pressable onPress={() => back()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Icon name="back" />
         </Pressable>
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.focus, paddingHorizontal: 12 }}>
@@ -134,7 +135,7 @@ export default function Search() {
               <View style={{ alignItems: "center", gap: 4, padding: 16, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors["border-strong"] }}>
                 <Txt v="label" weight={600} align="center">{t("search.missTitle")}</Txt>
                 <Txt v="caption" color="ink-muted" align="center">{t("search.missSub")}</Txt>
-                <View style={{ marginTop: 8 }}><Button kind="secondary" size="sm" label={t("search.missCta")} onPress={() => router.push({ pathname: "/post/new", params: { type: "wanted", q } })} /></View>
+                <View style={{ marginTop: 8 }}><Button kind="secondary" size="sm" label={t("search.missCta")} onPress={() => push({ pathname: "/post/new", params: { type: "wanted", q } })} /></View>
               </View>
             ) : null}
           </>

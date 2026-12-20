@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { push } from "../../lib/nav";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -48,16 +48,16 @@ export default function Prices() {
             <Txt v="hero" color="on-primary">{t("prices.title")}</Txt>
             {summary.data?.lastUpdatedAt ? <Txt v="caption" color="on-primary-muted">{t("prices.updated", { t: clock(summary.data.lastUpdatedAt) })}</Txt> : null}
           </View>
-          <IconButton name="bell" color="on-primary" label={t("notifications.title")} badge={unread.data?.all} onPress={() => router.push("/notifications")} />
+          <IconButton name="bell" color="on-primary" label={t("notifications.title")} badge={unread.data?.all} onPress={() => push("/notifications")} />
         </View>
-        <Pressable onPress={() => router.push("/search")} style={{ height: 44, borderRadius: radius.pill, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 }}>
+        <Pressable onPress={() => push("/search")} style={{ height: 44, borderRadius: radius.pill, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 }}>
           <Icon name="search" size={20} color="ink-muted" />
           <Txt v="body" color="ink-subtle">{t("prices.search")}</Txt>
         </Pressable>
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <Stat label={t("prices.changed")} value={moves.changed} onPress={() => router.push("/changes")} />
-          <Stat label={t("prices.up")} value={moves.up} tone="up" onPress={() => router.push({ pathname: "/changes", params: { direction: "up" } })} />
-          <Stat label={t("prices.down")} value={moves.down} tone="down" onPress={() => router.push({ pathname: "/changes", params: { direction: "down" } })} />
+          <Stat label={t("prices.changed")} value={moves.changed} onPress={() => push("/changes")} />
+          <Stat label={t("prices.up")} value={moves.up} tone="up" onPress={() => push({ pathname: "/changes", params: { direction: "up" } })} />
+          <Stat label={t("prices.down")} value={moves.down} tone="down" onPress={() => push({ pathname: "/changes", params: { direction: "down" } })} />
         </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
@@ -88,7 +88,7 @@ export default function Prices() {
                   delta={change?.delta ?? 0}
                   colour={item.phoneModel.colours[0]}
                   last={index === rows.length - 1}
-                  onPress={() => router.push({ pathname: "/phone/[id]", params: { id: item.phoneModel.id } })}
+                  onPress={() => push({ pathname: "/phone/[id]", params: { id: item.phoneModel.id } })}
                 />
               </Card>
             </View>

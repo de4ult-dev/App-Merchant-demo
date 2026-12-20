@@ -1,5 +1,5 @@
 import type React from "react";
-import { router } from "expo-router";
+import { replace } from "../lib/nav";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -33,7 +33,7 @@ export default function Otp() {
   }, [left]);
 
   useEffect(() => {
-    if (!mobile) router.replace("/login");
+    if (!mobile) replace("/login");
   }, [mobile]);
 
   async function verify(value = code) {
@@ -43,7 +43,7 @@ export default function Otp() {
     try {
       const res = await auth.verifyOtp(mobile, value, await deviceId());
       await useAuth.getState().signIn(res.accessToken, res.refreshToken, res.user);
-      router.replace(homeFor(useAuth.getState().merchant));
+      replace(homeFor(useAuth.getState().merchant));
     } catch (e) {
       const c = e instanceof ApiError ? e.code : "";
       setError(c === "OTP_EXPIRED" ? t("otp.expired") : c === "OTP_TOO_MANY_ATTEMPTS" ? t("otp.tooMany") : e instanceof ApiError && e.status === 0 ? t("common.network") : t("otp.wrong"));
@@ -66,14 +66,14 @@ export default function Otp() {
 
   return (
     <Screen bg="surface">
-      <AppBar onBack={() => router.replace("/login")} />
+      <AppBar onBack={() => replace("/login")} />
       <View style={{ flex: 1, padding: 24, gap: 20 }}>
         <View style={{ gap: 8 }}>
           <Txt v="title-lg">{t("otp.title")}</Txt>
           <Txt v="body" color="ink-muted">{t("otp.sub")}</Txt>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <Txt v="body" weight={600} ltr>{mobile ? prettyMobile(mobile) : ""}</Txt>
-            <Pressable onPress={() => router.replace("/login")}><Txt v="label" weight={600} color="primary">{t("otp.change")}</Txt></Pressable>
+            <Pressable onPress={() => replace("/login")}><Txt v="label" weight={600} color="primary">{t("otp.change")}</Txt></Pressable>
           </View>
         </View>
 

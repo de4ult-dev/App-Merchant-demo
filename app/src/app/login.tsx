@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { push } from "../lib/nav";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -30,12 +30,12 @@ export default function Login() {
     try {
       await auth.requestOtp(digits);
       useAuth.getState().setPendingMobile(digits);
-      router.push("/otp");
+      push("/otp");
     } catch (e) {
       if (e instanceof ApiError && e.code === "OTP_COOLDOWN") {
         // A code was sent a moment ago: it still works, go enter it.
         useAuth.getState().setPendingMobile(digits);
-        router.push("/otp");
+        push("/otp");
       } else setError(e instanceof ApiError && e.status === 0 ? t("common.network") : (e as Error).message);
     } finally {
       setBusy(false);

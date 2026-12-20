@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
+import { back } from "../../lib/nav";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,7 +47,7 @@ export default function ClosePostSheet() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["market"] });
       qc.invalidateQueries({ queryKey: ["chats"] });
-      router.back();
+      back();
     },
     onError: (e) => setError(e instanceof ApiError && e.status === 0 ? t("common.network") : (e as Error).message),
   });
@@ -59,7 +60,7 @@ export default function ClosePostSheet() {
 
   return (
     <View style={{ flex: 1, justifyContent: "flex-end" }}>
-      <Pressable style={{ ...StyleFill, backgroundColor: colors.scrim }} onPress={() => router.back()} />
+      <Pressable style={{ ...StyleFill, backgroundColor: colors.scrim }} onPress={() => back()} />
       <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 16, paddingBottom: insets.bottom + 16, gap: 10, ...shadow.sheet }}>
         <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
         <Txt v="title" align="center">{t("close.title")}</Txt>

@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { replace } from "../lib/nav";
 import { KeyboardAvoidingView, Platform } from "react-native";
 import { useTranslation } from "react-i18next";
 
@@ -13,7 +13,7 @@ export default function Register() {
     <Screen bg="surface">
       <AppBar sub={t("register.last")} onBack={() => useAuth.getState().signOut()} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ShopForm onDone={() => router.replace("/review")} />
+        <ShopForm onDone={() => replace("/review")} />
       </KeyboardAvoidingView>
     </Screen>
   );

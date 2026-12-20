@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { back } from "../lib/nav";
 import { KeyboardAvoidingView, Platform } from "react-native";
 import { useTranslation } from "react-i18next";
 
@@ -14,7 +14,7 @@ export default function EditShop() {
     <Screen bg="surface">
       <AppBar sub={t("register.last")} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ShopForm existing={merchant?.merchant} onDone={() => router.back()} />
+        <ShopForm existing={merchant?.merchant} onDone={() => back()} />
       </KeyboardAvoidingView>
     </Screen>
   );

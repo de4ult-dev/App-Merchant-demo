@@ -1,7 +1,8 @@
 import * as ImagePicker from "expo-image-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { push, replace, back } from "../../lib/nav";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ import { ApiError, apiHost, errorTag } from "../../api/client";
 import { chats, market, PickedImage, uploads } from "../../api/endpoints";
 import { preparePhoto, readBase64 } from "../../lib/media";
 import type { ChatMessage } from "../../api/types";
+import { PhotoEditor } from "../../features/chat/PhotoEditor";
 import { Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
 import { isToday, isYesterday, money } from "../../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/socket";
@@ -97,6 +99,8 @@ export default function ChatScreen() {
   const [reply, setReply] = useState<{ id: string; name: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState<string | null>(null);
+  /** A photo on the editor's table, before it becomes the attachment. */
+  const [editing, setEditing] = useState<PickedImage | null>(null);
 
   /** Ask for the permission the picker needs, and say so if it is refused instead of doing nothing. */
   async function pickImage(fromCamera: boolean) {
@@ -112,7 +116,8 @@ export default function ChatScreen() {
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
     const picked = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height };
-    setAttachment(await preparePhoto(picked));
+    // The photo goes to the editor first: crop it or write on it, or keep it as it is.
+    setEditing(await preparePhoto(picked));
   }
 
   async function send(body: string) {
@@ -214,11 +219,37 @@ export default function ChatScreen() {
 
   const name = c?.counterpart?.name ?? t("market.merchant");
 
+  // Tapping a quote goes to the message it answers, and flashes it so the eye finds it.
+  const listRef = useRef<FlatList<Row>>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const jumpToMessage = useCallback(
+    (messageId: string) => {
+      const index = rows.findIndex((r) => r.kind === "msg" && r.msg.id === messageId);
+      if (index < 0) return;
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+      // Rows are not all the same height, so the first scroll is an estimate from the average row.
+      // Each pass renders the target and measures it, and the next pass lands exactly on it.
+      let attempt = 0;
+      const go = () => {
+        listRef.current?.scrollToIndex({ index, animated: attempt === 0, viewPosition: 0.5 });
+        attempt += 1;
+        if (attempt < 4) timers.current.push(setTimeout(go, 260));
+      };
+      go();
+      timers.current.push(setTimeout(() => setHighlightId(messageId), 820));
+      timers.current.push(setTimeout(() => setHighlightId(null), 2600));
+    },
+    [rows],
+  );
+
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={{ backgroundColor: colors.surface, paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: colors.border }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 56 }}>
-          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/messages"))} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+          <Pressable onPress={() => (router.canGoBack() ? back() : replace("/messages"))} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Icon name="back" />
           </Pressable>
           <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
@@ -236,7 +267,7 @@ export default function ChatScreen() {
               {mine ? t("chat.yourOffer") : t("chat.about")}: {post.brand} {post.model}{post.price ? ` · ${money(post.price)} ${t("common.currency")}` : ""}
             </Txt>
             {mine && open ? (
-              <Pressable onPress={() => router.push({ pathname: "/close/[id]", params: { id: post.id, chatWith: c?.counterpart?.id ?? "", name } })} style={{ paddingHorizontal: 12, height: 30, borderRadius: radius.pill, backgroundColor: colors.surface, justifyContent: "center" }}>
+              <Pressable onPress={() => push({ pathname: "/close/[id]", params: { id: post.id, chatWith: c?.counterpart?.id ?? "", name } })} style={{ paddingHorizontal: 12, height: 30, borderRadius: radius.pill, backgroundColor: colors.surface, justifyContent: "center" }}>
                 <Txt v="caption" weight={600} color="primary">{t("chat.closeOffer")}</Txt>
               </Pressable>
             ) : null}
@@ -246,11 +277,17 @@ export default function ChatScreen() {
 
       {chat.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => chat.refetch()} /> : null}
       <FlatList
+        ref={listRef}
         inverted
         data={rows}
         keyExtractor={(r) => r.key}
         contentContainerStyle={{ paddingVertical: 8 }}
         onEndReached={() => hasMore && messages[0] && load(messages[0].id)}
+        onScrollToIndexFailed={(info) => {
+          // The row is taller than the estimate: land near it, then correct once it is measured.
+          listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+          setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 140);
+        }}
         ListFooterComponent={
           !hasMore && !loading ? (
             <View style={{ alignSelf: "center", flexDirection: "row", gap: 6, alignItems: "center", backgroundColor: colors["accent-soft"], borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 6, margin: 12 }}>
@@ -271,6 +308,8 @@ export default function ChatScreen() {
               pending={item.msg.pending}
               onPressImage={setViewer}
               replyTo={item.msg.replyTo}
+              onPressReply={jumpToMessage}
+              highlight={highlightId === item.msg.id}
               onSwipeReply={() =>
                 setReply({
                   id: item.msg.id,
@@ -288,6 +327,7 @@ export default function ChatScreen() {
         placeholder={t("chat.ph")}
         onSend={send}
         onAttach={() => { void pickImage(false); }}
+        onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
         onTyping={() => emitAck("chat:typing", { chatId: id }, 1000)}
         attachment={attachment}
         onClearAttachment={() => setAttachment(null)}
@@ -299,6 +339,11 @@ export default function ChatScreen() {
         onError={setSendError}
       />
       <ImageViewer url={viewer} onClose={() => setViewer(null)} />
+      <PhotoEditor
+        photo={editing}
+        onCancel={() => { setAttachment(editing); setEditing(null); }}
+        onDone={(photo) => { setAttachment(photo); setEditing(null); }}
+      />
     </KeyboardAvoidingView>
   );
 }
