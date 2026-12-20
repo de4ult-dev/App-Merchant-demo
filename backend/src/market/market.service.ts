@@ -11,6 +11,11 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { ClosePostDto, CreatePostDto, PostsQueryDto, UpdatePostDto } from './dto/market.dto';
 
+/** A merchant's words are words: every character a regular expression treats specially is literal. */
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * The open market: a merchant's own post, screen 05, the feed other merchants browse,
  * screen 20, my own list with views and chat counts, screen 24, and closing with an
@@ -123,10 +128,14 @@ export class MarketService {
       }
       filter.type = query.type;
     }
-    if (query.brand) filter.brand = new RegExp(`^${query.brand.trim()}$`, 'i');
+    if (query.brand) filter.brand = new RegExp(`^${escapeRegex(query.brand.trim())}$`, 'i');
     if (query.q) {
-      const term = new RegExp(query.q.trim(), 'i');
-      filter.$or = [{ brand: term }, { model: term }];
+      // What a merchant types in the market search is words, not a pattern: a bracket or a plus
+      // used to reach the database as an invalid regular expression and came back as a 500.
+      const term = new RegExp(escapeRegex(query.q.trim()), 'i');
+      // The notes are where a seller writes what the phone actually is (sealed, warranty,
+      // invoice), and the area is where the buyer looks, so both are part of the same search.
+      filter.$or = [{ brand: term }, { model: term }, { notes: term }, { area: term }];
     }
 
     const [rows, total] = await Promise.all([

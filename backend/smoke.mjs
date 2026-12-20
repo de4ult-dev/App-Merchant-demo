@@ -260,6 +260,24 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   check(card.seller && card.seller.shopNameAr === 'الحرية فون', 'the seller shop name shows on the card', card.seller);
   check(card.isMine === false, 'another merchant sees it as not theirs', card);
 
+  // --- the market search reads words, not patterns (patch 0038) ---
+  const withNotes = await call('POST', '/market/posts', {
+    token: seller.token,
+    body: { type: 'sale', brand: 'Xiaomi', model: 'Redmi Note 13', quantity: 2, price: 9200, notes: 'سيلد بضمان سنة (فاتورة)', area: 'سموحة' },
+  });
+  check(withNotes.status === 201, 'a post with notes and an area is published', withNotes);
+  const notesId = withNotes.body.post.id;
+  const byNotes = await call('GET', `/market/posts?q=${encodeURIComponent('سيلد')}`, { token: saver.token });
+  check(byNotes.body.posts.some((entry) => entry.id === notesId), 'the search finds a word in the notes', byNotes.body);
+  const byArea = await call('GET', `/market/posts?q=${encodeURIComponent('سموحة')}`, { token: saver.token });
+  check(byArea.body.posts.some((entry) => entry.id === notesId), 'the search finds the area', byArea.body);
+  const byBracket = await call('GET', `/market/posts?q=${encodeURIComponent('(فاتورة')}`, { token: saver.token });
+  check(byBracket.status === 200, 'a bracket in the search box is a character, not a crash', byBracket);
+  check(byBracket.body.posts.some((entry) => entry.id === notesId), 'and it still finds the post', byBracket.body);
+  // It leaves the market straight away: the counts below are about the first post only.
+  const notesClosed = await call('POST', `/market/posts/${notesId}/close`, { token: seller.token, body: { result: 'sold', units: 2 } });
+  check(notesClosed.status === 201, 'the notes post is closed again', notesClosed);
+
   const opened = await call('GET', `/market/posts/${postId}`, { token: saver.token });
   check(opened.body.post.views === 1, 'opening it counts a view', opened.body.post.views);
 
