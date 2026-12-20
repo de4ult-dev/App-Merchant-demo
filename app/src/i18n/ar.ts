@@ -46,7 +46,7 @@ const ar = {
     market: "عروضه في السوق", screen: "الشاشة", chipset: "المعالج", ram: "الرامات", battery: "البطارية", camera: "الكاميرا",
     os: "النظام", network: "الشبكة", release: "سنة النزول", storageOptions: "المساحات",
   },
-  compare: { title: "قارن", onlyDiff: "الاختلافات بس", change: "غيّر", add: "ضيف موبايل", pick: "اختار موبايل تقارنه" },
+  compare: { title: "قارن", onlyDiff: "الاختلافات بس", change: "غيّر", add: "ضيف موبايل", pick: "اختار موبايل تقارنه", price: "السعر" },
   search: {
     ph: "دوّر بالموديل أو الماركة", results: "{{n}} نتيجة", none: "مفيش موبايل بالاسم ده",
     missTitle: "مش لاقي الموبايل اللي بتدور عليه؟", missSub: "اطلبه في السوق والتجار هيردّوا عليك", missCta: "اطلبه في السوق",

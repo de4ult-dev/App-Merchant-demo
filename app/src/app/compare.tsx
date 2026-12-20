@@ -38,6 +38,12 @@ export default function Compare() {
   const rows = labels
     .map((label) => ({ label, values: perModel.map((r) => r[label] ?? "—") }))
     .filter((r) => !onlyDiff || new Set(r.values).size > 1);
+  // The price is compared like any other spec, and it stays put when the differences-only switch
+  // is on: what a phone costs is the first thing anyone compares.
+  const priceRow = {
+    label: t("compare.price"),
+    values: models.map((_m, i) => (priceQ.data?.[i] == null ? "—" : `${money(priceQ.data[i])} ${t("common.currency")}`)),
+  };
 
   return (
     <Screen bg="surface-page">
@@ -49,7 +55,12 @@ export default function Compare() {
           {models.map((m, i) => (
             <Card key={m.id} style={{ flex: 1, padding: 12, alignItems: "center", gap: 6 }}>
               <PhoneThumb colour={m.colours[0]} />
-              <Txt v="label" weight={600} ltr align="center" numberOfLines={2}>{`${m.brand} ${m.model}`}</Txt>
+              {/* The whole name, over as many lines as it needs: it is what the column is. The
+                  name block takes the spare height, so a longer name does not push this card's
+                  price below its neighbours'. */}
+              <View style={{ flex: 1, alignSelf: "stretch", justifyContent: "center" }}>
+                <Txt v="label" weight={600} ltr align="center" numberOfLines={3}>{`${m.brand} ${m.model}`}</Txt>
+              </View>
               <Txt v="price-sm" ltr>{money(priceQ.data?.[i])} {t("common.currency")}</Txt>
               <Pressable onPress={() => pickMore(m.id)}><Txt v="caption" weight={600} color="primary">{t("compare.change")}</Txt></Pressable>
             </Card>
@@ -69,11 +80,14 @@ export default function Compare() {
               <Switch value={onlyDiff} onValueChange={setOnlyDiff} trackColor={{ true: colors.primary, false: colors["border-strong"] }} thumbColor={colors.surface} />
             </View>
             <Card>
-              {rows.map((r, i) => {
+              {[priceRow, ...rows].map((r, i, all) => {
                 const differs = new Set(r.values).size > 1;
                 return (
-                  <View key={r.label} style={{ padding: 12, gap: 6, borderBottomWidth: i < rows.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
-                    <Txt v="caption" color="ink-muted">{r.label}</Txt>
+                  <View key={r.label} style={{ padding: 12, gap: 6, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
+                    {/* The spec name sits over the value columns, so it is centred on them:
+                        two phones or three, the columns share the row evenly. The values
+                        themselves keep their own alignment. */}
+                    <Txt v="caption" color="ink-muted" align="center">{r.label}</Txt>
                     <View style={{ flexDirection: "row", gap: 8 }}>
                       {r.values.map((v, j) => (
                         <Txt key={j} v="body-sm" weight={differs ? 600 : 400} style={{ flex: 1 }}>{v}</Txt>

@@ -122,6 +122,9 @@ export default function Search() {
                   <PriceRow
                     key={r.phoneModel.id}
                     model={`${r.phoneModel.brand} ${r.phoneModel.model}`}
+                    // The search list is a list of phones: the name, in full, and nothing else.
+                    // The price and the change belong to the phone's own page.
+                    nameOnly
                     price={r.lowestSellingPrice}
                     delta={deltas.data?.get(r.phoneModel.id)?.delta ?? 0}
                     colour={r.phoneModel.colours[0]}

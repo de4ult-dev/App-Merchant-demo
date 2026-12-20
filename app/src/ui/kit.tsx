@@ -271,8 +271,8 @@ export function SectionHeader({ title, end }: { title: string; end?: ReactNode }
 
 // ---------------------------------------------------------------- PriceRow
 export function PriceRow({
-  model, meta, price, delta, colour, onPress, extra, last,
-}: { model: string; meta?: string; price: number | null; delta: number; colour?: string | null; onPress?: () => void; extra?: ReactNode; last?: boolean }) {
+  model, meta, price, delta, colour, onPress, extra, last, nameOnly,
+}: { model: string; meta?: string; price: number | null; delta: number; colour?: string | null; onPress?: () => void; extra?: ReactNode; last?: boolean; /** A picker: the name is what the row is for, and the price lives on the phone's own page. */ nameOnly?: boolean }) {
   const lang = useLang();
   const rtl = lang === "ar";
   return (
@@ -306,12 +306,14 @@ export function PriceRow({
           <PhoneThumb colour={colour} />
         </View>
         <View style={{ flex: 1, flexBasis: 0, minWidth: 0, gap: 2, alignItems: rtl ? "flex-end" : "flex-start", overflow: "hidden" }}>
-          <Txt v="label" weight={600} ltr numberOfLines={1}>{model}</Txt>
+          {/* Without a price beside it the name has the whole row, so a long model wraps to a
+              second line instead of being cut to "Apple iPhon…". */}
+          <Txt v="label" weight={600} ltr numberOfLines={nameOnly ? 2 : 1}>{model}</Txt>
           {meta ? <Txt v="caption" color="ink-muted" numberOfLines={1}>{meta}</Txt> : null}
           {extra}
         </View>
         {/* The number, then its currency, reading the way the language reads. */}
-        <View style={{ width: 116, flexShrink: 0, direction: "ltr", alignItems: rtl ? "flex-start" : "flex-end", gap: 4 }}>
+        {nameOnly ? null : <View style={{ width: 116, flexShrink: 0, direction: "ltr", alignItems: rtl ? "flex-start" : "flex-end", gap: 4 }}>
           {/* One left-to-right flow with the two parts in the order the language reads them:
               in Arabic the currency sits to the left of the number, exactly as it does on the
               phone page, instead of being pushed to the far side of the row. */}
@@ -321,7 +323,7 @@ export function PriceRow({
             {rtl ? null : <Txt v="caption" color="ink-muted" ltr>{"EGP"}</Txt>}
           </View>
           <PriceChange delta={delta} size="sm" />
-        </View>
+        </View>}
       </View>
     </Pressable>
   );
