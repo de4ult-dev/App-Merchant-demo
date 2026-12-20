@@ -13,6 +13,10 @@ import { Txt } from "../../ui/Txt";
 /** Three pen colours that stay visible on a photo: white, red, yellow. */
 const PEN = ["#FFFFFF", "#FF3B30", "#FFD60A"];
 const MIN_CROP = 64;
+/** The four corners of the crop frame, and where each sits as a fraction of it. */
+const CORNERS = [["nw", 0, 0], ["ne", 1, 0], ["sw", 0, 1], ["se", 1, 1]] as const;
+/** What is outside the crop frame while it is being placed. */
+const DIM = "rgba(0,0,0,0.55)";
 const HANDLE = 28;
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -114,41 +118,57 @@ export function PhotoEditor({ photo, onCancel, onDone }: { photo: PickedImage | 
   const start = useRef<Rect | null>(null);
   const cropRef = useRef<Rect | null>(null);
   cropRef.current = crop;
+  const startPoint = useRef({ x: 0, y: 0 });
+  // A drag that began on a corner belongs to that corner: the frame underneath would otherwise
+  // take the gesture over on the first move and move the whole box instead of resizing it.
+  const inHandle = useRef(false);
   const frame = (kind: "move" | "nw" | "ne" | "sw" | "se") =>
     PanResponder.create({
       onStartShouldSetPanResponder: () => mode === "crop",
-      onMoveShouldSetPanResponder: () => mode === "crop",
-      onPanResponderGrant: () => {
+      onMoveShouldSetPanResponder: () => mode === "crop" && !inHandle.current,
+      onPanResponderGrant: (e) => {
+        if (kind !== "move") inHandle.current = true;
         start.current = cropRef.current;
+        startPoint.current = { x: e.nativeEvent.pageX ?? 0, y: e.nativeEvent.pageY ?? 0 };
       },
-      onPanResponderMove: (_e, g) => {
+      onPanResponderMove: (e, g) => {
         const s = start.current;
         if (!s) return;
+        // Movement taken from the pointer's own position, which is measured the same way on both
+        // platforms and is not affected by the app being laid out right to left. `dx` is the
+        // fallback for a platform that does not report a page position.
+        const dx = typeof e.nativeEvent.pageX === "number" ? e.nativeEvent.pageX - startPoint.current.x : g.dx;
+        const dy = typeof e.nativeEvent.pageY === "number" ? e.nativeEvent.pageY - startPoint.current.y : g.dy;
         const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
         let next = { ...s };
         if (kind === "move") {
-          next.x = clamp(s.x + g.dx, 0, displayW - s.w);
-          next.y = clamp(s.y + g.dy, 0, displayH - s.h);
+          next.x = clamp(s.x + dx, 0, displayW - s.w);
+          next.y = clamp(s.y + dy, 0, displayH - s.h);
         } else {
           if (kind === "nw" || kind === "sw") {
-            const x = clamp(s.x + g.dx, 0, s.x + s.w - MIN_CROP);
+            const x = clamp(s.x + dx, 0, s.x + s.w - MIN_CROP);
             next.w = s.w + (s.x - x);
             next.x = x;
           } else {
-            next.w = clamp(s.w + g.dx, MIN_CROP, displayW - s.x);
+            next.w = clamp(s.w + dx, MIN_CROP, displayW - s.x);
           }
           if (kind === "nw" || kind === "ne") {
-            const y = clamp(s.y + g.dy, 0, s.y + s.h - MIN_CROP);
+            const y = clamp(s.y + dy, 0, s.y + s.h - MIN_CROP);
             next.h = s.h + (s.y - y);
             next.y = y;
           } else {
-            next.h = clamp(s.h + g.dy, MIN_CROP, displayH - s.y);
+            next.h = clamp(s.h + dy, MIN_CROP, displayH - s.y);
           }
         }
         setCrop(next);
       },
       onPanResponderRelease: () => {
         start.current = null;
+        inHandle.current = false;
+      },
+      onPanResponderTerminate: () => {
+        start.current = null;
+        inHandle.current = false;
       },
     });
   const moveFrame = useMemo(() => frame("move"), [mode, displayW, displayH]);
@@ -246,32 +266,28 @@ export function PhotoEditor({ photo, onCancel, onDone }: { photo: PickedImage | 
                 {live ? <Path d={live} stroke={colour} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" /> : null}
               </Svg>
               {mode === "crop" && crop ? (
-                <>
-                  {/* Everything outside the frame is dimmed, so the crop is what stays bright. */}
-                  <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: displayW, height: crop.y, backgroundColor: "rgba(0,0,0,0.55)" }} />
-                  <View pointerEvents="none" style={{ position: "absolute", left: 0, top: crop.y + crop.h, width: displayW, height: Math.max(0, displayH - crop.y - crop.h), backgroundColor: "rgba(0,0,0,0.55)" }} />
-                  <View pointerEvents="none" style={{ position: "absolute", left: 0, top: crop.y, width: crop.x, height: crop.h, backgroundColor: "rgba(0,0,0,0.55)" }} />
-                  <View pointerEvents="none" style={{ position: "absolute", left: crop.x + crop.w, top: crop.y, width: Math.max(0, displayW - crop.x - crop.w), height: crop.h, backgroundColor: "rgba(0,0,0,0.55)" }} />
+                // Everything here is placed from the picture's top-left corner and moved with a
+                // translate, never with right or bottom: a mirrored layout cannot turn a rightward
+                // drag into a leftward move, and what the frame shows is what the crop keeps.
+                <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, width: displayW, height: displayH, direction: "ltr" }}>
+                  <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: displayW, height: crop.y, backgroundColor: DIM }} />
+                  <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: displayW, height: Math.max(0, displayH - crop.y - crop.h), transform: [{ translateY: crop.y + crop.h }], backgroundColor: DIM }} />
+                  <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: crop.x, height: crop.h, transform: [{ translateY: crop.y }], backgroundColor: DIM }} />
+                  <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: Math.max(0, displayW - crop.x - crop.w), height: crop.h, transform: [{ translateX: crop.x + crop.w }, { translateY: crop.y }], backgroundColor: DIM }} />
                   <View
                     {...moveFrame.panHandlers}
-                    style={{ position: "absolute", left: crop.x, top: crop.y, width: crop.w, height: crop.h, borderWidth: 2, borderColor: colors.accent }}
+                    style={{ position: "absolute", left: 0, top: 0, width: crop.w, height: crop.h, transform: [{ translateX: crop.x }, { translateY: crop.y }], borderWidth: 2, borderColor: colors.accent }}
                   >
-                    {(["nw", "ne", "sw", "se"] as const).map((k) => {
+                    {CORNERS.map(([k, fx, fy]) => {
                       const handler = k === "nw" ? nw : k === "ne" ? ne : k === "sw" ? sw : se;
-                      const pos = {
-                        left: k === "nw" || k === "sw" ? -HANDLE / 2 : undefined,
-                        right: k === "ne" || k === "se" ? -HANDLE / 2 : undefined,
-                        top: k === "nw" || k === "ne" ? -HANDLE / 2 : undefined,
-                        bottom: k === "sw" || k === "se" ? -HANDLE / 2 : undefined,
-                      } as object;
                       return (
-                        <View key={k} {...handler.panHandlers} style={{ position: "absolute", width: HANDLE, height: HANDLE, ...pos }}>
+                        <View key={k} {...handler.panHandlers} style={{ position: "absolute", left: fx * crop.w - HANDLE / 2, top: fy * crop.h - HANDLE / 2, width: HANDLE, height: HANDLE }}>
                           <View style={{ position: "absolute", left: HANDLE / 2 - 8, top: HANDLE / 2 - 8, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.accent, borderWidth: 2, borderColor: "#FFFFFF" }} />
                         </View>
                       );
                     })}
                   </View>
-                </>
+                </View>
               ) : null}
             </View>
           ) : null}
