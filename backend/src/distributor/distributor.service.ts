@@ -124,6 +124,14 @@ export class DistributorService {
    * number. It is the price the distributor sells at, not a wholesale price.
    */
   async setSellingPrice(user: AuthUser, phoneModelId: string, dto: SetSellingPriceDto) {
+    return this.writePrice(user.id, user.id, phoneModelId, dto);
+  }
+
+  /**
+   * Writes one price for a source (a distributor, or the platform's own price list) and keeps the
+   * history. The actor is who pressed save: the distributor itself, or the admin pricing for the platform.
+   */
+  private async writePrice(sourceId: string, actorId: string, phoneModelId: string, dto: SetSellingPriceDto) {
     const model = await this.catalog.getOne(phoneModelId).catch(() => null);
     if (!model) throw notFound('PHONE_MODEL_NOT_FOUND', 'مفيش موديل بالرقم ده');
 
@@ -135,7 +143,7 @@ export class DistributorService {
 
     const before = await this.prices
       .findOne({
-        distributor: user.id,
+        distributor: sourceId,
         phoneModel: new Types.ObjectId(phoneModelId),
         colour,
         storageGb,
@@ -144,14 +152,14 @@ export class DistributorService {
 
     const updated = await this.prices.findOneAndUpdate(
       {
-        distributor: user.id,
+        distributor: sourceId,
         phoneModel: new Types.ObjectId(phoneModelId),
         colour,
         storageGb,
       },
       {
         $setOnInsert: {
-          distributor: user.id,
+          distributor: sourceId,
           phoneModel: new Types.ObjectId(phoneModelId),
           ...variantKey,
         },
@@ -159,7 +167,7 @@ export class DistributorService {
           sellingPrice: dto.sellingPrice,
           currency: dto.currency ?? 'EGP',
           note: dto.note ?? null,
-          updatedBy: new Types.ObjectId(user.id),
+          updatedBy: new Types.ObjectId(actorId),
         },
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },
@@ -170,14 +178,14 @@ export class DistributorService {
     if (previousPrice === null || previousPrice !== dto.sellingPrice) {
       await this.snapshots.create({
         phoneModel: new Types.ObjectId(phoneModelId),
-        distributor: new Types.ObjectId(user.id),
+        distributor: new Types.ObjectId(sourceId),
         colour,
         storageGb,
         price: dto.sellingPrice,
         previousPrice,
         currency: updated.currency,
         recordedAt: new Date(),
-        changedBy: new Types.ObjectId(user.id),
+        changedBy: new Types.ObjectId(actorId),
       });
 
       await this.notifications.priceMoved({
@@ -185,7 +193,7 @@ export class DistributorService {
         price: dto.sellingPrice,
         previousPrice,
         currency: updated.currency,
-        exceptUserId: user.id,
+        exceptUserId: actorId,
       });
     }
 
@@ -217,6 +225,137 @@ export class DistributorService {
       throw notFound('SELLING_PRICE_NOT_FOUND', 'You have no selling price for this phone model');
     }
     return { deleted: true, phoneModelId };
+  }
+
+  // --- the platform's own price list (admins with the prices permission) ---
+
+  /** Not a phone number, so nobody can ever sign in to it. */
+  static readonly PLATFORM_SOURCE_MOBILE = 'platform-prices';
+  private platformSourceCache: string | null = null;
+
+  /**
+   * The platform's prices are kept under one source account, "سوق موبايل", whatever admin enters
+   * them: the app then shows one price per model, not one per admin. Created the first time it's needed.
+   */
+  async platformSourceId(): Promise<string> {
+    if (this.platformSourceCache) return this.platformSourceCache;
+    const name = 'سوق موبايل';
+    const source = await this.users
+      .findOneAndUpdate(
+        { mobile: DistributorService.PLATFORM_SOURCE_MOBILE },
+        {
+          $setOnInsert: {
+            mobile: DistributorService.PLATFORM_SOURCE_MOBILE,
+            role: 'distributor',
+            name,
+            companyName: name,
+            permissions: [],
+          },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      )
+      .lean();
+    this.platformSourceCache = String(source!._id);
+    return this.platformSourceCache;
+  }
+
+  async adminSetPrice(admin: AuthUser, phoneModelId: string, dto: SetSellingPriceDto) {
+    const result = await this.writePrice(await this.platformSourceId(), admin.id, phoneModelId, dto);
+    return { price: result.distributorPrice };
+  }
+
+  async adminRemovePrice(phoneModelId: string, query: { colour?: string; storageGb?: number } = {}) {
+    const removed = await this.prices.findOneAndDelete({
+      distributor: await this.platformSourceId(),
+      phoneModel: phoneModelId,
+      colour: query.colour ? String(query.colour).trim() : null,
+      storageGb: query.storageGb ?? null,
+    });
+    if (!removed) throw notFound('SELLING_PRICE_NOT_FOUND', 'No platform price for this phone model or variant');
+    return { deleted: true, phoneModelId };
+  }
+
+  /**
+   * The pricing board: catalog models (searchable, by brand) with the platform's price for the model
+   * and for each variant, the price before the last change, when it changed and which admin changed it.
+   */
+  async adminPriceBoard(query: { q?: string; brand?: string; page?: number; limit?: number }) {
+    const source = await this.platformSourceId();
+    const models = await this.catalog.search({ q: query.q, brand: query.brand, page: query.page ?? 1, limit: query.limit ?? 20 } as any);
+    const ids = models.phoneModels.map((m: any) => new Types.ObjectId(m.id));
+
+    const [rows, lastMoves] = await Promise.all([
+      this.prices
+        .find({ distributor: source, phoneModel: { $in: ids } })
+        .populate('updatedBy', 'name mobile')
+        .lean(),
+      this.snapshots.aggregate([
+        { $match: { distributor: new Types.ObjectId(source), phoneModel: { $in: ids } } },
+        { $sort: { recordedAt: -1 } },
+        {
+          $group: {
+            _id: { phoneModel: '$phoneModel', colour: '$colour', storageGb: '$storageGb' },
+            previousPrice: { $first: '$previousPrice' },
+            changedAt: { $first: '$recordedAt' },
+          },
+        },
+      ]),
+    ]);
+
+    const key = (m: unknown, c: unknown, g: unknown) => `${String(m)}|${c ?? ''}|${g ?? ''}`;
+    const moves = new Map(lastMoves.map((x: any) => [key(x._id.phoneModel, x._id.colour, x._id.storageGb), x]));
+    const byModel = new Map<string, any[]>();
+    for (const row of rows as any[]) {
+      const k = String(row.phoneModel);
+      const move = moves.get(key(row.phoneModel, row.colour, row.storageGb));
+      const list = byModel.get(k) ?? [];
+      list.push({
+        colour: row.colour ?? null,
+        storageGb: row.storageGb ?? null,
+        sellingPrice: row.sellingPrice,
+        previousPrice: move?.previousPrice ?? null,
+        currency: row.currency,
+        note: row.note ?? null,
+        updatedAt: row.updatedAt,
+        updatedBy: row.updatedBy ? { id: String(row.updatedBy._id), name: row.updatedBy.name ?? null, mobile: row.updatedBy.mobile ?? null } : null,
+      });
+      byModel.set(k, list);
+    }
+
+    return {
+      count: models.count,
+      total: models.total,
+      page: models.page,
+      limit: models.limit,
+      models: models.phoneModels.map((m: any) => ({
+        phoneModel: m,
+        prices: (byModel.get(m.id) ?? []).sort(
+          (a, b) => (a.storageGb ?? 0) - (b.storageGb ?? 0) || String(a.colour ?? '').localeCompare(String(b.colour ?? '')),
+        ),
+      })),
+    };
+  }
+
+  /** Every change to the platform's price for one model, newest first, with who made it. */
+  async adminPriceHistory(phoneModelId: string, limit = 50) {
+    const rows = await this.snapshots
+      .find({ distributor: await this.platformSourceId(), phoneModel: phoneModelId })
+      .sort({ recordedAt: -1 })
+      .limit(Math.min(Math.max(limit, 1), 200))
+      .populate('changedBy', 'name mobile')
+      .lean();
+    return {
+      count: rows.length,
+      changes: rows.map((row: any) => ({
+        colour: row.colour ?? null,
+        storageGb: row.storageGb ?? null,
+        price: row.price,
+        previousPrice: row.previousPrice ?? null,
+        currency: row.currency,
+        recordedAt: row.recordedAt,
+        changedBy: row.changedBy ? { id: String(row.changedBy._id), name: row.changedBy.name ?? null, mobile: row.changedBy.mobile ?? null } : null,
+      })),
+    };
   }
 
   /** The admin view of the selling prices the distributors have entered. */

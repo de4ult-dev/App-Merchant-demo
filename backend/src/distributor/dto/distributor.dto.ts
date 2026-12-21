@@ -179,3 +179,32 @@ export class HistoryQueryDto {
   @Max(365)
   days?: number;
 }
+
+export class AdminPriceBoardQueryDto {
+  @ApiPropertyOptional({ example: 'galaxy', description: 'Matches brand, model and aliases.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+
+  @ApiPropertyOptional({ example: 'Samsung' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  brand?: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @ApiPropertyOptional({ default: 20, maximum: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit: number = 20;
+}

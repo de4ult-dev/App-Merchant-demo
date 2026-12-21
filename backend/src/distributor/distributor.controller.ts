@@ -10,6 +10,7 @@ import {
   CreateDistributorDto,
   MarketQueryDto,
   SetSellingPriceDto,
+  AdminPriceBoardQueryDto,
 } from './dto/distributor.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Permissions } from '../common/decorators/permissions.decorator';
@@ -141,5 +142,51 @@ export class MarketPricesController {
   @ApiOperation({ summary: 'Every distributor selling price for one model, cheapest first' })
   one(@Param('phoneModelId', new ParseObjectIdPipe('phoneModelId')) phoneModelId: string) {
     return this.distributor.marketForModel(phoneModelId);
+  }
+}
+
+/**
+ * The platform's own price list: admins with the prices permission set the price of each model
+ * (and of each colour/storage variant). The app's price tab reads it like any other source.
+ */
+@ApiTags('Admin pricing')
+@ApiBearerAuth()
+@Controller('admin/prices')
+@Permissions('prices')
+export class AdminPricesController {
+  constructor(private readonly distributor: DistributorService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'The pricing board: catalog models with the platform price per model and variant' })
+  board(@Query() query: AdminPriceBoardQueryDto) {
+    return this.distributor.adminPriceBoard(query);
+  }
+
+  @Get(':phoneModelId/history')
+  @ApiOperation({ summary: 'Every change to the platform price of one model, with the admin who made it' })
+  history(@Param('phoneModelId', new ParseObjectIdPipe('phoneModelId')) phoneModelId: string) {
+    return this.distributor.adminPriceHistory(phoneModelId);
+  }
+
+  @Put(':phoneModelId')
+  @ApiOperation({
+    summary: 'Set the platform price of a model, or of one of its variants',
+    description: 'Send colour and/or storageGb for a variant; omit both for the model price. Followers are notified when it moves.',
+  })
+  set(
+    @CurrentUser() user: AuthUser,
+    @Param('phoneModelId', new ParseObjectIdPipe('phoneModelId')) phoneModelId: string,
+    @Body() dto: SetSellingPriceDto,
+  ) {
+    return this.distributor.adminSetPrice(user, phoneModelId, dto);
+  }
+
+  @Delete(':phoneModelId')
+  @ApiOperation({ summary: 'Remove the platform price of a model or of one variant' })
+  remove(
+    @Param('phoneModelId', new ParseObjectIdPipe('phoneModelId')) phoneModelId: string,
+    @Query() query: SellingPriceVariantQueryDto,
+  ) {
+    return this.distributor.adminRemovePrice(phoneModelId, query);
   }
 }
