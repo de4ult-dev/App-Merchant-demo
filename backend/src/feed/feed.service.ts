@@ -11,6 +11,7 @@ import { badRequest, notFound } from '../common/api-error';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Inject } from '@nestjs/common';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
+import { assertAcceptedImage, toWebp } from '../storage/image';
 import { DistributorService } from '../distributor/distributor.service';
 import { CatalogService } from '../catalog/catalog.service';
 import {
@@ -68,6 +69,14 @@ export class FeedService {
     private readonly distributor: DistributorService,
     private readonly catalog: CatalogService,
   ) {}
+
+  /** A cover photo for an article, stored as WebP and readable by anyone signed in. */
+  async uploadCover(adminId: string, buffer: Buffer, mimeType: string) {
+    assertAcceptedImage(buffer, mimeType);
+    const image = await toWebp(buffer, mimeType);
+    const stored = await this.storage.put({ buffer: image.buffer, mimeType: image.mimeType, prefix: 'cover', ownerId: adminId });
+    return { key: stored.key, url: this.storage.url(stored.key) };
+  }
 
   setPublisher(publisher: FeedPublisher | null): void {
     this.publisher = publisher;
