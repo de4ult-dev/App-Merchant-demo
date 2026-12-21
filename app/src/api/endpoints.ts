@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 
+import { preparePhoto } from "../lib/media";
 import { api } from "./client";
 import type {
   ApplyMerchant, Attachment, AuthTokens, ChangesPage, Chat, ChatHistory, ChatsList, ClosePost, Compare, Following,
@@ -51,8 +52,19 @@ export const merchants = {
   me: () => api<MyMerchant>("/merchants/me"),
   apply: (body: ApplyMerchant) => api<{ merchant: MyMerchant["merchant"] }>("/merchants/apply", { method: "POST", body }),
   update: (body: Partial<ApplyMerchant>) => api<{ merchant: MyMerchant["merchant"]; sentBackToReview: boolean }>("/merchants/me", { method: "PATCH", body }),
-  upload: async (kind: "registry-photo" | "national-id" | "logo", img: PickedImage) =>
-    api<{ merchant: MyMerchant["merchant"] }>(`/merchants/me/${kind}`, { method: "POST", form: await imageForm(img) }),
+  /**
+   * The registry, ID and logo photos go the same way as chat photos: shrunk, then sent as base64
+   * JSON. Multipart from a phone dies as a "network error" for some picked files (see uploadChatFile).
+   */
+  upload: async (kind: "registry-photo" | "national-id" | "logo", picked: PickedImage) => {
+    const img = await preparePhoto(picked);
+    return img.base64
+      ? api<{ merchant: MyMerchant["merchant"] }>(`/merchants/me/${kind}`, {
+          method: "POST",
+          body: { data: img.base64, mimeType: img.type, name: img.name },
+        })
+      : api<{ merchant: MyMerchant["merchant"] }>(`/merchants/me/${kind}`, { method: "POST", form: await imageForm(img) });
+  },
   counters: () => api<Counters>("/merchants/me/counters"),
   settings: (body: { language?: "ar" | "en"; notifications?: Partial<NotificationSettings> }) =>
     api<{ merchant: MyMerchant["merchant"] }>("/merchants/me/settings", { method: "PATCH", body }),
