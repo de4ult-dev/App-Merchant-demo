@@ -163,7 +163,8 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     }
 
     try {
-      await socket.join(roomFor(chatId));
+      // Join only after send() has checked this user is in the chat: joining first let anyone
+      // listen to any chat by sending one message that failed.
       const { payload: messagePayload } = await this.chats.send(
         chatId,
         user.id,
@@ -171,6 +172,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         Array.isArray(payload?.attachments) ? payload.attachments : undefined,
         typeof payload?.replyTo === 'string' ? payload.replyTo : undefined,
       );
+      await socket.join(roomFor(chatId));
       return {
         ok: true,
         clientId: payload?.clientId ?? null,
@@ -229,13 +231,14 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   ) {
     const user = socket.data.user as SocketUser;
     try {
-      await socket.join(groupRoom(MERCHANT_GROUP));
+      // Same rule as private chats: the room is joined only once send() has allowed this user.
       const { message } = await this.groups.send(
         this.asAuthUser(user),
         String(payload?.body ?? ''),
         Array.isArray(payload?.attachments) ? payload.attachments : undefined,
         typeof payload?.replyTo === 'string' ? payload.replyTo : undefined,
       );
+      await socket.join(groupRoom(MERCHANT_GROUP));
       return { ok: true, clientId: payload?.clientId ?? null, message };
     } catch (error: any) {
       return {
@@ -248,6 +251,8 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   @SubscribeMessage('group:typing')
   async onGroupTyping(@ConnectedSocket() socket: Socket) {
     const user = socket.data.user as SocketUser;
+    // Only someone already in the room (who passed group:join) may say they're typing in it.
+    if (!socket.rooms.has(groupRoom(MERCHANT_GROUP))) return undefined;
     socket.to(groupRoom(MERCHANT_GROUP)).emit('group:typing', {
       groupId: MERCHANT_GROUP,
       userId: user.id,
@@ -272,6 +277,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     const chatId = String(payload?.chatId ?? '');
     if (!OBJECT_ID.test(chatId)) return undefined;
     const user = socket.data.user as SocketUser;
+    if (!socket.rooms.has(roomFor(chatId))) return undefined;
     socket.to(roomFor(chatId)).emit('chat:typing', {
       chatId,
       userId: user.id,

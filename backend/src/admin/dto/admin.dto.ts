@@ -23,6 +23,15 @@ export class ListMerchantsQueryDto {
   @IsIn([...MERCHANT_STATUSES, 'all'])
   status?: string;
 
+  @ApiPropertyOptional({
+    example: 'كريم',
+    description: 'Matches the shop or contact name, area, governorate, registry number, or the mobile (3+ digits).',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @Type(() => Number)

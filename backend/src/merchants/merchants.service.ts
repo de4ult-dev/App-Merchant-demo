@@ -353,7 +353,7 @@ export class MerchantsService {
 
   // --- admin side ---
 
-  async listForAdmin(query: { status?: string; page: number; limit: number }) {
+  async listForAdmin(query: { status?: string; q?: string; page: number; limit: number }) {
     const status = query.status ?? 'under_review';
     if (status !== 'all' && !(MERCHANT_STATUSES as readonly string[]).includes(status)) {
       throw badRequest('VALIDATION_ERROR', 'Invalid request input', [
@@ -362,6 +362,26 @@ export class MerchantsService {
     }
     const filter: Record<string, unknown> = {};
     if (status !== 'all') filter.status = status;
+
+    const q = (query.q ?? '').trim();
+    if (q) {
+      const term = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const or: Record<string, unknown>[] = [
+        { shopNameAr: term },
+        { shopNameEn: term },
+        { contactName: term },
+        { area: term },
+        { governorate: term },
+        { commercialRegistryNumber: term },
+      ];
+      // 0101234 and +20101234 are the same digits once the leading 0 or +20 is dropped.
+      const digits = q.replace(/\D/g, '').replace(/^(20|0)/, '');
+      if (digits.length >= 3) {
+        const people = await this.users.find({ mobile: new RegExp(digits) }).select('_id').limit(200).lean();
+        if (people.length) or.push({ user: { $in: people.map((p) => p._id) } });
+      }
+      filter.$or = or;
+    }
 
     const [rows, total] = await Promise.all([
       this.profiles
@@ -379,6 +399,28 @@ export class MerchantsService {
       page: query.page,
       limit: query.limit,
       merchants: await Promise.all(rows.map((row) => this.serialize(row))),
+    };
+  }
+
+  /**
+   * The numbers on the dashboard home: merchants by status, and the market's last 24 hours.
+   * Counts only, so it stays cheap enough to refresh every minute.
+   */
+  async statsForAdmin() {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const [byStatus, openPosts, postsToday, chatsToday, soldWeek] = await Promise.all([
+      this.profiles.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+      this.posts.countDocuments({ status: 'open' }),
+      this.posts.countDocuments({ createdAt: { $gte: since } }),
+      this.chats.countDocuments({ createdAt: { $gte: since } }),
+      this.posts.countDocuments({ status: 'closed', outcome: 'sold', updatedAt: { $gte: week } }),
+    ]);
+    const merchants: Record<string, number> = { under_review: 0, approved: 0, rejected: 0, suspended: 0 };
+    for (const row of byStatus as { _id: string; n: number }[]) if (row._id in merchants) merchants[row._id] = row.n;
+    return {
+      merchants,
+      market: { openPosts, postsLast24h: postsToday, chatsLast24h: chatsToday, soldLast7d: soldWeek },
     };
   }
 
