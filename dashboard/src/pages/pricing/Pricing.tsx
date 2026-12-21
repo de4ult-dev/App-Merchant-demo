@@ -1,0 +1,334 @@
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Card, Drawer, Empty, Flex, Input, InputNumber, Select, Space, Table, Timeline, Tooltip, Typography } from "antd";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { catalog, pricing } from "../../api/endpoints";
+import type { PhoneModel, PlatformPrice } from "../../api/types";
+import type { Lang } from "../../i18n";
+import { ago, localMobile, when } from "../../lib/format";
+import { colors } from "../../theme";
+import { ErrorState, errorText } from "../../ui/ErrorState";
+import { PageHeader } from "../../ui/PageHeader";
+
+const PAGE = 20;
+type Row = { phoneModel: PhoneModel; prices: PlatformPrice[] };
+const money = (n: number) => n.toLocaleString("en-US");
+const isModelLevel = (p: PlatformPrice) => p.colour === null && p.storageGb === null;
+const variantLabel = (p: { colour: string | null; storageGb: number | null }) => [p.storageGb ? `${p.storageGb}GB` : null, p.colour].filter(Boolean).join(" · ");
+
+/** Pricing: the platform's price per model (and per colour/storage variant), entered by admins with the prices permission. */
+export function Pricing() {
+  const { t } = useTranslation();
+  const [search, setSearch] = useState("");
+  const [term, setTerm] = useState("");
+  const [brand, setBrand] = useState<string | undefined>();
+  const [page, setPage] = useState(1);
+  const [historyFor, setHistoryFor] = useState<PhoneModel | null>(null);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setTerm(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [search]);
+
+  const brands = useQuery({ queryKey: ["catalog", "brands"], queryFn: catalog.brands, staleTime: 5 * 60_000 });
+  const q = useQuery({
+    queryKey: ["pricing", "board", term, brand, page],
+    queryFn: () => pricing.board({ q: term || undefined, brand, page, limit: PAGE }),
+    placeholderData: (prev) => prev,
+  });
+  const rows = q.data?.models ?? [];
+  const priced = rows.filter((r) => r.prices.length).length;
+
+  return (
+    <>
+      <PageHeader title={t("pricing.title")} sub={t("pricing.sub")} />
+      <Card styles={{ body: { padding: 0 } }}>
+        <Flex gap={12} wrap align="center" style={{ padding: 16, borderBottom: `1px solid ${colors.border}` }}>
+          <Input allowClear prefix={<SearchOutlined />} placeholder={t("pricing.search")} value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 320, maxWidth: "100%" }} />
+          <Select
+            allowClear
+            placeholder={t("catalog.allBrands")}
+            value={brand}
+            onChange={(v) => {
+              setBrand(v);
+              setPage(1);
+            }}
+            options={(brands.data ?? []).map((b) => ({ value: b, label: b }))}
+            style={{ width: 200 }}
+          />
+          <div style={{ flex: 1 }} />
+          {rows.length ? <Typography.Text type="secondary">{t("pricing.priced", { n: priced, of: rows.length })}</Typography.Text> : null}
+        </Flex>
+        {q.isError ? (
+          <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        ) : (
+          <Table<Row>
+            rowKey={(r) => r.phoneModel.id}
+            loading={q.isFetching && !q.data}
+            dataSource={rows}
+            scroll={{ x: 980 }}
+            pagination={{ current: page, pageSize: PAGE, total: q.data?.total ?? 0, onChange: setPage, hideOnSinglePage: true, showSizeChanger: false, showTotal: (n) => t("catalog.total", { n }) }}
+            expandable={{
+              expandedRowRender: (r) => <Variants row={r} />,
+              rowExpandable: () => true,
+            }}
+            columns={[
+              {
+                title: t("pricing.model"),
+                key: "model",
+                render: (_, r) => (
+                  <div dir="ltr" style={{ textAlign: "start" }}>
+                    <div style={{ fontWeight: 600 }}>{r.phoneModel.brand} {r.phoneModel.model}</div>
+                    <Typography.Text type="secondary" style={{ fontSize: 13 }} className="num">
+                      {r.phoneModel.specs.storageOptionsGb.map((g) => `${g}GB`).join(" / ")}
+                    </Typography.Text>
+                  </div>
+                ),
+              },
+              { title: t("pricing.price"), key: "price", width: 300, render: (_, r) => <PriceCell row={r} /> },
+              { title: t("pricing.change"), key: "change", render: (_, r) => <ChangeCell price={r.prices.find(isModelLevel)} /> },
+              { title: t("pricing.by"), key: "by", render: (_, r) => <ByCell price={r.prices.find(isModelLevel) ?? r.prices[0]} /> },
+              {
+                key: "history",
+                width: 60,
+                render: (_, r) => (
+                  <Tooltip title={t("pricing.history")}>
+                    <Button type="text" icon={<HistoryOutlined />} aria-label={t("pricing.history")} onClick={() => setHistoryFor(r.phoneModel)} />
+                  </Tooltip>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Card>
+      <HistoryDrawer model={historyFor} onClose={() => setHistoryFor(null)} />
+    </>
+  );
+}
+
+/** Save a price, asking first when it moves more than 20% (a likely typo: one zero too many or too few). */
+function useSavePrice(modelId: string) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const { message, modal } = App.useApp();
+  const m = useMutation({
+    mutationFn: (v: { sellingPrice: number; colour?: string | null; storageGb?: number | null }) => pricing.set(modelId, v),
+    onSuccess: () => {
+      message.success(t("pricing.saved"));
+      qc.invalidateQueries({ queryKey: ["pricing"] });
+    },
+    onError: (e) => message.error(errorText(e, t)),
+  });
+  const save = (v: { sellingPrice: number; colour?: string | null; storageGb?: number | null }, current?: number) => {
+    if (!Number.isFinite(v.sellingPrice) || v.sellingPrice <= 0) return message.error(t("pricing.tooLow"));
+    if (current && Math.abs(v.sellingPrice - current) / current > 0.2) {
+      modal.confirm({
+        title: t("pricing.bigMove"),
+        content: `${money(current)} → ${money(v.sellingPrice)} ${t("pricing.egp")}`,
+        okText: t("pricing.save"),
+        cancelText: t("common.cancel"),
+        onOk: () => m.mutateAsync(v).catch(() => undefined),
+      });
+    } else m.mutate(v);
+  };
+  return { save, pending: m.isPending };
+}
+
+function PriceCell({ row }: { row: Row }) {
+  const { t } = useTranslation();
+  const current = row.prices.find(isModelLevel);
+  const [value, setValue] = useState<number | null>(current?.sellingPrice ?? null);
+  const { save, pending } = useSavePrice(row.phoneModel.id);
+  useEffect(() => setValue(current?.sellingPrice ?? null), [current?.sellingPrice]);
+  const dirty = value !== null && value !== (current?.sellingPrice ?? null);
+  const variants = row.prices.filter((p) => !isModelLevel(p));
+
+  return (
+    <div>
+      <Space.Compact>
+        <InputNumber<number>
+          className="num"
+          value={value}
+          min={1}
+          step={50}
+          placeholder={t("pricing.noPrice")}
+          formatter={(v) => (v ? Number(v).toLocaleString("en-US") : "")}
+          parser={(v) => Number(String(v ?? "").replace(/[^\d.]/g, ""))}
+          onChange={(v) => setValue(v)}
+          onPressEnter={() => dirty && value && save({ sellingPrice: value }, current?.sellingPrice)}
+          addonAfter={t("pricing.egp")}
+          style={{ width: 190, direction: "ltr" }}
+          aria-label={t("pricing.modelPrice")}
+        />
+        <Button type={dirty ? "primary" : "default"} disabled={!dirty} loading={pending} onClick={() => value && save({ sellingPrice: value }, current?.sellingPrice)}>
+          {current ? t("pricing.save") : t("pricing.setPrice")}
+        </Button>
+      </Space.Compact>
+      {variants.length ? (
+        <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
+          + {variants.length} {t("pricing.variants")}
+        </Typography.Text>
+      ) : null}
+    </div>
+  );
+}
+
+function ChangeCell({ price }: { price?: PlatformPrice }) {
+  if (!price || price.previousPrice === null || price.previousPrice === price.sellingPrice) return <Typography.Text type="secondary">—</Typography.Text>;
+  const diff = price.sellingPrice - price.previousPrice;
+  const up = diff > 0;
+  return (
+    <span
+      className="num"
+      style={{
+        display: "inline-flex", alignItems: "center", gap: 4, padding: "0 8px", borderRadius: 6, fontWeight: 600, direction: "ltr",
+        color: up ? "#b93815" : colors.success, background: up ? "#fdece6" : colors.successSoft,
+      }}
+    >
+      {up ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
+      {up ? "+" : "−"}
+      {money(Math.abs(diff))}
+    </span>
+  );
+}
+
+function ByCell({ price }: { price?: PlatformPrice }) {
+  const { i18n } = useTranslation();
+  const lang = i18n.language as Lang;
+  if (!price) return <Typography.Text type="secondary">—</Typography.Text>;
+  return (
+    <div>
+      <div>{price.updatedBy?.name ?? localMobile(price.updatedBy?.mobile) ?? "—"}</div>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }} title={when(price.updatedAt, lang)}>{ago(price.updatedAt, lang)}</Typography.Text>
+    </div>
+  );
+}
+
+/** Prices for single variants (colour and/or storage), under the model row. */
+function Variants({ row }: { row: Row }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const { save, pending } = useSavePrice(row.phoneModel.id);
+  const [colour, setColour] = useState<string | null>(null);
+  const [storage, setStorage] = useState<number | null>(null);
+  const [price, setPrice] = useState<number | null>(null);
+  const variants = row.prices.filter((p) => !isModelLevel(p));
+
+  const remove = useMutation({
+    mutationFn: (p: PlatformPrice) => pricing.remove(row.phoneModel.id, { colour: p.colour, storageGb: p.storageGb }),
+    onSuccess: () => {
+      message.success(t("pricing.removed"));
+      qc.invalidateQueries({ queryKey: ["pricing"] });
+    },
+    onError: (e) => message.error(errorText(e, t)),
+  });
+
+  const existing = variants.find((v) => v.colour === colour && v.storageGb === storage);
+  return (
+    <div style={{ padding: "4px 8px" }}>
+      <Typography.Text strong>{t("pricing.variants")}</Typography.Text>
+      {variants.length ? (
+        <Flex vertical gap={6} style={{ margin: "8px 0 12px" }}>
+          {variants.map((v) => (
+            <Flex key={`${v.colour}|${v.storageGb}`} align="center" gap={12} wrap>
+              <span style={{ minWidth: 160 }}><bdi>{variantLabel(v)}</bdi></span>
+              <span className="num" style={{ fontWeight: 600, minWidth: 110 }}>{money(v.sellingPrice)} {t("pricing.egp")}</span>
+              <ChangeCell price={v} />
+              <ByCell price={v} />
+              <Button type="text" danger size="small" icon={<DeleteOutlined />} aria-label={t("pricing.removeVariant")} loading={remove.isPending} onClick={() => remove.mutate(v)} />
+            </Flex>
+          ))}
+        </Flex>
+      ) : (
+        <div style={{ height: 8 }} />
+      )}
+      <Flex gap={8} wrap align="center">
+        <Typography.Text type="secondary">{t("pricing.addVariant")}:</Typography.Text>
+        <Select
+          allowClear
+          placeholder={t("pricing.anyStorage")}
+          value={storage ?? undefined}
+          onChange={(v) => setStorage(v ?? null)}
+          options={row.phoneModel.specs.storageOptionsGb.map((g) => ({ value: g, label: `${g}GB` }))}
+          style={{ width: 140 }}
+        />
+        <Select
+          allowClear
+          placeholder={t("pricing.anyColour")}
+          value={colour ?? undefined}
+          onChange={(v) => setColour(v ?? null)}
+          options={row.phoneModel.colours.map((c) => ({ value: c, label: c }))}
+          style={{ width: 140 }}
+        />
+        <InputNumber<number>
+          className="num"
+          value={price}
+          min={1}
+          step={50}
+          placeholder={existing ? money(existing.sellingPrice) : t("pricing.price")}
+          formatter={(v) => (v ? Number(v).toLocaleString("en-US") : "")}
+          parser={(v) => Number(String(v ?? "").replace(/[^\d.]/g, ""))}
+          onChange={(v) => setPrice(v)}
+          style={{ width: 160, direction: "ltr" }}
+        />
+        <Button
+          icon={<PlusOutlined />}
+          disabled={!price || (colour === null && storage === null)}
+          loading={pending}
+          onClick={() => {
+            if (!price) return;
+            save({ sellingPrice: price, colour, storageGb: storage }, existing?.sellingPrice);
+            setPrice(null);
+          }}
+        >
+          {t("pricing.save")}
+        </Button>
+      </Flex>
+    </div>
+  );
+}
+
+function HistoryDrawer({ model, onClose }: { model: PhoneModel | null; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language as Lang;
+  const q = useQuery({ queryKey: ["pricing", "history", model?.id], queryFn: () => pricing.history(model!.id), enabled: !!model });
+  return (
+    <Drawer
+      open={!!model}
+      onClose={onClose}
+      size={460}
+      placement={lang === "ar" ? "left" : "right"}
+      title={model ? <span dir="ltr">{t("pricing.history")} · {model.brand} {model.model}</span> : null}
+      destroyOnHidden
+    >
+      {q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : null}
+      {q.data && !q.data.changes.length ? <Empty description={t("pricing.noHistory")} /> : null}
+      <Timeline
+        items={(q.data?.changes ?? []).map((c) => {
+          const up = c.previousPrice !== null && c.price > c.previousPrice;
+          return {
+            color: c.previousPrice === null ? "blue" : up ? "red" : "green",
+            children: (
+              <div>
+                <div className="num" style={{ fontWeight: 600 }}>
+                  {c.previousPrice !== null ? <span style={{ color: colors.inkMuted, textDecoration: "line-through", marginInlineEnd: 8 }}>{money(c.previousPrice)}</span> : null}
+                  {money(c.price)} {t("pricing.egp")}
+                </div>
+                {c.colour || c.storageGb ? <div><bdi>{variantLabel(c)}</bdi></div> : null}
+                <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                  {when(c.recordedAt, lang)} · {c.changedBy?.name ?? localMobile(c.changedBy?.mobile)}
+                </Typography.Text>
+              </div>
+            ),
+          };
+        })}
+      />
+    </Drawer>
+  );
+}
