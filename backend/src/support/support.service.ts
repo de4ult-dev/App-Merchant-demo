@@ -4,6 +4,7 @@ import { Model, Types } from 'mongoose';
 
 import { SupportMessage, SupportMessageDocument } from '../schemas/support-message.schema';
 import { User, UserDocument } from '../schemas/user.schema';
+import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -23,6 +24,7 @@ export class SupportService {
     @InjectModel(SupportMessage.name)
     private readonly messages: Model<SupportMessageDocument>,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
+    @InjectModel(MerchantProfile.name) private readonly profiles: Model<MerchantProfileDocument>,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -62,6 +64,9 @@ export class SupportService {
       ? await this.users.find({ _id: { $in: ids } }).select('name mobile role').lean()
       : [];
     const byId = new Map((people as any[]).map((person) => [String(person._id), person]));
+    // The merchant page in the dashboard is keyed by the profile id, not the account id.
+    const profiles = ids.length ? await this.profiles.find({ user: { $in: ids } }).select('_id user displayName shopNameAr status').lean() : [];
+    const profileOf = new Map((profiles as any[]).map((p) => [String(p.user), p]));
 
     return {
       count: rows.length,
@@ -69,6 +74,9 @@ export class SupportService {
         userId: String(row._id),
         name: byId.get(String(row._id))?.name ?? null,
         mobile: byId.get(String(row._id))?.mobile ?? null,
+        merchantId: profileOf.has(String(row._id)) ? String(profileOf.get(String(row._id))._id) : null,
+        shopName: profileOf.get(String(row._id))?.shopNameAr || null,
+        merchantStatus: profileOf.get(String(row._id))?.status ?? null,
         lastMessage: row.lastBody,
         lastFrom: row.lastFrom,
         lastAt: row.lastAt,

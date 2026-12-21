@@ -1,4 +1,4 @@
-import { SearchOutlined, SendOutlined, UserOutlined } from "@ant-design/icons";
+import { SearchOutlined, SendOutlined, ShopOutlined, UserOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Avatar, Badge, Button, Card, Col, Empty, Flex, Grid, Input, List, Row, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -66,7 +66,7 @@ export function SupportInbox() {
                           avatar={<Badge dot={awaiting} color={colors.accent}><Avatar style={{ background: colors.primarySoft, color: colors.primary }} icon={<UserOutlined />} /></Badge>}
                           title={
                             <Flex justify="space-between" gap={8}>
-                              <span style={{ fontWeight: awaiting ? 700 : 500 }}>{x.name ?? localMobile(x.mobile)}</span>
+                              <span style={{ fontWeight: awaiting ? 700 : 500 }}>{x.shopName ?? x.name ?? localMobile(x.mobile)}</span>
                               <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{ago(x.lastAt, lang)}</Typography.Text>
                             </Flex>
                           }
@@ -91,7 +91,8 @@ export function SupportInbox() {
               <Thread
                 key={userId}
                 userId={userId}
-                title={current?.name ?? localMobile(current?.mobile) ?? ""}
+                merchantId={current?.merchantId ?? null}
+                title={current?.shopName ?? current?.name ?? localMobile(current?.mobile) ?? ""}
                 mobile={current?.mobile ?? null}
                 onBack={screens.md ? undefined : () => nav("/support")}
                 lang={lang}
@@ -108,7 +109,8 @@ export function SupportInbox() {
   );
 }
 
-function Thread({ userId, title, mobile, onBack, lang }: { userId: string; title: string; mobile: string | null; onBack?: () => void; lang: Lang }) {
+function Thread({ userId, merchantId, title, mobile, onBack, lang }: { userId: string; merchantId: string | null; title: string; mobile: string | null; onBack?: () => void; lang: Lang }) {
+  const nav = useNavigate();
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { message } = App.useApp();
@@ -150,6 +152,7 @@ function Thread({ userId, title, mobile, onBack, lang }: { userId: string; title
           </div>
         </Flex>
       }
+      extra={merchantId ? <Button icon={<ShopOutlined />} onClick={() => nav(`/merchants/${merchantId}`)}>{t("support.openMerchant")}</Button> : null}
       styles={{ body: { padding: 0, display: "flex", flexDirection: "column", height: "calc(100vh - 320px)", minHeight: 360 } }}
     >
       <div style={{ flex: 1, overflow: "auto", padding: 16, background: "#eef2f6" }}>

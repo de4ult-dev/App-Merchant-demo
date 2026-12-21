@@ -18,6 +18,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { AppConfig } from '../config/app-config';
+import { Base64UploadBody, decodeBase64Upload } from '../storage/base64-upload';
 import { memoryStorage } from 'multer';
 
 import { MerchantsService } from './merchants.service';
@@ -39,7 +41,21 @@ const imageBody = {
 @ApiBearerAuth()
 @Controller('merchants')
 export class MerchantsController {
-  constructor(private readonly merchants: MerchantsService) {}
+  constructor(
+    private readonly merchants: MerchantsService,
+    private readonly config: AppConfig,
+  ) {}
+
+  /**
+   * A photo arrives as multipart field "file", or as JSON {"data": "<base64 or data: URL>",
+   * "mimeType", "name"}: phones fail multipart uploads for some picker files, the same reason the
+   * chat routes take base64.
+   */
+  private photoFrom(file?: UploadedImage, body?: Base64UploadBody): UploadedImage {
+    if (file) return file;
+    const decoded = decodeBase64Upload(body, this.config.storage.maxUploadBytes);
+    return { buffer: decoded.buffer, mimetype: decoded.mimetype, size: decoded.buffer.length, originalname: decoded.originalname };
+  }
 
   @Post('apply')
   @ApiOperation({
@@ -93,11 +109,11 @@ export class MerchantsController {
   @ApiOperation({
     summary: 'Upload the commercial registry photo',
     description:
-      'The document a merchant with a shop is reviewed on. Readable by its owner and by ' +
+      'The document a merchant with a shop is reviewed on. Multipart "file" or JSON {data (base64), mimeType, name}. Readable by its owner and by ' +
       'merchant reviewers, never by another merchant.',
   })
-  registryPhoto(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage) {
-    return this.merchants.setRegistryPhoto(user.id, file);
+  registryPhoto(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage, @Body() body?: Base64UploadBody) {
+    return this.merchants.setRegistryPhoto(user.id, this.photoFrom(file, body));
   }
 
   @Post('me/national-id')
@@ -112,8 +128,8 @@ export class MerchantsController {
       'registry at review. Readable by its owner and by merchant reviewers, never by another ' +
       'merchant. Replacing it on an approved account sends the account back to review.',
   })
-  nationalId(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage) {
-    return this.merchants.setNationalIdPhoto(user.id, file);
+  nationalId(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage, @Body() body?: Base64UploadBody) {
+    return this.merchants.setNationalIdPhoto(user.id, this.photoFrom(file, body));
   }
 
   @Post('me/logo')
@@ -122,8 +138,8 @@ export class MerchantsController {
   @ApiConsumes('multipart/form-data')
   @ApiBody(imageBody)
   @ApiOperation({ summary: 'Upload the shop logo' })
-  logo(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage) {
-    return this.merchants.setLogo(user.id, file);
+  logo(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage, @Body() body?: Base64UploadBody) {
+    return this.merchants.setLogo(user.id, this.photoFrom(file, body));
   }
 
   @Post('me/photos')
@@ -132,8 +148,8 @@ export class MerchantsController {
   @ApiConsumes('multipart/form-data')
   @ApiBody(imageBody)
   @ApiOperation({ summary: 'Add a shop photo (up to 5)' })
-  photo(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage) {
-    return this.merchants.addShopPhoto(user.id, file);
+  photo(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage, @Body() body?: Base64UploadBody) {
+    return this.merchants.addShopPhoto(user.id, this.photoFrom(file, body));
   }
 
   @Delete('me/photos')

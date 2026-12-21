@@ -62,7 +62,7 @@ export interface MerchantPage {
 }
 
 /** support/support.service.ts */
-export interface SupportThread {
+export interface SupportThread extends Partial<SupportThreadMerchant> {
   userId: string;
   name: string | null;
   mobile: string | null;
@@ -75,5 +75,125 @@ export interface SupportMessage {
   id: string;
   from: "merchant" | "support";
   body: string;
+  createdAt: string;
+}
+
+/** support threads also carry the merchant profile (0042) */
+export interface SupportThreadMerchant {
+  merchantId: string | null;
+  shopName: string | null;
+  merchantStatus: MerchantStatus | null;
+}
+
+/** admin/admin.service.ts → stats() (0042) */
+export interface Stats {
+  merchants: Record<MerchantStatus, number>;
+  market: { openPosts: number; postsLast24h: number; chatsLast24h: number; soldLast7d: number };
+}
+
+/** catalog/catalog.service.ts → serialize() */
+export interface PhoneModel {
+  id: string;
+  brand: string;
+  model: string;
+  aliases: string[];
+  releaseYear: number | null;
+  colours: string[];
+  specs: {
+    screen: string | null;
+    chipset: string | null;
+    ramGb: number | null;
+    storageOptionsGb: number[];
+    batteryMah: number | null;
+    mainCamera: string | null;
+    os: string | null;
+    network: string | null;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+export interface PhoneModelPage {
+  count: number;
+  total: number;
+  page: number;
+  limit: number;
+  phoneModels: PhoneModel[];
+}
+export type PhoneModelInput = {
+  brand: string;
+  model: string;
+  aliases: string[];
+  releaseYear?: number | null;
+  colours: string[];
+  specs: Partial<Omit<PhoneModel["specs"], "ramGb" | "batteryMah">> & { ramGb?: number | null; batteryMah?: number | null };
+};
+
+/** distributor.service.ts → adminPriceBoard() (0040) */
+export interface Person {
+  id: string;
+  name: string | null;
+  mobile: string | null;
+}
+export interface PlatformPrice {
+  colour: string | null;
+  storageGb: number | null;
+  sellingPrice: number;
+  previousPrice: number | null;
+  currency: string;
+  note: string | null;
+  updatedAt: string;
+  updatedBy: Person | null;
+}
+export interface PriceBoard {
+  count: number;
+  total: number;
+  page: number;
+  limit: number;
+  models: { phoneModel: PhoneModel; prices: PlatformPrice[] }[];
+}
+export interface PriceChange {
+  colour: string | null;
+  storageGb: number | null;
+  price: number;
+  previousPrice: number | null;
+  currency: string;
+  recordedAt: string;
+  changedBy: Person | null;
+}
+
+/** feed/feed.service.ts → serialize() (admin) */
+export type NewsCategory = "releases" | "market" | "rules" | "tips";
+export const NEWS_CATEGORIES: NewsCategory[] = ["releases", "market", "rules", "tips"];
+export type NewsAudience = "all" | "merchants" | "users";
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  category: NewsCategory;
+  coverKey: string | null;
+  readMinutes: number;
+  models: string[];
+  audience: NewsAudience;
+  status: "draft" | "published";
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface AnnouncementInput {
+  title: string;
+  body: string;
+  category: NewsCategory;
+  audience: NewsAudience;
+  coverKey?: string | null;
+  models: string[];
+}
+
+/** admin/admin.service.ts → listAdmins() */
+export interface AdminAccount {
+  id: string;
+  name: string | null;
+  mobile: string;
+  role: "admin" | "super_admin";
+  permissions: Permission[];
   createdAt: string;
 }

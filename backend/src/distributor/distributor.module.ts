@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 
 import {
   AdminDistributorController,
+  AdminPricesController,
   DistributorController,
   MarketPricesController,
 } from './distributor.controller';
@@ -23,7 +24,7 @@ import { User, UserSchema } from '../schemas/user.schema';
       { name: User.name, schema: UserSchema },
     ]),
   ],
-  controllers: [DistributorController, AdminDistributorController, MarketPricesController],
+  controllers: [DistributorController, AdminDistributorController, AdminPricesController, MarketPricesController],
   providers: [DistributorService],
   exports: [DistributorService],
 })

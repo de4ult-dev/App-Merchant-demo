@@ -97,7 +97,7 @@ export function Login() {
             <Form.Item label={t("login.mobile")}>
               <Input
                 size="large"
-                dir="ltr"
+                style={{ direction: "ltr" }}
                 inputMode="numeric"
                 autoFocus
                 placeholder={t("login.mobilePh")}

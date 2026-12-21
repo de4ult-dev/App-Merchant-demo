@@ -14,6 +14,10 @@ import { MerchantDetail } from "./pages/merchants/MerchantDetail";
 import { MerchantsList } from "./pages/merchants/MerchantsList";
 import { NotFound, RequirePermission } from "./pages/Guards";
 import { SupportInbox } from "./pages/support/SupportInbox";
+import { Admins } from "./pages/admins/Admins";
+import { Catalog } from "./pages/catalog/Catalog";
+import { News } from "./pages/news/News";
+import { Pricing } from "./pages/pricing/Pricing";
 import { AuthProvider, useAuth } from "./state/auth";
 import { theme } from "./theme";
 import { Splash } from "./ui/Splash";
@@ -52,6 +56,15 @@ const router = createBrowserRouter([
           { path: "support/:userId", element: <SupportInbox /> },
         ],
       },
+      {
+        element: <RequirePermission perm="prices" />,
+        children: [
+          { path: "pricing", element: <Pricing /> },
+          { path: "catalog", element: <Catalog /> },
+        ],
+      },
+      { element: <RequirePermission perm="announcements" />, children: [{ path: "news", element: <News /> }] },
+      { path: "admins", element: <Admins /> },
       { path: "*", element: <NotFound /> },
     ],
   },

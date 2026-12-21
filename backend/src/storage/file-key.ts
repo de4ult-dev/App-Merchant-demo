@@ -1,10 +1,10 @@
 import { badRequest } from '../common/api-error';
 
-export const STORAGE_PREFIXES = ['registry', 'identity', 'logo', 'shop', 'chat'] as const;
+export const STORAGE_PREFIXES = ['registry', 'identity', 'logo', 'shop', 'chat', 'cover'] as const;
 export type StoragePrefix = (typeof STORAGE_PREFIXES)[number];
 
 const KEY_PATTERN =
-  /^(registry|identity|logo|shop|chat)\/([a-f0-9]{24})\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp|webm|ogg|m4a|mp3|wav|aac)$/;
+  /^(registry|identity|logo|shop|chat|cover)\/([a-f0-9]{24})\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp|webm|ogg|m4a|mp3|wav|aac)$/;
 
 /** The same shape, for the storage layer to test a key without throwing. */
 export const KEY_SHAPE = KEY_PATTERN;

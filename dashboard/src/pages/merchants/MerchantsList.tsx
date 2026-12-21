@@ -1,7 +1,7 @@
 import { CheckCircleFilled, ExclamationCircleFilled, SearchOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Card, Flex, Input, Segmented, Space, Table, Typography } from "antd";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -16,8 +16,7 @@ import { StatusTag } from "../../ui/StatusTag";
 
 type Filter = MerchantStatus | "all";
 const FILTERS: Filter[] = ["under_review", "approved", "rejected", "suspended", "all"];
-/** The backend lists at most 100 per call and has no search, so the dashboard loads 100 and searches them here. */
-const LIMIT = 100;
+const PAGE = 20;
 
 export function MerchantsList() {
   const { t, i18n } = useTranslation();
@@ -26,23 +25,24 @@ export function MerchantsList() {
   const [params, setParams] = useSearchParams();
   const status = (FILTERS.includes(params.get("status") as Filter) ? params.get("status") : "under_review") as Filter;
   const [search, setSearch] = useState("");
+  const [term, setTerm] = useState("");
+  const [page, setPage] = useState(1);
+
+  // Search on the server (name, area, registry number, mobile), a moment after typing stops.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setTerm(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [search]);
 
   const q = useQuery({
-    queryKey: ["merchants", "list", status, 1, LIMIT],
-    queryFn: () => merchants.list({ status, page: 1, limit: LIMIT }),
+    queryKey: ["merchants", "list", status, term, page, PAGE],
+    queryFn: () => merchants.list({ status, q: term || undefined, page, limit: PAGE }),
+    placeholderData: (prev) => prev,
   });
-
-  const rows = useMemo(() => {
-    const all = q.data?.merchants ?? [];
-    const s = search.trim().toLowerCase();
-    if (!s) return all;
-    const digits = s.replace(/\D/g, "").replace(/^0/, "");
-    return all.filter((m) =>
-      [m.displayName, m.contactName, m.shopNameEn, m.area, m.governorate, m.commercialRegistryNumber]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(s)) || (digits.length >= 3 && (m.account.mobile ?? "").includes(digits)),
-    );
-  }, [q.data, search]);
+  const rows = q.data?.merchants ?? [];
 
   const docCell = (m: Merchant) => {
     const isId = m.identityDocument === "national_id" || (!m.hasShop && m.identityDocument !== "commercial_registry");
@@ -63,7 +63,10 @@ export function MerchantsList() {
         <Flex gap={12} wrap justify="space-between" align="center" style={{ padding: 16, borderBottom: `1px solid ${colors.border}` }}>
           <Segmented<Filter>
             value={status}
-            onChange={(v) => setParams(v === "under_review" ? {} : { status: v })}
+            onChange={(v) => {
+              setPage(1);
+              setParams(v === "under_review" ? {} : { status: v });
+            }}
             options={FILTERS.map((f) => ({ value: f, label: t(`status.${f}`) }))}
           />
           <Input
@@ -82,7 +85,15 @@ export function MerchantsList() {
             rowKey="id"
             loading={q.isLoading}
             dataSource={rows}
-            pagination={{ pageSize: 20, hideOnSinglePage: true, showTotal: (n) => t("merchants.total", { n }) }}
+            pagination={{
+              current: page,
+              pageSize: PAGE,
+              total: q.data?.total ?? 0,
+              onChange: setPage,
+              hideOnSinglePage: true,
+              showSizeChanger: false,
+              showTotal: (n) => t("merchants.total", { n }),
+            }}
             scroll={{ x: 900 }}
             onRow={(m) => ({ onClick: () => nav(`/merchants/${m.id}`), style: { cursor: "pointer" } })}
             columns={[

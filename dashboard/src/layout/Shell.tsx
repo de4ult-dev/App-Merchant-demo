@@ -3,7 +3,7 @@ import {
   ShopOutlined, TeamOutlined, TranslationOutlined, UserOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
-import { Avatar, Badge, Button, Drawer, Dropdown, Flex, Grid, Layout, Menu, Tag, Typography } from "antd";
+import { Avatar, Badge, Button, Drawer, Dropdown, Flex, Grid, Layout, Menu, Typography } from "antd";
 import type { MenuProps } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,51 +38,31 @@ export function Shell() {
   const threads = useQuery({ queryKey: ["support", "threads"], queryFn: support.threads, enabled: reviews, refetchInterval: 30_000 });
   const awaiting = threads.data?.threads.filter((x) => x.lastFrom === "merchant").length ?? 0;
 
-  const soon = (key: string, icon: React.ReactNode, label: string) => ({
-    key,
-    icon,
-    disabled: true,
-    label: (
-      <Flex justify="space-between" align="center" gap={8}>
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
-        <Tag style={{ marginInlineEnd: 0, fontSize: 11, background: colors.primaryTile, color: colors.onPrimaryMuted, borderColor: "transparent" }}>
-          {t("nav.soon")}
-        </Tag>
-      </Flex>
-    ),
-  });
+  const badge = (n: number) => <Badge count={n} color={colors.accent} style={{ color: colors.onAccent, boxShadow: "none" }} />;
+  const row = (label: string, n?: number) => (
+    <Flex justify="space-between" align="center" gap={8}>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
+      {n ? badge(n) : null}
+    </Flex>
+  );
 
+  // Each admin sees only the areas they're responsible for; the super admin sees all of them.
   const items: MenuProps["items"] = [
     { key: "/", icon: <HomeOutlined />, label: t("nav.home") },
     ...(reviews
       ? [
-          {
-            key: "/merchants",
-            icon: <ShopOutlined />,
-            label: (
-              <Flex justify="space-between" align="center">
-                {t("nav.merchants")}
-                <Badge count={pending.data?.total ?? 0} color={colors.accent} style={{ color: colors.onAccent, boxShadow: "none" }} />
-              </Flex>
-            ),
-          },
-          {
-            key: "/support",
-            icon: <MessageOutlined />,
-            label: (
-              <Flex justify="space-between" align="center">
-                {t("nav.support")}
-                <Badge count={awaiting} color={colors.accent} style={{ color: colors.onAccent, boxShadow: "none" }} />
-              </Flex>
-            ),
-          },
+          { key: "/merchants", icon: <ShopOutlined />, label: row(t("nav.merchants"), pending.data?.total) },
+          { key: "/support", icon: <MessageOutlined />, label: row(t("nav.support"), awaiting) },
         ]
       : []),
-    { type: "divider" },
-    soon("catalog", <AppstoreOutlined />, i18n.language === "ar" ? "كتالوج الموبايلات" : "Phone catalog"),
-    soon("prices", <DollarOutlined />, i18n.language === "ar" ? "أسعار الموزعين" : "Distributor prices"),
-    soon("news", <ReadOutlined />, i18n.language === "ar" ? "الأخبار" : "News"),
-    soon("admins", <TeamOutlined />, i18n.language === "ar" ? "الأدمنز والصلاحيات" : "Admins & permissions"),
+    ...(can("prices")
+      ? [
+          { key: "/pricing", icon: <DollarOutlined />, label: t("nav.pricing") },
+          { key: "/catalog", icon: <AppstoreOutlined />, label: t("nav.catalog") },
+        ]
+      : []),
+    ...(can("announcements") ? [{ key: "/news", icon: <ReadOutlined />, label: t("nav.news") }] : []),
+    ...(user?.role === "super_admin" ? [{ type: "divider" as const }, { key: "/admins", icon: <TeamOutlined />, label: t("nav.admins") }] : []),
   ];
 
   const selected = "/" + (loc.pathname.split("/")[1] ?? "");

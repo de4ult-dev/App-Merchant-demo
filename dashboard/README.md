@@ -26,23 +26,26 @@ Any other number signs in to an ordinary account, which the dashboard refuses.
 
 If the backend isn't on `http://localhost:4000`, copy `.env.example` to `.env` and set `VITE_API_URL`.
 
-## Phases
+## Pages
 
-| Phase | Pages | API |
+Each admin sees only the areas their permissions cover; the super admin sees everything.
+
+| Page | Who | API |
 | --- | --- | --- |
-| **1 (this)** | Sign in, Home (11), Merchants: list by status, details with documents, verify / reject / suspend / reinstate, Support inbox | `/auth/*`, `/admin/merchants*`, `/admin/support*` |
-| 2 | Phone catalog, distributor prices | `/admin/phone-models*`, `/admin/distributor-selling-prices` |
-| 3 | News, admins and permissions | `/admin/announcements*`, `/admin/admins*` |
+| Home (11): what waits for review, support threads, the market's last 24 h, shortcuts | Every admin | `/admin/stats`, `/admin/merchants`, `/admin/support` |
+| Merchants: list by status with server search, details with documents, verify / reject / suspend / reinstate | `merchant_reviews` | `/admin/merchants*` |
+| Support inbox, linked to the merchant page | `merchant_reviews` | `/admin/support*` |
+| Pricing: today's price per model and per colour/storage variant, last change, who changed it, history | `prices` | `/admin/prices*` |
+| Phone catalog: add / edit / delete models, aliases, colours, storage and specs | `prices` | `/admin/phone-models*` |
+| News: write, cover image, phones in the story, draft / publish, edit, delete, app preview | `announcements` | `/admin/announcements*` |
+| Admins & permissions: add an admin, change what each one looks after | Super admin | `/admin/admins*` |
 
-Pages show only when the signed-in admin has the permission they need (`merchant_reviews`, `prices`,
-`announcements`); a super admin sees everything. Pages of later phases are in the menu as "Soon".
+**Pricing:** the platform enters the prices; merchants only read them. Every admin's price is saved under one source,
+"سوق موبايل", so the app shows one price per model, and the admin who changed it is recorded. A change of more than
+20% asks for confirmation before it's saved (a missing or extra zero is the usual typo).
 
-## Notes for the backend
+## Notes
 
-- `GET /admin/merchants` has no search and returns at most 100 per call, so the list loads 100 and searches them
-  in the browser. A `q` parameter would let it search everyone.
-- There is no stats endpoint; Home counts by asking the merchant list for one row per status and reading `total`.
-- Verifying needs the identity photo (`MERCHANT_PROFILE_INCOMPLETE` otherwise). The app's registration still uploads
-  that photo as multipart, which fails on phones, so many new sign-ups arrive without it.
-- A support thread has the merchant's user id but not their merchant profile id, so the thread can't link back to
-  the merchant page yet.
+- The brand filters list the brands of the first 50 catalog models (there is no brands endpoint).
+- Removing a phone model doesn't check what still points at it; old offers and prices keep their text without the model.
+- There is no way to remove an admin; taking away all their permissions leaves them unable to do anything.

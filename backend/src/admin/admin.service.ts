@@ -21,9 +21,14 @@ export class AdminService {
   listMerchants(query: ListMerchantsQueryDto) {
     return this.merchants.listForAdmin({
       status: query.status,
+      q: query.q,
       page: query.page ?? 1,
       limit: query.limit ?? 20,
     });
+  }
+
+  stats() {
+    return this.merchants.statsForAdmin();
   }
 
   getMerchant(id: string) {
