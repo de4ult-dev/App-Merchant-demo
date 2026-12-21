@@ -178,35 +178,36 @@ function PriceCell({ row }: { row: Row }) {
   );
 }
 
+/** When the price last moved, and by how much when there is a previous price to compare with. */
 function ChangeCell({ price }: { price?: PlatformPrice }) {
-  if (!price || price.previousPrice === null || price.previousPrice === price.sellingPrice) return <Typography.Text type="secondary">—</Typography.Text>;
-  const diff = price.sellingPrice - price.previousPrice;
+  const { i18n } = useTranslation();
+  const lang = i18n.language as Lang;
+  if (!price) return <Typography.Text type="secondary">—</Typography.Text>;
+  const diff = price.previousPrice === null ? 0 : price.sellingPrice - price.previousPrice;
   const up = diff > 0;
   return (
-    <span
-      className="num"
-      style={{
-        display: "inline-flex", alignItems: "center", gap: 4, padding: "0 8px", borderRadius: 6, fontWeight: 600, direction: "ltr",
-        color: up ? "#b93815" : colors.success, background: up ? "#fdece6" : colors.successSoft,
-      }}
-    >
-      {up ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
-      {up ? "+" : "−"}
-      {money(Math.abs(diff))}
-    </span>
+    <div>
+      {diff ? (
+        <span
+          className="num"
+          style={{
+            display: "inline-flex", alignItems: "center", gap: 4, padding: "0 8px", borderRadius: 6, fontWeight: 600, direction: "ltr",
+            color: up ? "#b93815" : colors.success, background: up ? "#fdece6" : colors.successSoft,
+          }}
+        >
+          {up ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
+          {up ? "+" : "−"}
+          {money(Math.abs(diff))}
+        </span>
+      ) : null}
+      <Typography.Text type="secondary" style={{ fontSize: 12 }} title={when(price.updatedAt, lang)}>{ago(price.updatedAt, lang)}</Typography.Text>
+    </div>
   );
 }
 
 function ByCell({ price }: { price?: PlatformPrice }) {
-  const { i18n } = useTranslation();
-  const lang = i18n.language as Lang;
   if (!price) return <Typography.Text type="secondary">—</Typography.Text>;
-  return (
-    <div>
-      <div>{price.updatedBy?.name ?? localMobile(price.updatedBy?.mobile) ?? "—"}</div>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }} title={when(price.updatedAt, lang)}>{ago(price.updatedAt, lang)}</Typography.Text>
-    </div>
-  );
+  return <div>{price.updatedBy?.name ?? localMobile(price.updatedBy?.mobile) ?? "—"}</div>;
 }
 
 /** Prices for single variants (colour and/or storage), under the model row. */

@@ -57,7 +57,7 @@ export function Admins() {
                   a.role === "super_admin" ? (
                     <Typography.Text type="secondary">{t("admins.superNote")}</Typography.Text>
                   ) : a.permissions.length ? (
-                    <Space size={4} wrap>{a.permissions.map((p) => <Tag key={p} style={{ marginInlineEnd: 0 }}>{t(`perms.${p}`)}</Tag>)}</Space>
+                    <Space size={4} wrap>{a.permissions.filter((p) => PERMISSIONS.includes(p)).map((p) => <Tag key={p} style={{ marginInlineEnd: 0 }}>{t(`perms.${p}`)}</Tag>)}</Space>
                   ) : (
                     <Typography.Text type="danger">{t("admins.noPerms")}</Typography.Text>
                   ),

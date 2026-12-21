@@ -7,6 +7,8 @@ import { MerchantProfileDocument } from '../schemas/merchant-profile.schema';
 import { MerchantsService } from '../merchants/merchants.service';
 import { badRequest, conflict, FieldIssue, notFound } from '../common/api-error';
 import { normalizeMobile } from '../auth/otp/otp.service';
+import { hasPermission } from '../common/constants';
+import { AuthUser } from '../common/decorators/current-user.decorator';
 import { CreateAdminDto, ListMerchantsQueryDto } from './dto/admin.dto';
 
 @Injectable()
@@ -27,8 +29,8 @@ export class AdminService {
     });
   }
 
-  stats() {
-    return this.merchants.statsForAdmin();
+  stats(user: AuthUser) {
+    return this.merchants.statsForAdmin(hasPermission(user, 'merchant_reviews'));
   }
 
   getMerchant(id: string) {

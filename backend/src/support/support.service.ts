@@ -6,6 +6,7 @@ import { SupportMessage, SupportMessageDocument } from '../schemas/support-messa
 import { User, UserDocument } from '../schemas/user.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
 import { AuthUser } from '../common/decorators/current-user.decorator';
+import { notFound } from '../common/api-error';
 import { NotificationsService } from '../notifications/notifications.service';
 
 function serialize(message: any) {
@@ -85,12 +86,20 @@ export class SupportService {
     };
   }
 
+  /** A thread belongs to an account; an id that is not one is a dead link, not an empty conversation. */
+  private async requirePerson(userId: string) {
+    const exists = await this.users.exists({ _id: userId });
+    if (!exists) throw notFound('USER_NOT_FOUND', 'No account with this id');
+  }
+
   async thread(userId: string) {
+    await this.requirePerson(userId);
     const rows = await this.messages.find({ user: userId }).sort({ createdAt: 1 }).limit(200).lean();
     return { count: rows.length, messages: rows.map(serialize) };
   }
 
   async reply(adminId: string, userId: string, body: string) {
+    await this.requirePerson(userId);
     const message = await this.messages.create({
       user: new Types.ObjectId(userId),
       from: 'support',

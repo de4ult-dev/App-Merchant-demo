@@ -87,7 +87,8 @@ export interface SupportThreadMerchant {
 
 /** admin/admin.service.ts → stats() (0042) */
 export interface Stats {
-  merchants: Record<MerchantStatus, number>;
+  /** Null for an admin who may not review merchants: the numbers are a review tool. */
+  merchants: Record<MerchantStatus, number> | null;
   market: { openPosts: number; postsLast24h: number; chatsLast24h: number; soldLast7d: number };
 }
 

@@ -1,6 +1,6 @@
 import { CheckCircleFilled, ExclamationCircleFilled, SearchOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
-import { Card, Flex, Input, Segmented, Space, Table, Typography } from "antd";
+import { Card, Flex, Grid, Input, Segmented, Select, Space, Table, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
@@ -24,6 +24,8 @@ export function MerchantsList() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const status = (FILTERS.includes(params.get("status") as Filter) ? params.get("status") : "under_review") as Filter;
+  const screens = Grid.useBreakpoint();
+  const narrow = !screens.md;
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
@@ -61,14 +63,27 @@ export function MerchantsList() {
       <PageHeader title={t("merchants.title")} sub={t("merchants.sub")} />
       <Card styles={{ body: { padding: 0 } }}>
         <Flex gap={12} wrap justify="space-between" align="center" style={{ padding: 16, borderBottom: `1px solid ${colors.border}` }}>
-          <Segmented<Filter>
-            value={status}
-            onChange={(v) => {
-              setPage(1);
-              setParams(v === "under_review" ? {} : { status: v });
-            }}
-            options={FILTERS.map((f) => ({ value: f, label: t(`status.${f}`) }))}
-          />
+          {/* A segmented control is one wide block that cannot wrap, so on a phone the same choice is a select. */}
+          {narrow ? (
+            <Select<Filter>
+              value={status}
+              onChange={(v) => {
+                setPage(1);
+                setParams(v === "under_review" ? {} : { status: v });
+              }}
+              options={FILTERS.map((f) => ({ value: f, label: t(`status.${f}`) }))}
+              style={{ width: "100%" }}
+            />
+          ) : (
+            <Segmented<Filter>
+              value={status}
+              onChange={(v) => {
+                setPage(1);
+                setParams(v === "under_review" ? {} : { status: v });
+              }}
+              options={FILTERS.map((f) => ({ value: f, label: t(`status.${f}`) }))}
+            />
+          )}
           <Input
             allowClear
             prefix={<SearchOutlined />}

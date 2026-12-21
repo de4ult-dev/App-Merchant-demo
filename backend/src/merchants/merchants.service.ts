@@ -406,18 +406,22 @@ export class MerchantsService {
    * The numbers on the dashboard home: merchants by status, and the market's last 24 hours.
    * Counts only, so it stays cheap enough to refresh every minute.
    */
-  async statsForAdmin() {
+  async statsForAdmin(includeMerchants: boolean) {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const [byStatus, openPosts, postsToday, chatsToday, soldWeek] = await Promise.all([
-      this.profiles.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+      // The merchant counts are a review tool, so they are only read for an admin who may review.
+      includeMerchants ? this.profiles.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]) : Promise.resolve([]),
       this.posts.countDocuments({ status: 'open' }),
       this.posts.countDocuments({ createdAt: { $gte: since } }),
       this.chats.countDocuments({ createdAt: { $gte: since } }),
       this.posts.countDocuments({ status: 'closed', outcome: 'sold', updatedAt: { $gte: week } }),
     ]);
-    const merchants: Record<string, number> = { under_review: 0, approved: 0, rejected: 0, suspended: 0 };
-    for (const row of byStatus as { _id: string; n: number }[]) if (row._id in merchants) merchants[row._id] = row.n;
+    let merchants: Record<string, number> | null = null;
+    if (includeMerchants) {
+      merchants = { under_review: 0, approved: 0, rejected: 0, suspended: 0 };
+      for (const row of byStatus as { _id: string; n: number }[]) if (row._id in merchants) merchants[row._id] = row.n;
+    }
     return {
       merchants,
       market: { openPosts, postsLast24h: postsToday, chatsLast24h: chatsToday, soldLast7d: soldWeek },

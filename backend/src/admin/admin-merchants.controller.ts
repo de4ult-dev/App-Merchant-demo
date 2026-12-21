@@ -91,8 +91,13 @@ export class AdminStatsController {
   constructor(private readonly admin: AdminService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Dashboard home numbers: merchants by status and the market in the last 24 hours (any admin)' })
-  stats() {
-    return this.admin.stats();
+  @ApiOperation({
+    summary: 'Dashboard home numbers',
+    description:
+      'The market numbers are open to any admin. The merchant counts are only for an admin who may review ' +
+      'merchants; anyone else gets merchants: null rather than numbers they cannot act on.',
+  })
+  stats(@CurrentUser() user: AuthUser) {
+    return this.admin.stats(user);
   }
 }

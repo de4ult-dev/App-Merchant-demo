@@ -45,26 +45,28 @@ export function Home() {
   return (
     <>
       <PageHeader title={t("home.hello", { name: user?.name ?? localMobile(user?.mobile) })} sub={t("home.sub")} />
+      {reviews ? (
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} xl={6}>
-          <Stat highlight icon={<ClockCircleOutlined />} label={t("home.pending")} value={m?.under_review} onClick={reviews ? () => nav("/merchants?status=under_review") : undefined} />
+          <Stat highlight icon={<ClockCircleOutlined />} label={t("home.pending")} value={m?.under_review} onClick={() => nav("/merchants?status=under_review")} />
         </Col>
         <Col xs={24} sm={12} xl={6}>
           <Stat
             icon={<MessageOutlined />}
             label={t("home.threads")}
-            value={reviews ? threads.data?.count : undefined}
+            value={threads.data?.count}
             note={awaiting ? `${awaiting} ${t("home.waitingReply")}` : undefined}
-            onClick={reviews ? () => nav("/support") : undefined}
+            onClick={() => nav("/support")}
           />
         </Col>
         <Col xs={24} sm={12} xl={6}>
-          <Stat icon={<CheckCircleOutlined />} label={t("home.approved")} value={m?.approved} onClick={reviews ? () => nav("/merchants?status=approved") : undefined} />
+          <Stat icon={<CheckCircleOutlined />} label={t("home.approved")} value={m?.approved} onClick={() => nav("/merchants?status=approved")} />
         </Col>
         <Col xs={24} sm={12} xl={6}>
-          <Stat icon={<StopOutlined />} label={t("home.suspended")} value={m?.suspended} onClick={reviews ? () => nav("/merchants?status=suspended") : undefined} />
+          <Stat icon={<StopOutlined />} label={t("home.suspended")} value={m?.suspended} onClick={() => nav("/merchants?status=suspended")} />
         </Col>
       </Row>
+      ) : null}
 
       <Typography.Title level={5} style={{ marginTop: 24 }}>{t("home.market")}</Typography.Title>
       <Row gutter={[16, 16]}>
