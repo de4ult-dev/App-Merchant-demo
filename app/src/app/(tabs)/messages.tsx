@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 import { chats, group, market } from "../../api/endpoints";
 import type { Chat } from "../../api/types";
 import { senderColour } from "../../features/chat/ui";
-import { ContactsSection } from "../../features/contacts/ContactsSection";
 import { contactNameFor, loadContactMap } from "../../features/contacts/store";
 import { ComingSoon } from "../../features/ComingSoon";
 import { ago, clock, isToday } from "../../lib/format";
@@ -53,7 +52,6 @@ function ChatList() {
       {/* The marketplace thread, pinned above the private chats and drawn as what it is: the
           room every merchant is in, not a conversation with one person. */}
       <MarketplaceRow members={room.data?.group.memberCount} offers={openOffers.data?.total} />
-      <ContactsSection />
       <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
         <Chip label={t("chats.all")} on={!unreadOnly} onPress={() => setUnreadOnly(false)} />
         <Chip label={t("chats.unread")} on={unreadOnly} count={q.data?.unreadTotal || undefined} onPress={() => setUnreadOnly(true)} />
@@ -63,9 +61,17 @@ function ChatList() {
         keyExtractor={(c) => c.id}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
         ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : <NoChats />}
-        ListFooterComponent={list.length > 0 && list.length < 3 ? <ChatsTip /> : undefined}
         renderItem={({ item }) => <Row chat={item} lang={lang} />}
       />
+      {/* The way into the address book: one floating button, icon only, bottom-left. */}
+      <Pressable
+        onPress={() => push("/contacts")}
+        accessibilityRole="button"
+        accessibilityLabel={t("contacts.title")}
+        style={{ position: "absolute", left: 16, bottom: 16, width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, ...shadow.pop }}
+      >
+        <Icon name="user" size={24} color="on-primary" />
+      </Pressable>
     </Screen>
   );
 }
@@ -124,21 +130,6 @@ function NoChats() {
 }
 
 /** One or two chats leave most of the screen white: fill it with the way to get another one. */
-function ChatsTip() {
-  const { t } = useTranslation();
-  return (
-    <View style={{ marginHorizontal: 16, marginTop: 16, padding: 16, borderRadius: radius.lg, backgroundColor: colors["surface-sunken"], gap: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Icon name="bag" size={18} color="primary" />
-        <Txt v="label" weight={600}>{t("chats.tipTitle")}</Txt>
-      </View>
-      <Txt v="body-sm" color="ink-muted">{t("chats.tipBody")}</Txt>
-      <View style={{ marginTop: 4 }}>
-        <Button kind="secondary" size="sm" label={t("chats.tipCta")} onPress={() => push("/market")} />
-      </View>
-    </View>
-  );
-}
 
 /** The backend stores [image] / [voice] markers, so the line can be said in the reader's language. */
 function previewText(preview: string | null | undefined, t: (key: string) => string) {
