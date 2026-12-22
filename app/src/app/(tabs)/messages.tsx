@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { push } from "../../lib/nav";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { chats, group, market } from "../../api/endpoints";
 import type { Chat } from "../../api/types";
 import { senderColour } from "../../features/chat/ui";
+import { ContactsSection } from "../../features/contacts/ContactsSection";
+import { contactNameFor, loadContactMap } from "../../features/contacts/store";
 import { ComingSoon } from "../../features/ComingSoon";
 import { ago, clock, isToday } from "../../lib/format";
 import { useAuth } from "../../state/auth";
@@ -28,6 +30,7 @@ export default function MessagesTab() {
 function ChatList() {
   const { t } = useTranslation();
   const lang = useLang();
+  useEffect(() => { void loadContactMap(); }, []);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const q = useQuery({ queryKey: ["chats"], queryFn: chats.list, refetchInterval: 15_000 });
   // What the pinned marketplace row says about itself: how many merchants are in the room and how
@@ -46,6 +49,7 @@ function ChatList() {
       {/* The marketplace thread, pinned above the private chats and drawn as what it is: the
           room every merchant is in, not a conversation with one person. */}
       <MarketplaceRow members={room.data?.group.memberCount} offers={openOffers.data?.total} />
+      <ContactsSection />
       <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
         <Chip label={t("chats.all")} on={!unreadOnly} onPress={() => setUnreadOnly(false)} />
         <Chip label={t("chats.unread")} on={unreadOnly} count={q.data?.unreadTotal || undefined} onPress={() => setUnreadOnly(true)} />
@@ -143,7 +147,7 @@ function previewText(preview: string | null | undefined, t: (key: string) => str
 
 function Row({ chat, lang }: { chat: Chat; lang: "ar" | "en" }) {
   const { t } = useTranslation();
-  const name = chat.counterpart?.name ?? t("market.merchant");
+  const name = contactNameFor(chat.counterpart?.id) ?? chat.counterpart?.name ?? t("market.merchant");
   const post = typeof chat.post === "object" && chat.post ? chat.post : null;
   const at = chat.lastMessage?.at;
   const unread = chat.unreadCount > 0;

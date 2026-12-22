@@ -28,6 +28,12 @@
     "plugins": [
       "expo-router",
       "expo-font",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "التطبيق بيقرا أرقام جهات الاتصال عندك عشان يوريك التجار اللي عندهم نفس الأرقام، والأرقام نفسها مش بتتسجل على السيرفر."
+        }
+      ],
       "expo-image",
       "expo-secure-store",
       [

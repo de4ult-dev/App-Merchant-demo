@@ -117,6 +117,13 @@ export const market = {
   close: (id: string, body: ClosePost) => api<{ post: MarketPost }>(`/market/posts/${id}/close`, { method: "POST", body }),
 };
 
+export const contacts = {
+  /** Hashes only: the server matches them and answers with accounts, never names or numbers. */
+  match: (hashes: string[]) => api<{ count: number; contacts: { userId: string; hash: string; shopName: string | null }[] }>("/contacts/match", { method: "POST", body: { hashes } }),
+  /** One thread per pair; the same chat comes back if these two already talk. */
+  chat: (userId: string) => api<{ chat: Chat; created: boolean }>(`/contacts/${userId}/chat`, { method: "POST", body: {} }),
+};
+
 export const chats = {
   list: () => api<ChatsList>("/chats"),
   get: (id: string) => api<{ chat: Chat }>(`/chats/${id}`),

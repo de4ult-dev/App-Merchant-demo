@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, apiHost, errorTag } from "../../api/client";
 import { chats, market, PickedImage, uploads } from "../../api/endpoints";
 import { preparePhoto, readBase64 } from "../../lib/media";
+import { contactNameFor, loadContactMap } from "../../features/contacts/store";
 import type { ChatMessage } from "../../api/types";
 import { PhotoEditor } from "../../features/chat/PhotoEditor";
 import { Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
@@ -217,7 +218,7 @@ export default function ChatScreen() {
     return out.reverse();
   }, [messages, t]);
 
-  const name = c?.counterpart?.name ?? t("market.merchant");
+  const name = contactNameFor(c?.counterpart?.id) ?? c?.counterpart?.name ?? t("market.merchant");
 
   // Tapping a quote goes to the message it answers, and flashes it so the eye finds it.
   const listRef = useRef<FlatList<Row>>(null);
