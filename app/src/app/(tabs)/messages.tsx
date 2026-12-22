@@ -41,7 +41,11 @@ function ChatList() {
   // effect from re-running itself into a refetch loop.
   const { refetch: refetchChats } = q;
   useFocusEffect(useCallback(() => { refetchChats(); }, [refetchChats]));
-  const list = (q.data?.chats ?? []).filter((c) => !unreadOnly || c.unreadCount > 0);
+  // A chat exists only once it has something in it: an empty thread (a create that never got
+  // its first message) is not a conversation and has no place in this list.
+  const list = (q.data?.chats ?? [])
+    .filter((c) => Boolean(c.lastMessage))
+    .filter((c) => !unreadOnly || c.unreadCount > 0);
 
   return (
     <Screen bg="surface">
