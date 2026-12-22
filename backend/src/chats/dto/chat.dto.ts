@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsMongoId,
   IsOptional,
@@ -60,4 +61,15 @@ export class HistoryQueryDto {
   @IsString()
   @Matches(/^[0-9a-fA-F]{24}$/, { message: 'before must be a message id' })
   before?: string;
+}
+
+export class DeleteMessageDto {
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'false removes the message from my copy only; true clears it for both sides and leaves a marker in the thread.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  forEveryone?: boolean;
 }

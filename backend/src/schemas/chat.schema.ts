@@ -39,6 +39,14 @@ export class Chat {
 
   @Prop({ type: String, maxlength: 160, default: null })
   lastMessagePreview: string | null;
+
+  /**
+   * Who has taken this chat off their own list. Deleting a chat is his side only: the other
+   * person keeps their copy, their unread and their history. A new message in the chat pulls
+   * every participant back out, so a thread that comes back to life reappears for both.
+   */
+  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'User' }], default: [] })
+  hiddenFor: Types.ObjectId[];
 }
 
 export const ChatSchema = SchemaFactory.createForClass(Chat);

@@ -84,6 +84,10 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
     // REST sends are pushed into the same rooms through this hook.
     this.chats.setPublisher((chatId, payload) => {
+      if (payload.messageDeleted) {
+        this.server.to(roomFor(chatId)).emit('chat:message:deleted', payload.messageDeleted);
+        return;
+      }
       this.server.to(roomFor(chatId)).emit('chat:message', payload);
     });
     this.groups.setPublisher((groupId, payload) => {

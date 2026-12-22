@@ -13,7 +13,7 @@ import { KEY_SHAPE } from '../storage/file-key';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
 
 /** The gateway registers itself here, so REST sends reach the socket room without a circular import. */
-type MessagePublisher = (chatId: string, payload: { message: unknown }) => void;
+type MessagePublisher = (chatId: string, payload: { message?: unknown; messageDeleted?: unknown }) => void;
 
 @Injectable()
 export class ChatsService {
@@ -76,7 +76,7 @@ export class ChatsService {
 
   async listForUser(userId: string) {
     const chats = await this.chats
-      .find({ participants: userId })
+      .find({ participants: userId, hiddenFor: { $ne: userId } })
       .sort({ lastMessageAt: -1, createdAt: -1 })
       .limit(100)
       .populate('participants', 'name role')
@@ -121,7 +121,13 @@ export class ChatsService {
     const markByChat = new Map((marks as any[]).map((mark) => [String(mark.chat), mark.lastReadAt]));
 
     const rows = await this.messages.aggregate([
-      { $match: { chat: { $in: ids }, sender: { $ne: new Types.ObjectId(userId) } } },
+      {
+        $match: {
+          chat: { $in: ids },
+          sender: { $ne: new Types.ObjectId(userId) },
+          deletedFor: { $ne: new Types.ObjectId(userId) },
+        },
+      },
       { $group: { _id: '$chat', lastAt: { $max: '$createdAt' } } },
     ]);
     const lastByChat = new Map((rows as any[]).map((row) => [String(row._id), row.lastAt]));
@@ -133,6 +139,7 @@ export class ChatsService {
       const filter: Record<string, unknown> = {
         chat: chatId,
         sender: { $ne: new Types.ObjectId(userId) },
+        deletedFor: { $ne: new Types.ObjectId(userId) },
       };
       if (mark) {
         if (!(new Date(last) > new Date(mark))) continue;
@@ -157,7 +164,9 @@ export class ChatsService {
 
   async history(userId: string, chatId: string, query: { limit: number; before?: string }) {
     const chat = await this.getForUser(chatId, userId);
-    const filter: Record<string, unknown> = { chat: chat._id };
+    // What he removed for himself is simply not his thread any more; what was removed for
+    // both stays in place as a marker, so the conversation still reads in order.
+    const filter: Record<string, unknown> = { chat: chat._id, deletedFor: { $ne: userId } };
 
     if (query.before) {
       const cursor = await this.messages.findOne({ _id: query.before, chat: chat._id }).lean();
@@ -233,6 +242,8 @@ export class ChatsService {
       replyTo,
     });
 
+    // Writing in a chat he had taken off his list puts it back, for him and for the other side.
+    chat.hiddenFor = [];
     chat.lastMessageAt = (message as any).createdAt ?? new Date();
     // A marker, not a sentence: the app turns it into the reader's own language.
     const firstAttachment = attachments[0];
@@ -272,6 +283,88 @@ export class ChatsService {
    * The pre-deal chat: opening a market post's "كلّمه" gives one thread per person per
    * post, so tapping twice lands in the same conversation. No request, no offer yet.
    */
+  /**
+   * Take a chat off his own list. His side only: the other person keeps their copy, their
+   * unread badge and their history untouched. It comes back to both of them if anyone writes
+   * in it again, which is what makes this safe to offer without a "restore" screen.
+   */
+  async hideForUser(userId: string, chatId: string) {
+    const chat = await this.getForUser(chatId, userId);
+    await this.chats.updateOne({ _id: chat._id }, { $addToSet: { hiddenFor: new Types.ObjectId(userId) } });
+    // His own badge for it must not keep counting a chat he no longer sees.
+    await this.markRead(userId, chatId);
+    return { chatId: String(chat._id), hidden: true };
+  }
+
+  /**
+   * Delete one of his own messages.
+   *
+   * `forEveryone` is the one switch the two possible answers share: false removes it from his
+   * copy only, true clears it for both and leaves a marker in the thread. Only the sender may
+   * delete, and only a message that is still there.
+   */
+  async deleteMessage(
+    userId: string,
+    chatId: string,
+    messageId: string,
+    options: { forEveryone?: boolean } = {},
+  ) {
+    const chat = await this.getForUser(chatId, userId);
+    const message = await this.messages.findOne({ _id: messageId, chat: chat._id });
+    if (!message) throw notFound('MESSAGE_NOT_FOUND', 'No message with this id in this chat');
+    if (String(message.sender) !== String(userId)) {
+      throw forbidden('NOT_YOUR_MESSAGE', 'Only the sender can delete this message');
+    }
+
+    // His answer: a deleted message goes for every party. The switch stays so the other
+    // behaviour is one word away if he ever wants it.
+    const forEveryone = options.forEveryone !== false;
+    if (forEveryone) {
+      message.deletedForEveryone = true;
+      message.deletedAt = new Date();
+      message.body = '';
+      message.attachments = [];
+    } else {
+      if (!message.deletedFor.some((id) => String(id) === String(userId))) {
+        message.deletedFor.push(new Types.ObjectId(userId));
+      }
+    }
+    await message.save();
+
+    // The list preview must not keep reading out a message that is gone.
+    // The list line must not keep reading out a message that is gone.
+    await this.refreshPreview(chat._id);
+
+    const payload = {
+      chatId: String(chat._id),
+      messageId: String(message._id),
+      forEveryone,
+      by: String(userId),
+    };
+    this.publisher?.(String(chat._id), { messageDeleted: payload });
+    return { deleted: true, ...payload };
+  }
+
+  /** Recompute the list line from the newest message the two of them can still see. */
+  private async refreshPreview(chatId: Types.ObjectId) {
+    const chat = await this.chats.findById(chatId);
+    if (!chat) return;
+    const latest = await this.messages
+      .findOne({ chat: chatId, deletedForEveryone: false })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
+    chat.lastMessageAt = latest ? (latest as any).createdAt ?? null : null;
+    const first = (latest as any)?.attachments?.[0];
+    chat.lastMessagePreview = latest
+      ? (latest as any).body
+        ? String((latest as any).body).slice(0, 140)
+        : first && String(first.mimeType).startsWith('audio/')
+          ? '[voice]'
+          : '[image]'
+      : null;
+    await chat.save();
+  }
+
   async openForPost(userId: string, post: any) {
     const ownerId = String(post.merchant?._id ?? post.merchant);
     if (ownerId === String(userId)) {

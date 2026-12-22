@@ -324,6 +324,9 @@ export interface ReplyTo {
 }
 
 export interface ChatMessage {
+  /** Removed for both sides: the body and files are gone and the thread shows a marker. */
+  deleted?: boolean;
+  deletedAt?: string | null;
   id: string;
   chat: string;
   sender: UserBrief | null;

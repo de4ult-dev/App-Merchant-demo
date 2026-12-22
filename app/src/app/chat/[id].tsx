@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { push, replace, back } from "../../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
@@ -97,6 +97,21 @@ export default function ChatScreen() {
   const [attachment, setAttachment] = useState<PickedImage | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   /** The message being answered, from a swipe. Sent as replyTo. */
+  // A message deleted by either side, while the thread is open.
+  useSocketEvent<{ chatId: string; messageId: string; forEveryone: boolean; by: string }>("chat:message:deleted", (payload) => {
+    if (payload?.chatId !== id) return;
+    setMessages((cur) =>
+      cur.map((m) =>
+        m.id === payload.messageId
+          ? payload.forEveryone
+            ? { ...m, body: "", attachments: [], deleted: true }
+            : payload.by === me?.id
+              ? m
+              : m
+          : m,
+      ),
+    );
+  });
   const [reply, setReply] = useState<{ id: string; name: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState<string | null>(null);
@@ -161,6 +176,29 @@ export default function ChatScreen() {
     }
   }
 
+
+  /** His own message, gone for both of them once he confirms. */
+  function confirmDelete(message: ChatMessage) {
+    if (message.sender?.id !== me?.id) return;
+    Alert.alert(t("chat.deleteTitle"), t("chat.deleteBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("chat.delete"),
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            try {
+              await chats.deleteMessage(id, message.id, true);
+              setMessages((cur) => cur.map((m) => (m.id === message.id ? { ...m, body: "", attachments: [], deleted: true, deletedAt: new Date().toISOString() } : m)));
+            } catch (e) {
+              const code = e instanceof ApiError ? e.code : "NETWORK";
+              setSendError(`${t("chat.deleteFailed")} (${code})`);
+            }
+          })();
+        },
+      },
+    ]);
+  }
 
   /** A recorded voice note: same path as a photo, with the audio upload endpoint. */
   async function sendVoice(file: { uri: string; name: string; type: string }) {
@@ -300,6 +338,11 @@ export default function ChatScreen() {
         renderItem={({ item }) =>
           item.kind === "day" ? (
             <DayDivider label={item.label} />
+          ) : item.msg.deleted ? (
+            // A marker, not a hole: the conversation still reads in order, and both sides see it.
+            <View style={{ alignItems: "center", paddingVertical: 6 }}>
+              <Txt v="caption" color="ink-subtle">{t("chat.deleted")}</Txt>
+            </View>
           ) : (
             <Bubble
               mine={item.msg.sender?.id === me?.id}
@@ -308,6 +351,7 @@ export default function ChatScreen() {
               at={item.msg.createdAt}
               pending={item.msg.pending}
               onPressImage={setViewer}
+              onLongPress={() => confirmDelete(item.msg)}
               replyTo={item.msg.replyTo}
               onPressReply={jumpToMessage}
               highlight={highlightId === item.msg.id}

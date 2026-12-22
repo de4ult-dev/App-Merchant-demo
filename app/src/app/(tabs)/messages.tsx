@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { push } from "../../lib/nav";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, RefreshControl, View } from "react-native";
+import { Alert, FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { chats, group, market } from "../../api/endpoints";
@@ -42,6 +42,21 @@ function ChatList() {
   useFocusEffect(useCallback(() => { refetchChats(); }, [refetchChats]));
   // A chat exists only once it has something in it: an empty thread (a create that never got
   // its first message) is not a conversation and has no place in this list.
+  /** Deleting a chat is his side only; the other person keeps theirs. */
+  function confirmHide(chat: Chat) {
+    const name = contactNameFor(chat.counterpart?.id) ?? chat.counterpart?.name ?? t("market.merchant");
+    Alert.alert(t("chats.deleteTitle"), t("chats.deleteBody", { name }), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("chats.delete"),
+        style: "destructive",
+        onPress: () => {
+          void chats.hide(chat.id).then(() => q.refetch());
+        },
+      },
+    ]);
+  }
+
   const list = (q.data?.chats ?? [])
     .filter((c) => Boolean(c.lastMessage))
     .filter((c) => !unreadOnly || c.unreadCount > 0);
@@ -61,7 +76,7 @@ function ChatList() {
         keyExtractor={(c) => c.id}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
         ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : <NoChats />}
-        renderItem={({ item }) => <Row chat={item} lang={lang} />}
+        renderItem={({ item }) => <Row chat={item} lang={lang} onDelete={() => confirmHide(item)} />}
       />
       {/* The way into the address book: one floating button, icon only, bottom-left. */}
       <Pressable
@@ -140,7 +155,7 @@ function previewText(preview: string | null | undefined, t: (key: string) => str
   return preview;
 }
 
-function Row({ chat, lang }: { chat: Chat; lang: "ar" | "en" }) {
+function Row({ chat, lang, onDelete }: { chat: Chat; lang: "ar" | "en"; onDelete?: () => void }) {
   const { t } = useTranslation();
   const name = contactNameFor(chat.counterpart?.id) ?? chat.counterpart?.name ?? t("market.merchant");
   const post = typeof chat.post === "object" && chat.post ? chat.post : null;
@@ -148,7 +163,12 @@ function Row({ chat, lang }: { chat: Chat; lang: "ar" | "en" }) {
   const unread = chat.unreadCount > 0;
   const rtl = lang === "ar";
   return (
-    <Pressable onPress={() => push({ pathname: "/chat/[id]", params: { id: chat.id } })} style={({ pressed }) => ({ backgroundColor: pressed ? colors["surface-sunken"] : colors.surface })}>
+    <Pressable
+      onPress={() => push({ pathname: "/chat/[id]", params: { id: chat.id } })}
+      onLongPress={onDelete}
+      accessibilityLabel={name}
+      style={({ pressed }) => ({ backgroundColor: pressed ? colors["surface-sunken"] : colors.surface })}
+    >
       {/* Geometry on a plain View, every block sized: the avatar cannot shrink, the text column
           takes the rest and clips, so a long preview line ends inside the row instead of running
           off the edge of the screen. */}

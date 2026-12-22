@@ -129,6 +129,11 @@ export const chats = {
   get: (id: string) => api<{ chat: Chat }>(`/chats/${id}`),
   history: (id: string, before?: string) => api<ChatHistory>(`/chats/${id}/messages`, { query: { limit: 40, before } }),
   read: (id: string) => api(`/chats/${id}/read`, { method: "POST" }),
+  /** Off my list only: the other person keeps their copy, and a new message brings it back. */
+  hide: (id: string) => api<{ chatId: string; hidden: boolean }>(`/chats/${id}`, { method: "DELETE" }),
+  /** His own message, removed for every party. */
+  deleteMessage: (chatId: string, messageId: string, forEveryone = true) =>
+    api<{ deleted: boolean }>(`/chats/${chatId}/messages/${messageId}`, { method: "DELETE", body: { forEveryone } }),
 };
 
 /**

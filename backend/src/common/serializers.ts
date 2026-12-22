@@ -93,12 +93,17 @@ export function serializeReply(message: any) {
 }
 
 export function serializeMessage(message: any, urlFor?: (key: string) => string) {
+  // A message deleted for both sides keeps its place in the thread as a marker: the reader
+  // sees that something was here and that it was removed, not a hole in the conversation.
+  const deleted = Boolean(message.deletedForEveryone);
   return {
     id: idOf(message),
     chat: idOf(message.chat),
     sender: userBrief(message.sender),
-    body: message.body ?? '',
-    attachments: (message.attachments ?? []).map((attachment: any) => ({
+    deleted,
+    deletedAt: message.deletedAt ?? null,
+    body: deleted ? '' : message.body ?? '',
+    attachments: deleted ? [] : (message.attachments ?? []).map((attachment: any) => ({
       key: attachment.key,
       url: urlFor ? urlFor(attachment.key) : null,
       mimeType: attachment.mimeType,

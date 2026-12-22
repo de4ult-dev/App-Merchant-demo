@@ -23,6 +23,17 @@ export class Message {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'Message', default: null })
   replyTo: Types.ObjectId | null;
 
+  /** Who has removed this message from their own copy of the thread. */
+  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'User' }], default: [] })
+  deletedFor: Types.ObjectId[];
+
+  /** Removed for both sides: the body and the files are cleared, and the thread shows a marker. */
+  @Prop({ type: Boolean, default: false })
+  deletedForEveryone: boolean;
+
+  @Prop({ type: Date, default: null })
+  deletedAt: Date | null;
+
   createdAt?: Date;
 }
 
