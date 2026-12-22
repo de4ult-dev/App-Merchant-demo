@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { notifications } from "../../api/endpoints";
+import { TabSwipe } from "../../features/nav/TabSwipe";
 import { usePush } from "../../lib/push";
 import { colors } from "../../theme";
 import { Icon, IconName } from "../../ui/Icon";
@@ -78,8 +79,12 @@ export default function TabsLayout() {
   usePush(true);
   const keyboardUp = useKeyboardUp();
   return (
-    <Tabs screenOptions={{ headerShown: false }} tabBar={(p) => (keyboardUp ? null : <TabBar {...p} />)}>
-      {TABS.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} />)}
-    </Tabs>
+    // The whole tab area is the swipe surface: a horizontal drag moves to the tab beside this
+    // one. Screens that scroll sideways themselves keep their gesture (see TabSwipe).
+    <TabSwipe>
+      <Tabs screenOptions={{ headerShown: false }} tabBar={(p) => (keyboardUp ? null : <TabBar {...p} />)}>
+        {TABS.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} />)}
+      </Tabs>
+    </TabSwipe>
   );
 }
