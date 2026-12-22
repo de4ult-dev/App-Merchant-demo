@@ -2,6 +2,7 @@ import type { Strings } from "./ar";
 
 const en: Strings = {
   common: {
+    close: "Close",
     back: "Back", retry: "Try again", errorTitle: "Something went wrong", empty: "Nothing here yet",
     network: "Can't reach the server. Check the internet and that the backend is running on the laptop.",
     currency: "EGP", soon: "This part comes in the next phase", today: "Today", yesterday: "Yesterday", optional: "Optional", closeSheet: "Close", cancel: "Cancel",

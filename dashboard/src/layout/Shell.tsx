@@ -5,13 +5,14 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Avatar, Badge, Button, Drawer, Dropdown, Flex, Grid, Layout, Menu, Typography } from "antd";
 import type { MenuProps } from "antd";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation, useNavigate } from "react-router";
 
 import { merchants, support } from "../api/endpoints";
 import { setLang } from "../i18n";
 import { localMobile } from "../lib/format";
+import { pageAfterSwipe } from "../lib/swipe";
 import { useAuth } from "../state/auth";
 import { colors } from "../theme";
 
@@ -47,6 +48,32 @@ export function Shell() {
   );
 
   // Each admin sees only the areas they're responsible for; the super admin sees all of them.
+  // The same order the menu is built in, minus what this admin cannot open.
+  const order = [
+    "/",
+    ...(reviews ? ["/merchants", "/support"] : []),
+    ...(can("prices") ? ["/pricing", "/catalog"] : []),
+    ...(can("announcements") ? ["/news"] : []),
+    ...(user?.role === "super_admin" ? ["/admins"] : []),
+  ];
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (event: React.TouchEvent) => {
+    const point = event.touches[0];
+    touch.current = point ? { x: point.clientX, y: point.clientY } : null;
+  };
+  const onTouchEnd = (event: React.TouchEvent) => {
+    const start = touch.current;
+    touch.current = null;
+    const point = event.changedTouches[0];
+    if (!start || !point) return;
+    const dx = point.clientX - start.x;
+    const dy = point.clientY - start.y;
+    // A swipe is mostly horizontal; a scroll is not.
+    if (Math.abs(dy) > Math.abs(dx)) return;
+    const target = pageAfterSwipe(order, loc.pathname, dx, i18n.language === "ar" ? "ar" : "en");
+    if (target) nav(target);
+  };
+
   const items: MenuProps["items"] = [
     { key: "/", icon: <HomeOutlined />, label: t("nav.home") },
     ...(reviews
@@ -154,7 +181,13 @@ export function Shell() {
             </Button>
           </Dropdown>
         </Layout.Header>
-        <Layout.Content style={{ padding: narrow ? 16 : 28, maxWidth: 1400, width: "100%", marginInline: "auto" }}>
+        {/* The page itself is the swipe surface: a horizontal drag moves to the page next to
+            this one in the menu, in the direction the reader's language runs. */}
+        <Layout.Content
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
+          style={{ padding: narrow ? 16 : 28, maxWidth: 1400, width: "100%", marginInline: "auto" }}
+        >
           <Outlet />
         </Layout.Content>
       </Layout>

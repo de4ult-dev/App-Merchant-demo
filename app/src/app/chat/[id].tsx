@@ -112,9 +112,14 @@ export default function ChatScreen() {
       ),
     );
   });
+  const gallery = useMemo(
+    () => messages.flatMap((m) => m.attachments.filter((a) => a.kind === "image" && a.url).map((a) => a.url as string)),
+    [messages],
+  );
   const [reply, setReply] = useState<{ id: string; name: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [viewer, setViewer] = useState<string | null>(null);
+  /** Which picture of the conversation is open, by position: the viewer pages through them all. */
+  const [viewerAt, setViewerAt] = useState<number | null>(null);
   /** A photo on the editor's table, before it becomes the attachment. */
   const [editing, setEditing] = useState<PickedImage | null>(null);
 
@@ -408,7 +413,7 @@ export default function ChatScreen() {
               attachments={item.msg.attachments}
               at={item.msg.createdAt}
               pending={item.msg.pending}
-              onPressImage={setViewer}
+              onPressImage={(url) => setViewerAt(Math.max(0, gallery.indexOf(url)))}
               onLongPress={() => confirmDelete(item.msg)}
               replyTo={item.msg.replyTo}
               onPressReply={jumpToMessage}
@@ -442,7 +447,7 @@ export default function ChatScreen() {
         onVoice={(file) => { void sendVoice(file); }}
         onError={setSendError}
       />
-      <ImageViewer url={viewer} onClose={() => setViewer(null)} />
+      <ImageViewer urls={gallery} at={viewerAt} onChange={setViewerAt} onClose={() => setViewerAt(null)} />
       <PhotoEditor
         photo={editing}
         onCancel={() => { setAttachment(editing); setEditing(null); }}
@@ -453,13 +458,57 @@ export default function ChatScreen() {
 }
 
 /** Full-screen photo: tap anywhere to close. */
-function ImageViewer({ url, onClose }: { url: string | null; onClose: () => void }) {
+/**
+ * The pictures of this conversation, one page each: swipe left and right to move between them,
+ * the way a gallery does. The counter on top says where he is; tapping the picture closes it.
+ */
+function ImageViewer({
+  urls, at, onChange, onClose,
+}: {
+  urls: string[];
+  at: number | null;
+  onChange: (index: number) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
+  const list = useRef<FlatList<string>>(null);
+  const open = at !== null && urls.length > 0;
+
+  useEffect(() => {
+    if (!open) return;
+    // Opening on the picture he tapped, not on the first one.
+    const id = setTimeout(() => list.current?.scrollToIndex({ index: Math.min(at ?? 0, urls.length - 1), animated: false }), 0);
+    return () => clearTimeout(id);
+  }, [open, at, urls.length]);
+
   return (
-    <Modal visible={!!url} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.94)", alignItems: "center", justifyContent: "center" }} onPress={onClose} accessibilityLabel="close image">
-        {url ? <AuthImage url={url} width={width} maxHeight={Math.round(height * 0.8)} radius={0} /> : null}
-      </Pressable>
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.94)" }}>
+        <FlatList
+          ref={list}
+          data={urls}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={(url, index) => `${index}-${url}`}
+          getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+          onMomentumScrollEnd={(event) => onChange(Math.round(event.nativeEvent.contentOffset.x / width))}
+          renderItem={({ item }) => (
+            <Pressable onPress={onClose} accessibilityLabel="close image" style={{ width, alignItems: "center", justifyContent: "center" }}>
+              <AuthImage url={item} width={width} maxHeight={Math.round(height * 0.8)} radius={0} />
+            </Pressable>
+          )}
+        />
+        {urls.length > 1 ? (
+          <View pointerEvents="none" style={{ position: "absolute", top: 52, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: "rgba(0,0,0,0.55)" }}>
+            <Txt v="caption" color="on-primary" ltr>{Math.min((at ?? 0) + 1, urls.length)} / {urls.length}</Txt>
+          </View>
+        ) : null}
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t("common.close")} style={{ position: "absolute", top: 44, end: 16, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" }}>
+          <Icon name="x" size={20} color="on-primary" />
+        </Pressable>
+      </View>
     </Modal>
   );
 }

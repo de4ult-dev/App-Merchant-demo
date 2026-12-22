@@ -1,5 +1,6 @@
 const ar = {
   common: {
+    close: "اقفل",
     back: "رجوع", retry: "حاول تاني", errorTitle: "حصلت مشكلة", empty: "مفيش حاجة هنا لسه",
     network: "مش قادرين نوصل للسيرفر. اتأكد إن النت شغال وإن الـ backend شغال على اللابتوب.",
     currency: "ج.م", soon: "الجزء ده جاي في المرحلة الجاية", today: "النهارده", yesterday: "امبارح", optional: "اختياري", closeSheet: "اقفل", cancel: "إلغاء",
