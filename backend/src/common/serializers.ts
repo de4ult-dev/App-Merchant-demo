@@ -112,6 +112,8 @@ export function serializeMessage(message: any, urlFor?: (key: string) => string)
     })),
     replyTo: serializeReply(message.replyTo),
     createdAt: message.createdAt,
+    deliveredAt: message.deliveredAt ?? null,
+    readAt: message.readAt ?? null,
   };
 }
 

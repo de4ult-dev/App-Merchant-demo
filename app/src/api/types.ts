@@ -331,6 +331,9 @@ export interface ChatMessage {
   /** Removed for both sides: the body and files are gone and the thread shows a marker. */
   deleted?: boolean;
   deletedAt?: string | null;
+  /** Set when the other side's app had it (two ticks) and when they opened the thread (blue). */
+  deliveredAt?: string | null;
+  readAt?: string | null;
   id: string;
   chat: string;
   sender: UserBrief | null;

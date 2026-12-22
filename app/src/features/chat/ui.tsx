@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { Check } from "lucide-react-native";
 
 import { absoluteFileUrl } from "../../api/client";
 import { tokens } from "../../api/tokens";
@@ -45,7 +46,7 @@ export function makeQuote(name: string, text: string) {
 }
 
 export function Bubble({
-  mine, senderName, senderId, body, attachments, at, pending, onLongPress, showName, onPressImage,
+  mine, senderName, senderId, body, attachments, at, pending, deliveredAt, readAt, onLongPress, showName, onPressImage,
   replyTo, onSwipeReply, onPressReply, highlight,
 }: {
   mine: boolean;
@@ -55,6 +56,9 @@ export function Bubble({
   attachments: Attachment[];
   at: string;
   pending?: boolean;
+  /** The other side's app has it, and they have read it. Only drawn on my own messages. */
+  deliveredAt?: string | null;
+  readAt?: string | null;
   onLongPress?: () => void;
   showName?: boolean;
   onPressImage?: (url: string) => void;
@@ -202,7 +206,7 @@ export function Bubble({
                 }}
               >
                 <Txt v="caption" color="on-primary" ltr style={{ fontSize: 11, lineHeight: 14 }}>{clock(at)}</Txt>
-                {mine ? <Icon name={pending ? "clock" : "check"} size={12} color="on-primary" /> : null}
+                {mine ? <Ticks pending={pending} deliveredAt={deliveredAt} readAt={readAt} size={12} on="on-primary" /> : null}
               </View>
             ) : null}
           </Pressable>
@@ -212,11 +216,33 @@ export function Bubble({
         {text || !images.length ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", paddingHorizontal: images.length ? 10 : 0, paddingBottom: images.length ? 4 : 0 }}>
             <Txt v="caption" color="ink-subtle" ltr style={{ fontSize: 11, lineHeight: 14 }}>{clock(at)}</Txt>
-            {mine ? <Icon name={pending ? "clock" : "check"} size={13} color="tick-sent" /> : null}
+            {mine ? <Ticks pending={pending} deliveredAt={deliveredAt} readAt={readAt} size={13} /> : null}
           </View>
         ) : null}
       </Pressable>
       </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * The mark on a message I sent: a clock while it is still going, one tick when the server has it,
+ * two when the other side's app has it, and two in blue when they have opened the thread.
+ */
+const READ_BLUE = "#2E7CF6";
+
+function Ticks({ pending, deliveredAt, readAt, size, on }: { pending?: boolean; deliveredAt?: string | null; readAt?: string | null; size: number; on?: "on-primary" }) {
+  if (pending) return <Icon name="clock" size={size} color={on ?? "tick-sent"} />;
+  // Read is the one colour in the thread that is not in the palette: the blue a read receipt is
+  // everywhere. If the design system ever grows one, this literal becomes its token.
+  const colour = readAt ? READ_BLUE : colors[on ?? "tick-sent"];
+  if (!deliveredAt && !readAt) return <Check size={size} color={colour} strokeWidth={2.4} />;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      <Check size={size} color={colour} strokeWidth={2.4} />
+      <View style={{ marginStart: -size * 0.35 }}>
+        <Check size={size} color={colour} strokeWidth={2.4} />
+      </View>
     </View>
   );
 }

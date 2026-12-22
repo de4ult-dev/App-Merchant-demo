@@ -13,7 +13,7 @@ import { KEY_SHAPE } from '../storage/file-key';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
 
 /** The gateway registers itself here, so REST sends reach the socket room without a circular import. */
-type MessagePublisher = (chatId: string, payload: { message?: unknown; messageDeleted?: unknown }) => void;
+type MessagePublisher = (chatId: string, payload: { message?: unknown; messageDeleted?: unknown; read?: unknown; delivered?: unknown }) => void;
 
 @Injectable()
 export class ChatsService {
@@ -158,12 +158,41 @@ export class ChatsService {
   /** Screen 06: opening a chat clears its badge. */
   async markRead(userId: string, chatId: string) {
     await this.getForUser(chatId, userId);
+    const at = new Date();
     await this.reads.updateOne(
       { chat: new Types.ObjectId(chatId), user: new Types.ObjectId(userId) },
-      { $set: { lastReadAt: new Date() }, $setOnInsert: { chat: chatId, user: userId } },
+      { $set: { lastReadAt: at }, $setOnInsert: { chat: chatId, user: userId } },
       { upsert: true },
     );
+
+    // Read means read everywhere: the other side's messages are stamped so his ticks turn blue,
+    // and the alerts this chat left in the badge are cleared.
+    await this.messages.updateMany(
+      { chat: new Types.ObjectId(chatId), sender: { $ne: new Types.ObjectId(userId) }, readAt: null },
+      { $set: { readAt: at, deliveredAt: at } },
+    );
+    await this.notifications.markChatRead(userId, chatId);
+
+    // The sender hears about it while he is looking at the thread.
+    this.publisher?.(String(chatId), { read: { chatId: String(chatId), by: String(userId), at } });
     return { chatId, unreadCount: 0 };
+  }
+
+  /**
+   * The other side has the thread open, so his messages reached a device. This is called when the
+   * recipient joins the chat's room, and never when the server merely stored a message: stored is
+   * sent, and sent is one tick.
+   */
+  async markDelivered(userId: string, chatId: string) {
+    const at = new Date();
+    const result = await this.messages.updateMany(
+      { chat: new Types.ObjectId(chatId), sender: { $ne: new Types.ObjectId(userId) }, deliveredAt: null },
+      { $set: { deliveredAt: at } },
+    );
+    if ((result.modifiedCount ?? 0) > 0) {
+      this.publisher?.(String(chatId), { delivered: { chatId: String(chatId), by: String(userId), at } });
+    }
+    return { chatId, delivered: result.modifiedCount ?? 0 };
   }
 
   async history(userId: string, chatId: string, query: { limit: number; before?: string }) {

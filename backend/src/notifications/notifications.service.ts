@@ -117,6 +117,18 @@ export class NotificationsService {
   }
 
   /** The same notification for several people, one row each. */
+  /**
+   * The chat was opened: its alerts are read. Without this the tab badge kept counting messages
+   * he had already seen, because the badge counts unread notification rows, not unread messages.
+   */
+  async markChatRead(recipientId: string, chatId: string) {
+    const result = await this.notifications.updateMany(
+      { recipient: new Types.ObjectId(recipientId), type: 'chat_reply', 'data.chatId': chatId, readAt: null },
+      { $set: { readAt: new Date() } },
+    );
+    return result.modifiedCount ?? 0;
+  }
+
   async notifyMany(
     recipients: (string | Types.ObjectId)[],
     input: { type: NotificationType; title: string; body?: string; data?: Record<string, unknown> },

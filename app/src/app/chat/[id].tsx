@@ -97,6 +97,16 @@ export default function ChatScreen() {
   const [attachment, setAttachment] = useState<PickedImage | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   /** The message being answered, from a swipe. Sent as replyTo. */
+  // The other side's app has my messages, and then that they read them: the ticks move live.
+  useSocketEvent<{ chatId: string; by: string; at: string }>("chat:delivered", (payload) => {
+    if (payload?.chatId !== id || payload.by === me?.id) return;
+    setMessages((cur) => cur.map((m) => (m.sender?.id === me?.id && !m.deliveredAt ? { ...m, deliveredAt: payload.at } : m)));
+  });
+  useSocketEvent<{ chatId: string; by: string; at: string }>("chat:read", (payload) => {
+    if (payload?.chatId !== id || payload.by === me?.id) return;
+    setMessages((cur) => cur.map((m) => (m.sender?.id === me?.id ? { ...m, deliveredAt: m.deliveredAt ?? payload.at, readAt: payload.at } : m)));
+  });
+
   // A message deleted by either side, while the thread is open.
   useSocketEvent<{ chatId: string; messageId: string; forEveryone: boolean; by: string }>("chat:message:deleted", (payload) => {
     if (payload?.chatId !== id) return;
@@ -413,6 +423,8 @@ export default function ChatScreen() {
               attachments={item.msg.attachments}
               at={item.msg.createdAt}
               pending={item.msg.pending}
+              deliveredAt={item.msg.deliveredAt}
+              readAt={item.msg.readAt}
               onPressImage={(url) => setViewerAt(Math.max(0, gallery.indexOf(url)))}
               onLongPress={() => confirmDelete(item.msg)}
               replyTo={item.msg.replyTo}

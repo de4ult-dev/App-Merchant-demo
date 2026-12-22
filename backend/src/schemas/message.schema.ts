@@ -34,6 +34,14 @@ export class Message {
   @Prop({ type: Date, default: null })
   deletedAt: Date | null;
 
+  /** When the other side's app actually had this message - not when the server stored it. */
+  @Prop({ type: Date, default: null })
+  deliveredAt: Date | null;
+
+  /** When the other side opened the thread and this message was on screen. */
+  @Prop({ type: Date, default: null })
+  readAt: Date | null;
+
   createdAt?: Date;
 }
 

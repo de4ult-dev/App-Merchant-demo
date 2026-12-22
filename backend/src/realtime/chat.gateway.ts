@@ -88,6 +88,14 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         this.server.to(roomFor(chatId)).emit('chat:message:deleted', payload.messageDeleted);
         return;
       }
+      if (payload.read) {
+        this.server.to(roomFor(chatId)).emit('chat:read', payload.read);
+        return;
+      }
+      if (payload.delivered) {
+        this.server.to(roomFor(chatId)).emit('chat:delivered', payload.delivered);
+        return;
+      }
       this.server.to(roomFor(chatId)).emit('chat:message', payload);
     });
     this.groups.setPublisher((groupId, payload) => {
@@ -132,6 +140,11 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       return { ok: false, error: { code: 'BAD_REQUEST', message: 'chatId is not a valid id' } };
     }
     const user = socket.data.user as SocketUser;
+    if (await this.chats.isParticipant(chatId, user.id)) {
+      // Joining the room means the thread is open on his phone, so the other side's messages
+      // have arrived: two ticks. Storing a message never does this.
+      await this.chats.markDelivered(user.id, chatId).catch(() => undefined);
+    }
     if (!(await this.chats.isParticipant(chatId, user.id))) {
       const exists = await this.chats.getForUser(chatId, user.id).catch(() => null);
       return {
