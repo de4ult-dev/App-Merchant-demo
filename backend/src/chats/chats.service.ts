@@ -341,11 +341,15 @@ export class ChatsService {
     // view: their copy is theirs, and this does not reach into it.
     const mine = String(message.sender) === String(userId);
     const forEveryone = mine && options.forEveryone !== false;
+    const removedKeys: string[] = [];
     if (!mine) {
       if (!message.deletedFor.some((id) => String(id) === String(userId))) {
         message.deletedFor.push(new Types.ObjectId(userId));
       }
     } else if (forEveryone) {
+      // The files go with the message: nobody can read them any more, so keeping the bytes
+      // would be a copy of something that was deleted.
+      removedKeys.push(...(message.attachments ?? []).map((attachment) => attachment.key));
       message.deletedForEveryone = true;
       message.deletedAt = new Date();
       message.body = '';
@@ -360,6 +364,10 @@ export class ChatsService {
     // The list preview must not keep reading out a message that is gone.
     // The list line must not keep reading out a message that is gone.
     await this.refreshPreview(chat._id);
+    // Only after the row is saved: a failed save must not leave a message pointing at nothing.
+    for (const key of removedKeys) {
+      await this.storage.remove(key).catch(() => undefined);
+    }
 
     const payload = {
       chatId: String(chat._id),

@@ -236,7 +236,9 @@ export class GroupsService {
     // view: their copy and everyone else's stay exactly as they are. There is no moderator
     // delete in this room, and this does not invent one.
     const mine = String(message.sender) === String(user.id);
+    const removedKeys: string[] = [];
     if (mine) {
+      removedKeys.push(...(message.attachments ?? []).map((attachment) => attachment.key));
       message.deletedForEveryone = true;
       message.deletedAt = new Date();
       message.body = '';
@@ -245,6 +247,9 @@ export class GroupsService {
       message.deletedFor.push(new Types.ObjectId(user.id));
     }
     await message.save();
+    for (const key of removedKeys) {
+      await this.storage.remove(key).catch(() => undefined);
+    }
 
     const payload = { messageId: String(message._id), group: MERCHANT_GROUP, by: String(user.id), forEveryone: mine };
     // Only a delete that changes the room is broadcast; a private hide is nobody else's business.

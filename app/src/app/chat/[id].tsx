@@ -175,7 +175,11 @@ export default function ChatScreen() {
     try {
       const keys: string[] = [];
       for (const a of res.assets) {
-        const up = await uploads.image({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height });
+        // Every photo is prepared the same way a single one is: resized to the long edge and
+        // re-encoded. Sending the camera's original bytes is what made the server answer
+        // "file too large" as soon as more than one was picked.
+        const prepared = await preparePhoto({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height });
+        const up = await uploads.image(prepared);
         keys.push(up.attachment.key);
       }
       const ack = await emitAck<ChatMessage>("chat:message", { chatId: id, body: "", attachments: keys, clientId: newClientId(), replyTo: reply?.id });
