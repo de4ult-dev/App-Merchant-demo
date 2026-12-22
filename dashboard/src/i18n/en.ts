@@ -64,8 +64,7 @@ const en: typeof ar = {
   pricing: {
     title: "Pricing", sub: "Today's price per model. Merchants see it on the prices tab, and followers are notified when it moves.",
     search: "Search a model", model: "Model", price: "Price", change: "Last change", by: "Changed by", when: "When",
-    market: "Market", marketRange: "{{low}} – {{high}}", marketCount: "{{n}} distributors", marketNone: "Nobody priced it",
-    useMarket: "Use {{price}}", unpricedOnly: "No price yet",
+    market: "Market", marketRange: "{{low}} – {{high}}", marketCount: "{{n}} distributors", marketNone: "Nobody priced it", unpricedOnly: "No price yet",
     noPrice: "No price yet", setPrice: "Set price", save: "Save", variants: "Variant prices", modelPrice: "Model price",
     addVariant: "Price for one variant", colour: "Colour", storage: "Storage", anyColour: "Any colour", anyStorage: "Any storage",
     history: "Price history", noHistory: "No changes yet", removeVariant: "Remove this price", saved: "Price saved",

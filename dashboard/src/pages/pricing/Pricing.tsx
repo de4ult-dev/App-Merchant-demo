@@ -86,11 +86,12 @@ export function Pricing() {
               {
                 title: t("pricing.model"),
                 key: "model",
+                ...centred,
                 width: 220,
                 onHeaderCell: headerCell,
                 onCell: bodyCell,
                 render: (_, r) => (
-                  <div dir="ltr" style={{ textAlign: "start" }}>
+                  <div dir="ltr" style={{ textAlign: "center" }}>
                     <div style={{ fontWeight: 600 }}>{r.phoneModel.brand} {r.phoneModel.model}</div>
                     <Typography.Text type="secondary" style={{ fontSize: 13 }} className="num">
                       {r.phoneModel.specs.storageOptionsGb.map((g) => `${g}GB`).join(" / ")}
@@ -98,13 +99,18 @@ export function Pricing() {
                   </div>
                 ),
               },
-              { title: t("pricing.price"), key: "price", width: 300, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <PriceCell row={r} /> },
-              { title: t("pricing.market"), key: "market", width: 190, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <MarketCell market={r.market} /> },
-              { title: t("pricing.change"), key: "change", width: 150, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ChangeCell price={r.prices.find(isModelLevel)} /> },
-              { title: t("pricing.by"), key: "by", width: 160, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ByCell price={r.prices.find(isModelLevel) ?? r.prices[0]} /> },
+              { title: t("pricing.price"), key: "price",
+                ...centred, width: 300, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <PriceCell row={r} /> },
+              { title: t("pricing.market"), key: "market",
+                ...centred, width: 190, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <MarketCell market={r.market} /> },
+              { title: t("pricing.change"), key: "change",
+                ...centred, width: 150, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ChangeCell price={r.prices.find(isModelLevel)} /> },
+              { title: t("pricing.by"), key: "by",
+                ...centred, width: 160, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ByCell price={r.prices.find(isModelLevel) ?? r.prices[0]} /> },
               {
                 key: "history",
                 width: 60,
+                ...centred,
                 onHeaderCell: headerCell,
                 onCell: bodyCell,
                 render: (_, r) => (
@@ -150,22 +156,24 @@ function useSavePrice(modelId: string) {
   return { save, pending: m.isPending };
 }
 
-/** Every column label sits centred over its column; `textAlign: center` reads the same in RTL. */
+/** Every column reads down its own centre line, header and cell alike, in both languages. */
 const headerCell = () => ({ style: { textAlign: "center" as const } });
-const bodyCell = () => ({ style: { verticalAlign: "middle" as const } });
+const bodyCell = () => ({ style: { textAlign: "center" as const, verticalAlign: "middle" as const } });
+/** The same for the column itself, so the header cell and the body cell agree without repeating it. */
+const centred = { align: "center" as const };
 
 /** What the rest of the market charges for this model: a reference, never the platform's own price. */
 function MarketCell({ market }: { market: MarketReference | null }) {
   const { t } = useTranslation();
   if (!market || market.lowest === null) {
-    return <div style={{ display: "flex", alignItems: "center", minHeight: 38 }}><Typography.Text type="secondary">{t("pricing.marketNone")}</Typography.Text></div>;
+    return <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 38 }}><Typography.Text type="secondary">{t("pricing.marketNone")}</Typography.Text></div>;
   }
   const range = market.highest !== null && market.highest !== market.lowest
     ? t("pricing.marketRange", { low: money(market.lowest), high: money(market.highest) })
     : money(market.lowest);
   return (
-    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 2, minHeight: 38 }}>
-      <div className="num" style={{ fontWeight: 600, direction: "ltr", textAlign: "start", lineHeight: "20px" }}>{range}</div>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, minHeight: 38 }}>
+      <div className="num" style={{ fontWeight: 600, direction: "ltr", textAlign: "center", lineHeight: "20px" }}>{range}</div>
       <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: "16px" }}>{t("pricing.marketCount", { n: market.distributors })}</Typography.Text>
     </div>
   );
@@ -181,7 +189,7 @@ function PriceCell({ row }: { row: Row }) {
   const variants = row.prices.filter((p) => !isModelLevel(p));
 
   return (
-    <div>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
       <Space.Compact>
         <InputNumber<number>
           className="num"
@@ -201,12 +209,6 @@ function PriceCell({ row }: { row: Row }) {
           {current ? t("pricing.save") : t("pricing.setPrice")}
         </Button>
       </Space.Compact>
-      {/* One tap fills the box with what the market already charges; it still has to be saved. */}
-      {!current && row.market?.lowest ? (
-        <Button type="link" size="small" style={{ paddingInline: 0, height: 22 }} onClick={() => setValue(row.market!.lowest)}>
-          {t("pricing.useMarket", { price: money(row.market.lowest) })}
-        </Button>
-      ) : null}
       {variants.length ? (
         <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
           + {variants.length} {t("pricing.variants")}
@@ -224,7 +226,7 @@ function ChangeCell({ price }: { price?: PlatformPrice }) {
   const diff = price.previousPrice === null ? 0 : price.sellingPrice - price.previousPrice;
   const up = diff > 0;
   return (
-    <div>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
       {diff ? (
         <span
           className="num"
@@ -245,7 +247,7 @@ function ChangeCell({ price }: { price?: PlatformPrice }) {
 
 function ByCell({ price }: { price?: PlatformPrice }) {
   if (!price) return <Typography.Text type="secondary">—</Typography.Text>;
-  return <div style={{ whiteSpace: "nowrap" }}>{price.updatedBy?.name ?? localMobile(price.updatedBy?.mobile) ?? "—"}</div>;
+  return <div style={{ whiteSpace: "nowrap", textAlign: "center" }}>{price.updatedBy?.name ?? localMobile(price.updatedBy?.mobile) ?? "—"}</div>;
 }
 
 /** Prices for single variants (colour and/or storage), under the model row. */
