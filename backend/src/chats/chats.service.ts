@@ -305,6 +305,29 @@ export class ChatsService {
     return { chat: serializeChat(chat, { viewerId: userId }), created: true };
   }
 
+  /**
+   * A chat with one person, with no post and no request behind it: the contacts case.
+   * One thread per pair, so opening the same contact twice lands in the same conversation.
+   * Both sides are checked to be approved merchants by the caller.
+   */
+  async openWith(userId: string, otherId: string) {
+    if (String(userId) === String(otherId)) {
+      throw badRequest('CANNOT_CHAT_WITH_YOURSELF', 'ده حسابك إنت، مش هتكلم نفسك');
+    }
+    const existing = await this.chats
+      .findOne({ participants: { $all: [userId, otherId], $size: 2 } })
+      .sort({ lastMessageAt: -1 });
+    if (existing) {
+      const chat = await this.chats.findById(existing._id).populate('participants', 'name role').lean();
+      return { chat: serializeChat(chat, { viewerId: userId }), created: false };
+    }
+    const created = await this.chats.create({
+      participants: [new Types.ObjectId(userId), new Types.ObjectId(otherId)],
+    });
+    const chat = await this.chats.findById(created._id).populate('participants', 'name role').lean();
+    return { chat: serializeChat(chat, { viewerId: userId }), created: true };
+  }
+
   /** One chat per request: picking is final. */
   async ensureChatForDeal(request: any, offer: any) {
     const existing = await this.chats.findOne({ request: request._id });
