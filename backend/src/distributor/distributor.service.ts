@@ -279,12 +279,35 @@ export class DistributorService {
    * The pricing board: catalog models (searchable, by brand) with the platform's price for the model
    * and for each variant, the price before the last change, when it changed and which admin changed it.
    */
-  async adminPriceBoard(query: { q?: string; brand?: string; page?: number; limit?: number }) {
+  async adminPriceBoard(query: { q?: string; brand?: string; page?: number; limit?: number; unpriced?: boolean }) {
     const source = await this.platformSourceId();
-    const models = await this.catalog.search({ q: query.q, brand: query.brand, page: query.page ?? 1, limit: query.limit ?? 20 } as any);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    let models: any;
+    if (query.unpriced) {
+      // "No platform price yet" is a property of the whole result, not of one page, so the
+      // catalog is walked (capped) and the filtered list is paged here.
+      const all = await this.catalog.search({ q: query.q, brand: query.brand, page: 1, limit: 500 } as any);
+      const allIds = all.phoneModels.map((m: any) => new Types.ObjectId(m.id));
+      const pricedRows = allIds.length
+        ? await this.prices.find({ distributor: source, phoneModel: { $in: allIds } }).select('phoneModel').lean()
+        : [];
+      const pricedIds = new Set(pricedRows.map((row: any) => String(row.phoneModel)));
+      const open = all.phoneModels.filter((m: any) => !pricedIds.has(String(m.id)));
+      const from = (page - 1) * limit;
+      models = {
+        count: open.slice(from, from + limit).length,
+        total: open.length,
+        page,
+        limit,
+        phoneModels: open.slice(from, from + limit),
+      };
+    } else {
+      models = await this.catalog.search({ q: query.q, brand: query.brand, page, limit } as any);
+    }
     const ids = models.phoneModels.map((m: any) => new Types.ObjectId(m.id));
 
-    const [rows, lastMoves] = await Promise.all([
+    const [rows, lastMoves, marketRows] = await Promise.all([
       this.prices
         .find({ distributor: source, phoneModel: { $in: ids } })
         .populate('updatedBy', 'name mobile')
@@ -300,7 +323,26 @@ export class DistributorService {
           },
         },
       ]),
+      // What the rest of the market already charges for the model, so an admin entering a
+      // platform price can see it. The platform source is left out so the column never
+      // reports the board's own number back to it.
+      ids.length
+        ? this.prices.aggregate([
+            { $match: { phoneModel: { $in: ids }, distributor: { $ne: new Types.ObjectId(source) } } },
+            {
+              $group: {
+                _id: '$phoneModel',
+                lowest: { $min: '$sellingPrice' },
+                highest: { $max: '$sellingPrice' },
+                currency: { $first: '$currency' },
+                who: { $addToSet: '$distributor' },
+              },
+            },
+            { $project: { lowest: 1, highest: 1, currency: 1, distributors: { $size: '$who' } } },
+          ])
+        : Promise.resolve([]),
     ]);
+    const marketOf = new Map(marketRows.map((row: any) => [String(row._id), row]));
 
     const key = (m: unknown, c: unknown, g: unknown) => `${String(m)}|${c ?? ''}|${g ?? ''}`;
     const moves = new Map(lastMoves.map((x: any) => [key(x._id.phoneModel, x._id.colour, x._id.storageGb), x]));
@@ -329,6 +371,14 @@ export class DistributorService {
       limit: models.limit,
       models: models.phoneModels.map((m: any) => ({
         phoneModel: m,
+        market: marketOf.has(String(m.id))
+          ? {
+              lowest: marketOf.get(String(m.id)).lowest ?? null,
+              highest: marketOf.get(String(m.id)).highest ?? null,
+              distributors: marketOf.get(String(m.id)).distributors ?? 0,
+              currency: marketOf.get(String(m.id)).currency ?? null,
+            }
+          : null,
         prices: (byModel.get(m.id) ?? []).sort(
           (a, b) => (a.storageGb ?? 0) - (b.storageGb ?? 0) || String(a.colour ?? '').localeCompare(String(b.colour ?? '')),
         ),

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsNumber,
@@ -192,6 +193,12 @@ export class AdminPriceBoardQueryDto {
   @IsString()
   @MaxLength(40)
   brand?: string;
+
+  @ApiPropertyOptional({ description: 'Only models with no platform price yet.' })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  unpriced?: boolean;
 
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()

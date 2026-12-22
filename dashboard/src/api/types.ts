@@ -145,12 +145,19 @@ export interface PlatformPrice {
   updatedAt: string;
   updatedBy: Person | null;
 }
+/** What the rest of the market charges for a model, platform source left out. */
+export interface MarketReference {
+  lowest: number | null;
+  highest: number | null;
+  distributors: number;
+  currency: string | null;
+}
 export interface PriceBoard {
   count: number;
   total: number;
   page: number;
   limit: number;
-  models: { phoneModel: PhoneModel; prices: PlatformPrice[] }[];
+  models: { phoneModel: PhoneModel; prices: PlatformPrice[]; market: MarketReference | null }[];
 }
 export interface PriceChange {
   colour: string | null;

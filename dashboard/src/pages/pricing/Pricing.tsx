@@ -1,11 +1,11 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Drawer, Empty, Flex, Input, InputNumber, Select, Space, Table, Timeline, Tooltip, Typography } from "antd";
+import { App, Button, Card, Drawer, Empty, Flex, Input, InputNumber, Select, Space, Switch, Table, Timeline, Tooltip, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { catalog, pricing } from "../../api/endpoints";
-import type { PhoneModel, PlatformPrice } from "../../api/types";
+import type { MarketReference, PhoneModel, PlatformPrice } from "../../api/types";
 import type { Lang } from "../../i18n";
 import { ago, localMobile, when } from "../../lib/format";
 import { colors } from "../../theme";
@@ -13,7 +13,7 @@ import { ErrorState, errorText } from "../../ui/ErrorState";
 import { PageHeader } from "../../ui/PageHeader";
 
 const PAGE = 20;
-type Row = { phoneModel: PhoneModel; prices: PlatformPrice[] };
+type Row = { phoneModel: PhoneModel; prices: PlatformPrice[]; market: MarketReference | null };
 const money = (n: number) => n.toLocaleString("en-US");
 const isModelLevel = (p: PlatformPrice) => p.colour === null && p.storageGb === null;
 const variantLabel = (p: { colour: string | null; storageGb: number | null }) => [p.storageGb ? `${p.storageGb}GB` : null, p.colour].filter(Boolean).join(" · ");
@@ -25,6 +25,7 @@ export function Pricing() {
   const [term, setTerm] = useState("");
   const [brand, setBrand] = useState<string | undefined>();
   const [page, setPage] = useState(1);
+  const [unpriced, setUnpriced] = useState(false);
   const [historyFor, setHistoryFor] = useState<PhoneModel | null>(null);
 
   useEffect(() => {
@@ -37,8 +38,8 @@ export function Pricing() {
 
   const brands = useQuery({ queryKey: ["catalog", "brands"], queryFn: catalog.brands, staleTime: 5 * 60_000 });
   const q = useQuery({
-    queryKey: ["pricing", "board", term, brand, page],
-    queryFn: () => pricing.board({ q: term || undefined, brand, page, limit: PAGE }),
+    queryKey: ["pricing", "board", term, brand, page, unpriced],
+    queryFn: () => pricing.board({ q: term || undefined, brand, page, limit: PAGE, unpriced }),
     placeholderData: (prev) => prev,
   });
   const rows = q.data?.models ?? [];
@@ -61,6 +62,10 @@ export function Pricing() {
             options={(brands.data ?? []).map((b) => ({ value: b, label: b }))}
             style={{ width: 200 }}
           />
+          <Flex align="center" gap={6}>
+            <Switch size="small" checked={unpriced} onChange={(v) => { setUnpriced(v); setPage(1); }} id="unpriced-only" />
+            <Typography.Text>{t("pricing.unpricedOnly")}</Typography.Text>
+          </Flex>
           <div style={{ flex: 1 }} />
           {rows.length ? <Typography.Text type="secondary">{t("pricing.priced", { n: priced, of: rows.length })}</Typography.Text> : null}
         </Flex>
@@ -71,7 +76,7 @@ export function Pricing() {
             rowKey={(r) => r.phoneModel.id}
             loading={q.isFetching && !q.data}
             dataSource={rows}
-            scroll={{ x: 980 }}
+            scroll={{ x: 1120 }}
             pagination={{ current: page, pageSize: PAGE, total: q.data?.total ?? 0, onChange: setPage, hideOnSinglePage: true, showSizeChanger: false, showTotal: (n) => t("catalog.total", { n }) }}
             expandable={{
               expandedRowRender: (r) => <Variants row={r} />,
@@ -81,6 +86,7 @@ export function Pricing() {
               {
                 title: t("pricing.model"),
                 key: "model",
+                width: 220,
                 render: (_, r) => (
                   <div dir="ltr" style={{ textAlign: "start" }}>
                     <div style={{ fontWeight: 600 }}>{r.phoneModel.brand} {r.phoneModel.model}</div>
@@ -91,8 +97,9 @@ export function Pricing() {
                 ),
               },
               { title: t("pricing.price"), key: "price", width: 300, render: (_, r) => <PriceCell row={r} /> },
-              { title: t("pricing.change"), key: "change", render: (_, r) => <ChangeCell price={r.prices.find(isModelLevel)} /> },
-              { title: t("pricing.by"), key: "by", render: (_, r) => <ByCell price={r.prices.find(isModelLevel) ?? r.prices[0]} /> },
+              { title: t("pricing.market"), key: "market", width: 190, render: (_, r) => <MarketCell market={r.market} /> },
+              { title: t("pricing.change"), key: "change", width: 150, render: (_, r) => <ChangeCell price={r.prices.find(isModelLevel)} /> },
+              { title: t("pricing.by"), key: "by", width: 160, render: (_, r) => <ByCell price={r.prices.find(isModelLevel) ?? r.prices[0]} /> },
               {
                 key: "history",
                 width: 60,
@@ -139,6 +146,21 @@ function useSavePrice(modelId: string) {
   return { save, pending: m.isPending };
 }
 
+/** What the rest of the market charges for this model: a reference, never the platform's own price. */
+function MarketCell({ market }: { market: MarketReference | null }) {
+  const { t } = useTranslation();
+  if (!market || market.lowest === null) return <Typography.Text type="secondary">{t("pricing.marketNone")}</Typography.Text>;
+  const range = market.highest !== null && market.highest !== market.lowest
+    ? t("pricing.marketRange", { low: money(market.lowest), high: money(market.highest) })
+    : money(market.lowest);
+  return (
+    <div>
+      <div className="num" style={{ fontWeight: 600, direction: "ltr", textAlign: "start" }}>{range}</div>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t("pricing.marketCount", { n: market.distributors })}</Typography.Text>
+    </div>
+  );
+}
+
 function PriceCell({ row }: { row: Row }) {
   const { t } = useTranslation();
   const current = row.prices.find(isModelLevel);
@@ -169,6 +191,12 @@ function PriceCell({ row }: { row: Row }) {
           {current ? t("pricing.save") : t("pricing.setPrice")}
         </Button>
       </Space.Compact>
+      {/* One tap fills the box with what the market already charges; it still has to be saved. */}
+      {!current && row.market?.lowest ? (
+        <Button type="link" size="small" style={{ paddingInline: 0, height: 22 }} onClick={() => setValue(row.market!.lowest)}>
+          {t("pricing.useMarket", { price: money(row.market.lowest) })}
+        </Button>
+      ) : null}
       {variants.length ? (
         <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
           + {variants.length} {t("pricing.variants")}
@@ -200,14 +228,14 @@ function ChangeCell({ price }: { price?: PlatformPrice }) {
           {money(Math.abs(diff))}
         </span>
       ) : null}
-      <Typography.Text type="secondary" style={{ fontSize: 12 }} title={when(price.updatedAt, lang)}>{ago(price.updatedAt, lang)}</Typography.Text>
+      <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }} title={when(price.updatedAt, lang)}>{ago(price.updatedAt, lang)}</Typography.Text>
     </div>
   );
 }
 
 function ByCell({ price }: { price?: PlatformPrice }) {
   if (!price) return <Typography.Text type="secondary">—</Typography.Text>;
-  return <div>{price.updatedBy?.name ?? localMobile(price.updatedBy?.mobile) ?? "—"}</div>;
+  return <div style={{ whiteSpace: "nowrap" }}>{price.updatedBy?.name ?? localMobile(price.updatedBy?.mobile) ?? "—"}</div>;
 }
 
 /** Prices for single variants (colour and/or storage), under the model row. */

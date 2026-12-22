@@ -45,7 +45,8 @@ export const catalog = {
 };
 
 export const pricing = {
-  board: (q: { q?: string; brand?: string; page: number; limit: number }) => api<PriceBoard>("/admin/prices", { query: q }),
+  board: (q: { q?: string; brand?: string; page: number; limit: number; unpriced?: boolean }) =>
+    api<PriceBoard>("/admin/prices", { query: { ...q, unpriced: q.unpriced ? "true" : undefined } }),
   history: (id: string) => api<{ count: number; changes: PriceChange[] }>(`/admin/prices/${id}/history`),
   set: (id: string, body: { sellingPrice: number; colour?: string | null; storageGb?: number | null; note?: string | null }) =>
     api(`/admin/prices/${id}`, { method: "PUT", body: { ...body, colour: body.colour || undefined, storageGb: body.storageGb ?? undefined } }),
