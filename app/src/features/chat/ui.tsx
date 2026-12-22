@@ -159,6 +159,8 @@ export function Bubble({
               <Pressable
                 key={a.key}
                 onPress={() => a.url && onPressImage?.(a.url)}
+                onLongPress={onLongPress}
+                delayLongPress={350}
                 accessibilityRole="imagebutton"
                 style={{ position: "relative", width: images.length === 2 ? 122 : images.length === 3 ? (i === 0 ? 246 : 122) : 122, height: images.length === 3 && i === 0 ? 160 : 122 }}
               >
@@ -176,6 +178,8 @@ export function Bubble({
           <Pressable
             key={a.key}
             onPress={() => a.url && onPressImage?.(a.url)}
+            onLongPress={onLongPress}
+            delayLongPress={350}
             accessibilityRole="imagebutton"
             style={{ position: "relative", marginTop: 1 }}
           >
@@ -203,7 +207,7 @@ export function Bubble({
             ) : null}
           </Pressable>
         ))}
-        {audio.map((a) => (a.url ? <VoiceNote key={a.key} url={a.url} mine={mine} /> : null))}
+        {audio.map((a) => (a.url ? <VoiceNote key={a.key} url={a.url} mine={mine} onLongPress={onLongPress} /> : null))}
         {text ? <Txt v="body" style={{ paddingHorizontal: images.length ? 10 : 0, paddingTop: images.length ? 6 : 0 }}>{text}</Txt> : null}
         {text || !images.length ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", paddingHorizontal: images.length ? 10 : 0, paddingBottom: images.length ? 4 : 0 }}>
@@ -265,7 +269,7 @@ function dataUrlFor(url: string): Promise<string> {
 }
 
 /** A voice note: play/pause, a waveform that fills as it plays, and its length. */
-export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
+export function VoiceNote({ url, mine, onLongPress }: { url: string; mine: boolean; onLongPress?: () => void }) {
   const { t } = useTranslation();
   const local = /^(file:|content:|blob:|data:)/.test(url);
   // One reachable address for every path this bubble takes - the byte fetch, the web blob and the
@@ -348,6 +352,8 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minWidth: 190, paddingVertical: 2 }}>
       <Pressable
+        onLongPress={onLongPress}
+        delayLongPress={350}
         onPress={() => {
           if (playing) player.pause();
           else {

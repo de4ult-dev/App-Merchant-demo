@@ -163,7 +163,8 @@ export default function ChatScreen() {
       setSendError(t("chat.permission"));
       return;
     }
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, base64: true, allowsMultipleSelection: true, selectionLimit: 10 });
+    // The server takes four images in one message; offering more would fail on send.
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, base64: true, allowsMultipleSelection: true, selectionLimit: 4, orderedSelection: true });
     if (res.canceled || !res.assets?.length) return;
     if (res.assets.length === 1) {
       const a = res.assets[0];

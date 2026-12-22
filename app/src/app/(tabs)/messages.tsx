@@ -84,8 +84,14 @@ function ChatList() {
         chat={sheetFor}
         onClose={() => setSheetFor(null)}
         onDelete={(chat) => { setSheetFor(null); confirmHide(chat); }}
-        onPin={(chat) => { setSheetFor(null); void chats.pin(chat.id, !chat.pinned).then(() => q.refetch()); }}
-        onMute={(chat) => { setSheetFor(null); void chats.mute(chat.id, !chat.muted).then(() => q.refetch()); }}
+        onPin={(chat) => {
+          setSheetFor(null);
+          void chats.pin(chat.id, !chat.pinned).then(() => q.refetch()).catch((e) => Alert.alert(t("chats.actionFailed"), String((e as any)?.code ?? (e as any)?.message ?? "")));
+        }}
+        onMute={(chat) => {
+          setSheetFor(null);
+          void chats.mute(chat.id, !chat.muted).then(() => q.refetch()).catch((e) => Alert.alert(t("chats.actionFailed"), String((e as any)?.code ?? (e as any)?.message ?? "")));
+        }}
       />
       {/* The way into the address book: one floating button, icon only, bottom-left. */}
       <Pressable
@@ -198,6 +204,9 @@ function Row({ chat, lang, onLongPress }: { chat: Chat; lang: "ar" | "en"; onLon
         <View style={{ flex: 1, minWidth: 0, gap: 2, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
             <Txt v="label" weight={600} style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>{name}</Txt>
+            {/* A pinned or muted chat says so on the row, quietly, before the time. */}
+            {chat.pinned ? <Icon name="pin" size={13} color="ink-muted" /> : null}
+            {chat.muted ? <Icon name="bell-off" size={13} color="ink-muted" /> : null}
             {at ? <Txt v="caption" color={unread ? "primary" : "ink-muted"} weight={unread ? 600 : 400} ltr>{isToday(at) ? clock(at) : ago(at, lang)}</Txt> : null}
           </View>
           {post ? <Txt v="caption" color="primary" numberOfLines={1}>{t("chat.about")} {post.brand} {post.model}</Txt> : null}
@@ -231,10 +240,12 @@ function ChatActions({
 }) {
   const { t } = useTranslation();
   if (!chat) return null;
-  const actions: { key: string; icon: "x" | "bell-off" | "pin"; label: string; tone?: "danger"; run: () => void }[] = [
-    { key: "delete", icon: "x", label: t("chats.delete"), tone: "danger", run: () => onDelete(chat) },
-    { key: "mute", icon: "bell-off", label: chat.muted ? t("chats.unmute") : t("chats.mute"), run: () => onMute(chat) },
-    { key: "pin", icon: "pin", label: chat.pinned ? t("chats.unpin") : t("chats.pin"), run: () => onPin(chat) },
+  // The state decides the button: a pinned chat offers unpin, a muted one offers unmute, and
+  // the icon changes with it so the sheet never looks like it did nothing.
+  const actions: { key: string; icon: "x" | "bell" | "bell-off" | "pin" | "minus"; label: string; on: boolean; tone?: "danger"; run: () => void }[] = [
+    { key: "delete", icon: "x", label: t("chats.delete"), on: false, tone: "danger", run: () => onDelete(chat) },
+    { key: "mute", icon: chat.muted ? "bell" : "bell-off", label: chat.muted ? t("chats.unmute") : t("chats.mute"), on: !!chat.muted, run: () => onMute(chat) },
+    { key: "pin", icon: chat.pinned ? "minus" : "pin", label: chat.pinned ? t("chats.unpin") : t("chats.pin"), on: !!chat.pinned, run: () => onPin(chat) },
   ];
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -246,7 +257,7 @@ function ChatActions({
               onPress={a.run}
               accessibilityRole="button"
               accessibilityLabel={a.label}
-              style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: a.tone === "danger" ? colors["danger-soft"] : colors["primary-soft"] }}
+              style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", borderWidth: a.on ? 2 : 0, borderColor: colors.primary, backgroundColor: a.tone === "danger" ? colors["danger-soft"] : colors["primary-soft"] }}
             >
               <Icon name={a.icon} size={22} color={a.tone === "danger" ? "danger" : "primary"} />
             </Pressable>
