@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
     "seed:demo": "node dist/seed/run-demo-seed.js",
-    "seed:demo:dev": "ts-node src/seed/run-demo-seed.ts"
+    "seed:demo:dev": "ts-node src/seed/run-demo-seed.ts",
+    "catalog:cleanup": "node dist/seed/run-catalog-cleanup.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.6",

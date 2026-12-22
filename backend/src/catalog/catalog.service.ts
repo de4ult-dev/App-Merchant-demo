@@ -4,6 +4,7 @@ import { FilterQuery, Model, Types } from 'mongoose';
 
 import { PhoneModel, PhoneModelDocument } from './phone-model.schema';
 import { badRequest, conflict, notFound } from '../common/api-error';
+import { stripBrandFromModelName } from './model-name';
 import {
   CreatePhoneModelDto,
   SearchPhoneModelsQueryDto,
@@ -44,13 +45,15 @@ export class CatalogService {
 
   /** Admins fill this in today. The Excel import will call the same write path. */
   async create(adminId: string, dto: CreatePhoneModelDto) {
-    const exists = await this.models.exists({ brand: dto.brand, modelName: dto.model });
+    const brand = dto.brand.trim();
+    const modelName = stripBrandFromModelName(brand, dto.model);
+    const exists = await this.models.exists({ brand, modelName });
     if (exists) {
       throw conflict('PHONE_MODEL_EXISTS', 'This brand and model are already in the catalog');
     }
     const created = await this.models.create({
-      brand: dto.brand.trim(),
-      modelName: dto.model.trim(),
+      brand,
+      modelName,
       aliases: dto.aliases ?? [],
       releaseYear: dto.releaseYear ?? null,
       specs: dto.specs ?? {},
@@ -65,7 +68,11 @@ export class CatalogService {
     if (!model) throw notFound('PHONE_MODEL_NOT_FOUND', 'No phone model with this id');
 
     if (dto.brand !== undefined) model.brand = dto.brand.trim();
-    if (dto.model !== undefined) model.modelName = dto.model.trim();
+    // Both fields can move in one edit, so the brand is read after it is set.
+    if (dto.model !== undefined || dto.brand !== undefined) {
+      const nextModel = dto.model !== undefined ? dto.model : model.modelName;
+      model.modelName = stripBrandFromModelName(model.brand, nextModel);
+    }
     if (dto.aliases !== undefined) model.aliases = dto.aliases;
     if (dto.releaseYear !== undefined) model.releaseYear = dto.releaseYear;
     if (dto.colours !== undefined) model.colours = dto.colours;

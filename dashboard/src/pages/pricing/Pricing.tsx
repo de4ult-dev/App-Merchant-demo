@@ -87,6 +87,8 @@ export function Pricing() {
                 title: t("pricing.model"),
                 key: "model",
                 width: 220,
+                onHeaderCell: headerCell,
+                onCell: bodyCell,
                 render: (_, r) => (
                   <div dir="ltr" style={{ textAlign: "start" }}>
                     <div style={{ fontWeight: 600 }}>{r.phoneModel.brand} {r.phoneModel.model}</div>
@@ -96,13 +98,15 @@ export function Pricing() {
                   </div>
                 ),
               },
-              { title: t("pricing.price"), key: "price", width: 300, render: (_, r) => <PriceCell row={r} /> },
-              { title: t("pricing.market"), key: "market", width: 190, render: (_, r) => <MarketCell market={r.market} /> },
-              { title: t("pricing.change"), key: "change", width: 150, render: (_, r) => <ChangeCell price={r.prices.find(isModelLevel)} /> },
-              { title: t("pricing.by"), key: "by", width: 160, render: (_, r) => <ByCell price={r.prices.find(isModelLevel) ?? r.prices[0]} /> },
+              { title: t("pricing.price"), key: "price", width: 300, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <PriceCell row={r} /> },
+              { title: t("pricing.market"), key: "market", width: 190, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <MarketCell market={r.market} /> },
+              { title: t("pricing.change"), key: "change", width: 150, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ChangeCell price={r.prices.find(isModelLevel)} /> },
+              { title: t("pricing.by"), key: "by", width: 160, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ByCell price={r.prices.find(isModelLevel) ?? r.prices[0]} /> },
               {
                 key: "history",
                 width: 60,
+                onHeaderCell: headerCell,
+                onCell: bodyCell,
                 render: (_, r) => (
                   <Tooltip title={t("pricing.history")}>
                     <Button type="text" icon={<HistoryOutlined />} aria-label={t("pricing.history")} onClick={() => setHistoryFor(r.phoneModel)} />
@@ -146,17 +150,23 @@ function useSavePrice(modelId: string) {
   return { save, pending: m.isPending };
 }
 
+/** Every column label sits centred over its column; `textAlign: center` reads the same in RTL. */
+const headerCell = () => ({ style: { textAlign: "center" as const } });
+const bodyCell = () => ({ style: { verticalAlign: "middle" as const } });
+
 /** What the rest of the market charges for this model: a reference, never the platform's own price. */
 function MarketCell({ market }: { market: MarketReference | null }) {
   const { t } = useTranslation();
-  if (!market || market.lowest === null) return <Typography.Text type="secondary">{t("pricing.marketNone")}</Typography.Text>;
+  if (!market || market.lowest === null) {
+    return <div style={{ display: "flex", alignItems: "center", minHeight: 38 }}><Typography.Text type="secondary">{t("pricing.marketNone")}</Typography.Text></div>;
+  }
   const range = market.highest !== null && market.highest !== market.lowest
     ? t("pricing.marketRange", { low: money(market.lowest), high: money(market.highest) })
     : money(market.lowest);
   return (
-    <div>
-      <div className="num" style={{ fontWeight: 600, direction: "ltr", textAlign: "start" }}>{range}</div>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t("pricing.marketCount", { n: market.distributors })}</Typography.Text>
+    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 2, minHeight: 38 }}>
+      <div className="num" style={{ fontWeight: 600, direction: "ltr", textAlign: "start", lineHeight: "20px" }}>{range}</div>
+      <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: "16px" }}>{t("pricing.marketCount", { n: market.distributors })}</Typography.Text>
     </div>
   );
 }
