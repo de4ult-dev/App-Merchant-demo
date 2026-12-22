@@ -519,13 +519,8 @@ export function Composer({
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 8, paddingTop: 6 }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", backgroundColor: colors.surface, borderRadius: 24, paddingHorizontal: 6, minHeight: 48, ...shadow.card }}>
           {onAttach ? (
-            <Pressable onPress={onAttach} disabled={disabled} accessibilityLabel="attach" style={{ width: 36, height: 48, alignItems: "center", justifyContent: "center" }}>
+            <Pressable onPress={onAttach} disabled={disabled} accessibilityLabel="attach" style={{ width: 40, height: 48, alignItems: "center", justifyContent: "center" }}>
               <Icon name="plus" color="ink-muted" />
-            </Pressable>
-          ) : null}
-          {onCamera ? (
-            <Pressable onPress={onCamera} disabled={disabled || busy} accessibilityLabel={t("chat.camera")} style={{ width: 36, height: 48, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="camera" color="ink-muted" />
             </Pressable>
           ) : null}
           <TextInput
@@ -546,6 +541,13 @@ export function Composer({
               Platform.OS === "web" && ({ outlineStyle: "none" } as object),
             ]}
           />
+          {/* The camera sits on the far side of the box, so the two ways to add a picture are not
+              stacked on the same edge as the text cursor. */}
+          {onCamera ? (
+            <Pressable onPress={onCamera} disabled={disabled || busy} accessibilityLabel={t("chat.camera")} style={{ width: 40, height: 48, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="camera" color="ink-muted" />
+            </Pressable>
+          ) : null}
         </View>
         {onVoice && !canSend ? (
           <Pressable

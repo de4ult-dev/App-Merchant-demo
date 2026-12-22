@@ -47,6 +47,17 @@ export class Chat {
    */
   @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'User' }], default: [] })
   hiddenFor: Types.ObjectId[];
+
+  /** Pinned chats sit at the top of his list, in the order they were pinned. */
+  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'User' }], default: [] })
+  pinnedBy: Types.ObjectId[];
+
+  /**
+   * Muted chats say nothing: no notification row is written for them when the other side
+   * writes. The message still arrives in the thread; only the alert is suppressed.
+   */
+  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'User' }], default: [] })
+  mutedBy: Types.ObjectId[];
 }
 
 export const ChatSchema = SchemaFactory.createForClass(Chat);

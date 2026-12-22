@@ -91,6 +91,10 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       this.server.to(roomFor(chatId)).emit('chat:message', payload);
     });
     this.groups.setPublisher((groupId, payload) => {
+      if ((payload as any).messageDeleted) {
+        this.server.to(groupRoom(groupId)).emit('group:message:deleted', (payload as any).messageDeleted);
+        return;
+      }
       this.server.to(groupRoom(groupId)).emit('group:message', payload);
     });
     this.feed.setPublisher((audience, payload) => {

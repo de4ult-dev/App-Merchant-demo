@@ -80,7 +80,9 @@ const en: Strings = {
   },
   offers: { title: "Open offers", sub: "General market · {{n}} offers", all: "All", contact: "Message", post: "Post", allBrands: "All brands", none: "No open offers right now", ago: "{{t}} ago", forModel: "Offers for {{m}}", noneModel: "No offers on this model right now", askModel: "Ask in the market", seeAll: "All offers", searchPh: "Search a model, a brand or words in the offer", searchClear: "Clear the search" },
   attach: { sale: "Sell offer", wanted: "Request", phone: "Phone from prices", photo: "Photo", camera: "Camera", hint: "Offers and requests also show in “Open offers”" },
-  menu: { reply: "Reply", replyPrivately: "Reply privately", copy: "Copy", close: "Close offer", copied: "Copied" },
+  menu: {
+    hide: "Remove from my side",
+    delete: "Delete message", reply: "Reply", replyPrivately: "Reply privately", copy: "Copy", close: "Close offer", copied: "Copied" },
   close: {
     title: "Close offer", what: "What happened?", sold: "Sold", notSold: "Not selling", howMany: "How many sold?", of: "of {{n}}",
     partialHint: "If you sold some, the rest stays in the market", toWhom: "Sold to", thisChat: "this chat",
@@ -88,8 +90,10 @@ const en: Strings = {
   },
   contacts: {"title": "Contacts", "allow": "Connect your contacts", "allowBody": "We check which of your numbers are on the app. The numbers themselves are never stored on the server.", "denied": "Contacts are not allowed", "deniedBody": "Allow contacts for the app in the phone settings, then tap connect again.", "syncing": "Looking through your contacts…", "none": "Nobody from your contacts is on the app yet.", "webOnly": "Contacts work on the phone app only.", "failed": "We could not read your contacts. Try again.", "searchPh": "Search your contacts", "searchNone": "No contact with that name.", "newTitle": "New chat", "newHint": "Write the first message; the chat appears in Messages after that.", "newSend": "Send", "newFailed": "The message did not send, try again", "noneBody": "Allow contacts and everyone you know on the app shows up here"},
   chats: {
+    mute: "Mute notifications", unmute: "Unmute", pin: "Pin chat", unpin: "Unpin chat",
     deleteTitle: "Delete this chat?", deleteBody: "It goes off your list only. {{name}} keeps it, and it comes back if they write again.", delete: "Delete", emptyTitle: "No messages yet", emptyBody: "When you contact a merchant about an offer in the market, the conversation shows up here. Everything stays in the chat and your number stays hidden.", emptyCta: "Browse the market", title: "Messages", all: "All", unread: "Unread", none: "No chats yet. Start with “Reply privately” on any market offer.", photo: "Photo", voice: "Voice message", file: "File", marketRow: "General market", marketSub: "{{n}} members · {{o}} open offers", marketHint: "The latest from the market" },
   chat: {
+    hideTitle: "Remove this message from your side?", hideBody: "It goes from your view only; the other person still sees it as it is.",
     deleteTitle: "Delete this message?", deleteBody: "It goes from the other person's side too, and it cannot be undone.", delete: "Delete", deleteFailed: "The message was not deleted, try again", deleted: "This message was deleted", about: "About", yourOffer: "Your offer", hidden: "Your number is hidden · agree inside the chat", ph: "Write a message…", typing: "typing…", closeOffer: "Close",
     holdToRecord: "Press and hold to record", recording: "Recording…", slideToCancel: "Slide away to cancel", releaseToCancel: "Release to cancel", permissionMic: "We need microphone permission in the phone settings", recordFailed: "Recording did not work, try again", voicePlayFailed: "This voice note will not play", recordingEmpty: "The recording has no data, try recording again", voiceFailed: "The voice note did not send, try again", imageReady: "The photo goes with this message", removeImage: "Remove photo", imageFailed: "The photo did not send, try again", imageTooBig: "That photo is too big, try a smaller one", permission: "We need permission for your photos or camera in the phone settings", sendFailed: "The message did not send, try again", sending: "Sending…", jumpToReply: "Go to the original message", editImage: "Edit" },
   editor: {

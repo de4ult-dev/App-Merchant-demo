@@ -83,8 +83,12 @@ export class ChatsService {
       .populate('request')
       .populate('post', 'brand model price currency status')
       .lean();
-    const unread = await this.unreadByChat(userId, chats.map((chat) => String((chat as any)._id)));
-    const serialized = chats.map((chat) =>
+    // Pinned threads first, then the rest by activity. Done here so every client agrees.
+    const pinned = (chats as any[]).filter((chat) => (chat.pinnedBy ?? []).some((id: any) => String(id) === String(userId)));
+    const rest = (chats as any[]).filter((chat) => !pinned.includes(chat));
+    const ordered = [...pinned, ...rest];
+    const unread = await this.unreadByChat(userId, ordered.map((chat) => String(chat._id)));
+    const serialized = ordered.map((chat) =>
       serializeChat(chat, {
         viewerId: userId,
         unreadCount: unread.get(String((chat as any)._id)) ?? 0,
@@ -269,7 +273,8 @@ export class ChatsService {
     const other = (chat.participants ?? []).find(
       (participant: any) => String(participant) !== String(senderId),
     );
-    if (other) {
+    const muted = (chat.mutedBy ?? []).some((id: any) => String(id) === String(other));
+    if (other && !muted) {
       await this.notifications.chatReply({
         recipientId: String(other),
         chatId: String(chat._id),
@@ -296,6 +301,26 @@ export class ChatsService {
     return { chatId: String(chat._id), hidden: true };
   }
 
+  /** Pin a chat to the top of his list, or unpin it. His side only. */
+  async setPinned(userId: string, chatId: string, pinned: boolean) {
+    const chat = await this.getForUser(chatId, userId);
+    await this.chats.updateOne(
+      { _id: chat._id },
+      pinned ? { $addToSet: { pinnedBy: new Types.ObjectId(userId) } } : { $pull: { pinnedBy: new Types.ObjectId(userId) } },
+    );
+    return { chatId: String(chat._id), pinned };
+  }
+
+  /** Mute a chat: the message still arrives, but no alert is written for it. His side only. */
+  async setMuted(userId: string, chatId: string, muted: boolean) {
+    const chat = await this.getForUser(chatId, userId);
+    await this.chats.updateOne(
+      { _id: chat._id },
+      muted ? { $addToSet: { mutedBy: new Types.ObjectId(userId) } } : { $pull: { mutedBy: new Types.ObjectId(userId) } },
+    );
+    return { chatId: String(chat._id), muted };
+  }
+
   /**
    * Delete one of his own messages.
    *
@@ -312,14 +337,15 @@ export class ChatsService {
     const chat = await this.getForUser(chatId, userId);
     const message = await this.messages.findOne({ _id: messageId, chat: chat._id });
     if (!message) throw notFound('MESSAGE_NOT_FOUND', 'No message with this id in this chat');
-    if (String(message.sender) !== String(userId)) {
-      throw forbidden('NOT_YOUR_MESSAGE', 'Only the sender can delete this message');
-    }
-
-    // His answer: a deleted message goes for every party. The switch stays so the other
-    // behaviour is one word away if he ever wants it.
-    const forEveryone = options.forEveryone !== false;
-    if (forEveryone) {
+    // His own message goes for both sides. Someone else's is only ever hidden from his own
+    // view: their copy is theirs, and this does not reach into it.
+    const mine = String(message.sender) === String(userId);
+    const forEveryone = mine && options.forEveryone !== false;
+    if (!mine) {
+      if (!message.deletedFor.some((id) => String(id) === String(userId))) {
+        message.deletedFor.push(new Types.ObjectId(userId));
+      }
+    } else if (forEveryone) {
       message.deletedForEveryone = true;
       message.deletedAt = new Date();
       message.body = '';
@@ -341,7 +367,9 @@ export class ChatsService {
       forEveryone,
       by: String(userId),
     };
-    this.publisher?.(String(chat._id), { messageDeleted: payload });
+    // A hide of someone else's message is his own business; only a delete that changes the
+    // other side's thread is sent to the room.
+    if (forEveryone) this.publisher?.(String(chat._id), { messageDeleted: payload });
     return { deleted: true, ...payload };
   }
 

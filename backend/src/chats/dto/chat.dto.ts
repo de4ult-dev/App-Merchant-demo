@@ -73,3 +73,10 @@ export class DeleteMessageDto {
   @IsBoolean()
   forEveryone?: boolean;
 }
+
+export class ToggleDto {
+  @ApiPropertyOptional({ default: true, description: 'true turns it on, false turns it off.' })
+  @IsOptional()
+  @IsBoolean()
+  value?: boolean;
+}

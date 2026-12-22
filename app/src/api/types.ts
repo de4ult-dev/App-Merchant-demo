@@ -224,6 +224,8 @@ export interface UserBrief {
 export interface GroupMessage {
   id: string;
   group: string;
+  deleted?: boolean;
+  deletedAt?: string | null;
   sender: UserBrief | null;
   body: string;
   attachments: Attachment[];
@@ -302,6 +304,8 @@ export interface ClosePost {
 
 /** common/serializers.ts → serializeChat() / serializeMessage() */
 export interface Chat {
+  pinned?: boolean;
+  muted?: boolean;
   id: string;
   participants: UserBrief[];
   counterpart: UserBrief | null;

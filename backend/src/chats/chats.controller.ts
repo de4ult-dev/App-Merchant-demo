@@ -1,8 +1,8 @@
-import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { ChatsService } from './chats.service';
-import { DeleteMessageDto, HistoryQueryDto, SendMessageDto } from './dto/chat.dto';
+import { DeleteMessageDto, HistoryQueryDto, SendMessageDto, ToggleDto } from './dto/chat.dto';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
 
@@ -41,6 +41,26 @@ export class ChatsController {
   })
   hide(@CurrentUser() user: AuthUser, @Param('id', new ParseObjectIdPipe('id')) id: string) {
     return this.chats.hideForUser(user.id, id);
+  }
+
+  @Patch(':id/pin')
+  @ApiOperation({ summary: 'Pin this chat to the top of my list, or unpin it' })
+  pin(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseObjectIdPipe('id')) id: string,
+    @Body() dto: ToggleDto,
+  ) {
+    return this.chats.setPinned(user.id, id, dto?.value !== false);
+  }
+
+  @Patch(':id/mute')
+  @ApiOperation({ summary: 'Mute this chat: messages arrive, alerts do not' })
+  mute(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseObjectIdPipe('id')) id: string,
+    @Body() dto: ToggleDto,
+  ) {
+    return this.chats.setMuted(user.id, id, dto?.value !== false);
   }
 
   @Delete(':id/messages/:messageId')

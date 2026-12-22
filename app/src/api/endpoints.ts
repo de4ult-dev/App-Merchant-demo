@@ -105,6 +105,8 @@ export const group = {
   info: () => api<GroupInfo>("/groups/merchant"),
   history: (before?: string) => api<GroupHistory>("/groups/merchant/messages", { query: { limit: 30, before } }),
   send: (body: string, attachments?: string[]) => api<{ message: unknown }>("/groups/merchant/messages", { method: "POST", body: { body, attachments } }),
+  /** My own room message, removed for everyone in the room. */
+  deleteMessage: (id: string) => api<{ deleted: boolean }>(`/groups/merchant/messages/${id}`, { method: "DELETE" }),
 };
 
 export const market = {
@@ -131,6 +133,8 @@ export const chats = {
   read: (id: string) => api(`/chats/${id}/read`, { method: "POST" }),
   /** Off my list only: the other person keeps their copy, and a new message brings it back. */
   hide: (id: string) => api<{ chatId: string; hidden: boolean }>(`/chats/${id}`, { method: "DELETE" }),
+  pin: (id: string, value = true) => api<{ chatId: string; pinned: boolean }>(`/chats/${id}/pin`, { method: "PATCH", body: { value } }),
+  mute: (id: string, value = true) => api<{ chatId: string; muted: boolean }>(`/chats/${id}/mute`, { method: "PATCH", body: { value } }),
   /** His own message, removed for every party. */
   deleteMessage: (chatId: string, messageId: string, forEveryone = true) =>
     api<{ deleted: boolean }>(`/chats/${chatId}/messages/${messageId}`, { method: "DELETE", body: { forEveryone } }),

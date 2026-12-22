@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { push } from "../../lib/nav";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, FlatList, Pressable, RefreshControl, View } from "react-native";
+import { Alert, FlatList, Modal, Pressable, RefreshControl, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { chats, group, market } from "../../api/endpoints";
@@ -31,6 +31,8 @@ function ChatList() {
   const lang = useLang();
   useEffect(() => { void loadContactMap(); }, []);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  /** The chat whose actions are showing, and the sheet is icons only. */
+  const [sheetFor, setSheetFor] = useState<Chat | null>(null);
   const q = useQuery({ queryKey: ["chats"], queryFn: chats.list, refetchInterval: 15_000 });
   // What the pinned marketplace row says about itself: how many merchants are in the room and how
   // many offers are open right now.
@@ -76,7 +78,14 @@ function ChatList() {
         keyExtractor={(c) => c.id}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
         ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : <NoChats />}
-        renderItem={({ item }) => <Row chat={item} lang={lang} onDelete={() => confirmHide(item)} />}
+        renderItem={({ item }) => <Row chat={item} lang={lang} onLongPress={() => setSheetFor(item)} />}
+      />
+      <ChatActions
+        chat={sheetFor}
+        onClose={() => setSheetFor(null)}
+        onDelete={(chat) => { setSheetFor(null); confirmHide(chat); }}
+        onPin={(chat) => { setSheetFor(null); void chats.pin(chat.id, !chat.pinned).then(() => q.refetch()); }}
+        onMute={(chat) => { setSheetFor(null); void chats.mute(chat.id, !chat.muted).then(() => q.refetch()); }}
       />
       {/* The way into the address book: one floating button, icon only, bottom-left. */}
       <Pressable
@@ -155,7 +164,7 @@ function previewText(preview: string | null | undefined, t: (key: string) => str
   return preview;
 }
 
-function Row({ chat, lang, onDelete }: { chat: Chat; lang: "ar" | "en"; onDelete?: () => void }) {
+function Row({ chat, lang, onLongPress }: { chat: Chat; lang: "ar" | "en"; onLongPress?: () => void }) {
   const { t } = useTranslation();
   const name = contactNameFor(chat.counterpart?.id) ?? chat.counterpart?.name ?? t("market.merchant");
   const post = typeof chat.post === "object" && chat.post ? chat.post : null;
@@ -165,7 +174,7 @@ function Row({ chat, lang, onDelete }: { chat: Chat; lang: "ar" | "en"; onDelete
   return (
     <Pressable
       onPress={() => push({ pathname: "/chat/[id]", params: { id: chat.id } })}
-      onLongPress={onDelete}
+      onLongPress={onLongPress}
       accessibilityLabel={name}
       style={({ pressed }) => ({ backgroundColor: pressed ? colors["surface-sunken"] : colors.surface })}
     >
@@ -203,5 +212,47 @@ function Row({ chat, lang, onDelete }: { chat: Chat; lang: "ar" | "en"; onDelete
         </View>
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * What a long press on a chat offers: three round buttons and no words. Delete takes it off my
+ * list, mute stops it alerting me, pin keeps it at the top. The words live in the accessibility
+ * labels so a screen reader still says what each one does.
+ */
+function ChatActions({
+  chat, onClose, onDelete, onPin, onMute,
+}: {
+  chat: Chat | null;
+  onClose: () => void;
+  onDelete: (chat: Chat) => void;
+  onPin: (chat: Chat) => void;
+  onMute: (chat: Chat) => void;
+}) {
+  const { t } = useTranslation();
+  if (!chat) return null;
+  const actions: { key: string; icon: "x" | "bell-off" | "pin"; label: string; tone?: "danger"; run: () => void }[] = [
+    { key: "delete", icon: "x", label: t("chats.delete"), tone: "danger", run: () => onDelete(chat) },
+    { key: "mute", icon: "bell-off", label: chat.muted ? t("chats.unmute") : t("chats.mute"), run: () => onMute(chat) },
+    { key: "pin", icon: "pin", label: chat.pinned ? t("chats.unpin") : t("chats.pin"), run: () => onPin(chat) },
+  ];
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: colors.scrim, alignItems: "center", justifyContent: "center" }} onPress={onClose}>
+        <View style={{ flexDirection: "row", gap: 14, padding: 18, borderRadius: radius.lg, backgroundColor: colors.surface, ...shadow.pop }}>
+          {actions.map((a) => (
+            <Pressable
+              key={a.key}
+              onPress={a.run}
+              accessibilityRole="button"
+              accessibilityLabel={a.label}
+              style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: a.tone === "danger" ? colors["danger-soft"] : colors["primary-soft"] }}
+            >
+              <Icon name={a.icon} size={22} color={a.tone === "danger" ? "danger" : "primary"} />
+            </Pressable>
+          ))}
+        </View>
+      </Pressable>
+    </Modal>
   );
 }

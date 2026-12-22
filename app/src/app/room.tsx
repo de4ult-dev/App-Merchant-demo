@@ -105,6 +105,19 @@ function Room() {
 
   // Realtime: join the room, receive messages and typing.
   useRoom("group:join", "group:leave", {});
+  /** My own message in the room, gone for everyone once I confirm. */
+  async function deleteRoomMessage(id: string) {
+    const mine = messages.some((m) => m.id === id && m.sender?.id === me?.id);
+    try {
+      await group.deleteMessage(id);
+      // His own message leaves a marker for the room; someone else's just leaves his view.
+      setMessages((cur) => (mine ? cur.map((m) => (m.id === id ? { ...m, body: "", attachments: [], deleted: true } : m)) : cur.filter((m) => m.id !== id)));
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : "NETWORK";
+      setSendError(`${t("chat.deleteFailed")} (${code})`);
+    }
+  }
+
   useSocketEvent<{ message: GroupMessage }>("group:message", ({ message }) => {
     setMessages((cur) => {
       if (cur.some((m) => m.id === message.id)) return cur;
@@ -113,6 +126,10 @@ function Room() {
       const withoutPending = mine ? cur.filter((m) => !(m.pending && m.body === message.body)) : cur;
       return [...withoutPending, message];
     });
+  });
+  // A message deleted by its sender, while the room is open on my phone.
+  useSocketEvent<{ messageId: string }>("group:message:deleted", ({ messageId }) => {
+    setMessages((cur) => cur.map((m) => (m.id === messageId ? { ...m, body: "", attachments: [], deleted: true } : m)));
   });
   useSocketEvent<{ userId: string; name: string }>("group:typing", ({ name }) => {
     setTyping(name || t("market.merchant"));
@@ -334,6 +351,13 @@ function Room() {
             );
           }
           const m = item.msg;
+          if (m.deleted) {
+            return (
+              <View style={{ alignItems: "center", paddingVertical: 6 }}>
+                <Txt v="caption" color="ink-subtle">{t("chat.deleted")}</Txt>
+              </View>
+            );
+          }
           return (
             <Bubble
               mine={m.sender?.id === me?.id}
@@ -398,6 +422,7 @@ function Room() {
         myId={me?.id}
         onClose={() => setMenuFor(null)}
         onReply={(name, text) => setReply({ name, text })}
+        onDelete={(id) => { void deleteRoomMessage(id); }}
       />
     </KeyboardAvoidingView>
   );
@@ -441,7 +466,7 @@ function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose: () => 
 }
 
 // ---------------------------------------------------------------- Screen 22 · Long-press menu
-function MessageMenu({ item, myId, onClose, onReply }: { item: Item | null; myId?: string; onClose: () => void; onReply: (name: string, text: string) => void }) {
+function MessageMenu({ item, myId, onClose, onReply, onDelete }: { item: Item | null; myId?: string; onClose: () => void; onReply: (name: string, text: string) => void; onDelete: (id: string) => void }) {
   const { t } = useTranslation();
   if (!item || item.kind === "day") return null;
   const post = item.kind === "post" ? item.post : null;
@@ -454,6 +479,7 @@ function MessageMenu({ item, myId, onClose, onReply }: { item: Item | null; myId
     { icon: "reply", label: t("menu.reply"), run: () => onReply(name, text), show: true },
     { icon: "chat", label: t("menu.replyPrivately"), run: () => post && openPostChat(post.id), show: !!post && !mine && post.status === "open" },
     { icon: "copy", label: t("menu.copy"), run: () => Clipboard.setStringAsync(text), show: !!text },
+    { icon: "x", label: mine ? t("menu.delete") : t("menu.hide"), run: () => msg && onDelete(msg.id), show: !!msg },
     { icon: "x", label: t("menu.close"), run: () => post && push({ pathname: "/close/[id]", params: { id: post.id } }), show: !!post && mine && post.status === "open" },
   ];
   return (

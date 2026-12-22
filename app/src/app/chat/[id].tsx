@@ -232,8 +232,8 @@ export default function ChatScreen() {
 
   /** His own message, gone for both of them once he confirms. */
   function confirmDelete(message: ChatMessage) {
-    if (message.sender?.id !== me?.id) return;
-    Alert.alert(t("chat.deleteTitle"), t("chat.deleteBody"), [
+    const mine = message.sender?.id === me?.id;
+    Alert.alert(t(mine ? "chat.deleteTitle" : "chat.hideTitle"), t(mine ? "chat.deleteBody" : "chat.hideBody"), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("chat.delete"),
@@ -241,7 +241,7 @@ export default function ChatScreen() {
         onPress: () => {
           void (async () => {
             try {
-              await chats.deleteMessage(id, message.id, true);
+              await chats.deleteMessage(id, message.id, mine);
               setMessages((cur) => cur.map((m) => (m.id === message.id ? { ...m, body: "", attachments: [], deleted: true, deletedAt: new Date().toISOString() } : m)));
             } catch (e) {
               const code = e instanceof ApiError ? e.code : "NETWORK";
