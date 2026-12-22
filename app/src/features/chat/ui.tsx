@@ -151,7 +151,28 @@ export function Bubble({
             <Txt v="caption" color="ink-muted" numberOfLines={2}>{quote.text}</Txt>
           </View>
         ) : null}
-        {images.map((a) => (
+        {/* Several photos sent together read as one album, the way a chat app shows them: a
+            grid of square tiles inside one bubble, not a stack of full-size pictures. */}
+        {images.length > 1 ? (
+          <View style={{ width: 246, flexDirection: "row", flexWrap: "wrap", gap: 2, marginTop: 1 }}>
+            {images.slice(0, 4).map((a, i) => (
+              <Pressable
+                key={a.key}
+                onPress={() => a.url && onPressImage?.(a.url)}
+                accessibilityRole="imagebutton"
+                style={{ position: "relative", width: images.length === 2 ? 122 : images.length === 3 ? (i === 0 ? 246 : 122) : 122, height: images.length === 3 && i === 0 ? 160 : 122 }}
+              >
+                <AuthImage url={a.url} width={images.length === 3 && i === 0 ? 246 : 122} height={images.length === 3 && i === 0 ? 160 : 122} radius={0} />
+                {i === 3 && images.length > 4 ? (
+                  <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(11,18,32,0.55)" }}>
+                    <Txt v="title" color="on-primary">+{images.length - 4}</Txt>
+                  </View>
+                ) : null}
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {(images.length === 1 ? images : []).map((a) => (
           <Pressable
             key={a.key}
             onPress={() => a.url && onPressImage?.(a.url)}
@@ -366,12 +387,14 @@ export function VoiceNote({ url, mine }: { url: string; mine: boolean }) {
 
 /** WhatsApp-like composer: attach, text, send. A reply shows above it. */
 export function Composer({
-  placeholder, onSend, onAttach, onTyping, reply, onCancelReply, disabled, above,
+  placeholder, onSend, onAttach, onCamera, onTyping, reply, onCancelReply, disabled, above,
   attachment, onClearAttachment, onEditAttachment, error, busy, onVoice, onError,
 }: {
   placeholder: string;
   onSend: (text: string) => void;
   onAttach?: () => void;
+  /** Takes a photo with the camera and sends it without a trip through the gallery. */
+  onCamera?: () => void;
   onTyping?: () => void;
   reply?: { name: string; text: string } | null;
   onCancelReply?: () => void;
@@ -496,8 +519,13 @@ export function Composer({
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 8, paddingTop: 6 }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", backgroundColor: colors.surface, borderRadius: 24, paddingHorizontal: 6, minHeight: 48, ...shadow.card }}>
           {onAttach ? (
-            <Pressable onPress={onAttach} disabled={disabled} accessibilityLabel="attach" style={{ width: 40, height: 48, alignItems: "center", justifyContent: "center" }}>
+            <Pressable onPress={onAttach} disabled={disabled} accessibilityLabel="attach" style={{ width: 36, height: 48, alignItems: "center", justifyContent: "center" }}>
               <Icon name="plus" color="ink-muted" />
+            </Pressable>
+          ) : null}
+          {onCamera ? (
+            <Pressable onPress={onCamera} disabled={disabled || busy} accessibilityLabel={t("chat.camera")} style={{ width: 36, height: 48, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="camera" color="ink-muted" />
             </Pressable>
           ) : null}
           <TextInput

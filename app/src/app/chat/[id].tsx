@@ -136,6 +136,59 @@ export default function ChatScreen() {
     setEditing(await preparePhoto(picked));
   }
 
+  /**
+   * The camera, straight from the thread: take the photo and it is on its way, no gallery step
+   * and no second confirmation. The picture still goes through the editor first, so a shot that
+   * needs cropping can be fixed before it leaves - cancelling there sends nothing.
+   */
+  async function capturePhoto() {
+    setSendError(null);
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      setSendError(t("chat.permission"));
+      return;
+    }
+    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7, base64: true });
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    const picked = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height };
+    setEditing(await preparePhoto(picked));
+  }
+
+  /** Several photos at once: uploaded together and sent as one album message. */
+  async function pickAlbum() {
+    setSendError(null);
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setSendError(t("chat.permission"));
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, base64: true, allowsMultipleSelection: true, selectionLimit: 10 });
+    if (res.canceled || !res.assets?.length) return;
+    if (res.assets.length === 1) {
+      const a = res.assets[0];
+      setEditing(await preparePhoto({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height }));
+      return;
+    }
+    setBusy(true);
+    try {
+      const keys: string[] = [];
+      for (const a of res.assets) {
+        const up = await uploads.image({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height });
+        keys.push(up.attachment.key);
+      }
+      const ack = await emitAck<ChatMessage>("chat:message", { chatId: id, body: "", attachments: keys, clientId: newClientId(), replyTo: reply?.id });
+      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
+      if (ack.message) setMessages((cur) => (cur.some((m) => m.id === ack.message!.id) ? cur : [...cur, ack.message!]));
+      setReply(null);
+    } catch (e) {
+      const tag = errorTag(e);
+      setSendError(`${t("chat.imageFailed")} (${tag} · ${apiHost()})`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function send(body: string) {
     const img = attachment;
     setSendError(null);
@@ -371,7 +424,8 @@ export default function ChatScreen() {
       <Composer
         placeholder={t("chat.ph")}
         onSend={send}
-        onAttach={() => { void pickImage(false); }}
+        onAttach={() => { void pickAlbum(); }}
+        onCamera={() => { void capturePhoto(); }}
         onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
         onTyping={() => emitAck("chat:typing", { chatId: id }, 1000)}
         attachment={attachment}
