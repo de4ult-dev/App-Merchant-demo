@@ -679,12 +679,38 @@ export class DistributorService {
       .populate('distributor', 'name companyName')
       .lean();
 
+    // The same precedence the price list follows: the admin's price is the price shown for the
+    // variants it covers, and the traders' cheapest only stands in for the rest. This page used to
+    // read the cheapest row of everyone, so a trader could undercut the admin on his own model.
+    const platformId = String(await this.platformSourceId());
+    const shown = new Map<string, any>();
+    for (const row of rows as any[]) {
+      const key = `${row.colour ?? ''}|${row.storageGb ?? ''}`;
+      const isAdmin = String(row.distributor?._id ?? row.distributor) === platformId;
+      const current = shown.get(key);
+      if (!current) {
+        shown.set(key, { colour: row.colour ?? null, storageGb: row.storageGb ?? null, price: row.sellingPrice, admin: isAdmin });
+      } else if (isAdmin) {
+        shown.set(key, { ...current, price: row.sellingPrice, admin: true });
+      }
+    }
+    const pricedRows = [...shown.values()].map((row) => ({
+      colour: row.colour,
+      storageGb: row.storageGb,
+      lowestSellingPrice: row.price,
+      highestSellingPrice: row.price,
+      distributorCount: rows.length,
+      currency: (rows[0] as any)?.currency ?? null,
+      updatedAt: (rows[0] as any)?.updatedAt ?? null,
+    }));
+    const shownPrices = pricedRows.map((row) => row.lowestSellingPrice).filter((price) => typeof price === 'number');
+
     return {
       phoneModel: (model as any).phoneModel,
-      variants: this.variantSummary((model as any).phoneModel, rows as any[]),
+      variants: this.variantSummary((model as any).phoneModel, pricedRows as any[]),
       distributorCount: rows.length,
-      lowestSellingPrice: rows.length ? rows[0].sellingPrice : null,
-      highestSellingPrice: rows.length ? rows[rows.length - 1].sellingPrice : null,
+      lowestSellingPrice: shownPrices.length ? Math.min(...shownPrices) : null,
+      highestSellingPrice: shownPrices.length ? Math.max(...shownPrices) : null,
       offers: rows.map((row) => ({
         distributor: {
           companyName: (row.distributor as any)?.companyName ?? null,
