@@ -734,13 +734,34 @@ export class DistributorService {
   }
 
   /** The three counters and the stamp on the price page header. */
+  /**
+   * The three counters and the stamp on the price page header.
+   *
+   * They count the price changes written today, not the models whose market low moved. The low is
+   * the cheapest price across every distributor, so an admin entering a platform price above the
+   * cheapest one changed a real price and left the header untouched - which is exactly what he
+   * saw. Every change is recorded in price_history when it is written, so counting those rows is
+   * both simpler and true: a drop is a drop whoever made it and wherever it sits in the range.
+   */
   async summary() {
-    const moves = await this.movesSince(this.startOfDay(new Date()));
+    const since = this.startOfDay(new Date());
+    // Every change written today, oldest first, so the last row per model is its latest move.
+    const rows = await this.snapshots
+      .find({ recordedAt: { $gte: since } })
+      .sort({ recordedAt: 1 })
+      .select('phoneModel price previousPrice recordedAt')
+      .lean();
+    const latest = new Map<string, any>();
+    for (const row of rows as any[]) latest.set(String(row.phoneModel), row);
+    const moves = [...latest.values()];
     const last = await this.prices.findOne().sort({ updatedAt: -1 }).lean();
     return {
+      // How many phones had a price change today - the same set screen 18 lists - so a change the
+      // admin makes always shows up here, even when it does not become the market low.
       changedToday: moves.length,
-      up: moves.filter((move) => move.direction === 'up').length,
-      down: moves.filter((move) => move.direction === 'down').length,
+      up: moves.filter((row) => row.previousPrice != null && row.price > row.previousPrice).length,
+      down: moves.filter((row) => row.previousPrice != null && row.price < row.previousPrice).length,
+      changesToday: rows.length,
       lastUpdatedAt: last ? (last as any).updatedAt : null,
     };
   }
