@@ -249,14 +249,11 @@ export class NotificationsService {
   }
 
   /**
-   * A price appeared or moved down: tell the merchants who follow that model or its brand,
-   * honouring each model's own threshold and its paused switch. A rise is not an alert the
-   * design asks for, so it stays quiet.
-   *
-   * The first price a source ever gives a model has nothing to compare with, and it used to be
-   * dropped on the floor - which meant an admin entering the platform price in the dashboard for
-   * the first time told nobody, not even the merchants following that brand. It is an alert now,
-   * worded as the new price rather than as a fall.
+   * A price appeared or moved: tell the merchants who follow that model or its brand, honouring
+   * each model's own threshold and its paused switch. Every real change alerts - up and down -
+   * because a merchant buying stock needs to know both ways; only re-saving the same number is
+   * not a change and stays quiet. The copy says which way it went: «نزل», «زاد», or «بقى» for the
+   * first price a source ever gives a model, which used to be dropped on the floor entirely.
    */
   async priceMoved(input: {
     phoneModelId: string;
@@ -266,8 +263,10 @@ export class NotificationsService {
     exceptUserId?: string;
   }) {
     const first = input.previousPrice === null;
-    if (!first && input.price >= (input.previousPrice as number)) return [];
-    const drop = first ? 0 : (input.previousPrice as number) - input.price;
+    const change = first ? 0 : input.price - (input.previousPrice as number);
+    if (!first && change === 0) return [];
+    // A threshold is "tell me when it moves at least this much", so a rise counts like a fall.
+    const move = Math.abs(change);
 
     const model = await this.catalog.findById(input.phoneModelId).lean();
     if (!model) return [];
@@ -283,18 +282,21 @@ export class NotificationsService {
     const recipients = new Set<string>();
     for (const follow of modelFollows as any[]) {
       const threshold = follow.alertThreshold ?? null;
-      if (threshold === null || drop >= threshold) recipients.add(String(follow.merchant));
+      if (threshold === null || move >= threshold) recipients.add(String(follow.merchant));
     }
     for (const follow of brandFollows as any[]) recipients.add(String(follow.merchant));
     if (input.exceptUserId) recipients.delete(String(input.exceptUserId));
     if (!recipients.size) return [];
 
     const currency = input.currency ?? 'EGP';
+    const what = `${modelDoc.brand} ${modelDoc.modelName}`;
     return this.notifyMany([...recipients], {
       type: 'price_change',
       title: first
-        ? `سعر ${modelDoc.brand} ${modelDoc.modelName} بقى ${input.price} ج.م`
-        : `سعر ${modelDoc.brand} ${modelDoc.modelName} نزل ${drop} ج.م`,
+        ? `سعر ${what} بقى ${input.price} ج.م`
+        : change < 0
+          ? `سعر ${what} نزل ${move} ج.م`
+          : `سعر ${what} زاد ${move} ج.م`,
       body: first
         ? `أول سعر بينزل للسوق: ${input.price} ${currency}`
         : `بقى ${input.price} ${currency} بدل ${input.previousPrice} ${currency} في السوق`,
@@ -304,7 +306,8 @@ export class NotificationsService {
         model: modelDoc.modelName,
         price: input.price,
         previousPrice: input.previousPrice,
-        delta: -drop,
+        delta: change,
+        direction: first ? 'first' : change < 0 ? 'down' : 'up',
         firstPrice: first,
       },
     });
