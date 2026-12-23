@@ -27,6 +27,8 @@ const CATEGORY_OF: Record<NotificationType, NotificationCategory> = {
   mention: 'mentions',
   support_reply: 'messages',
   daily_digest: 'prices',
+  // A market post about something he follows sits with the price alerts: same switch, same chip.
+  market_post: 'prices',
 };
 
 export function serializeNotification(notification: any) {
@@ -104,7 +106,8 @@ export class NotificationsService {
     const category = CATEGORY_OF[input.type];
     // A price alert only exists for something he follows, and an offer on a request only exists
     // for the person who posted it; everything else is decided by the caller.
-    const byType = input.type === 'price_change' || input.type === 'offer_on_request';
+    const byType =
+      input.type === 'price_change' || input.type === 'offer_on_request' || input.type === 'market_post';
     const followed = input.followed ?? byType;
     const created = await this.notifications.create({
       recipient: new Types.ObjectId(recipient),

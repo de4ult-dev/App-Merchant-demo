@@ -26,15 +26,18 @@ export class CreatePostDto {
   @IsMongoId()
   phoneModelId?: string;
 
-  @ApiProperty({ example: 'Samsung' })
+  /** Ignored: the brand and model are read from the catalog model the post names. */
+  @ApiPropertyOptional({ example: 'Samsung', description: 'Ignored - taken from the catalog model' })
+  @IsOptional()
   @IsString()
   @Length(2, 60)
-  brand: string;
+  brand?: string;
 
-  @ApiProperty({ example: 'Galaxy A55' })
+  @ApiPropertyOptional({ example: 'Galaxy A55', description: 'Ignored - taken from the catalog model' })
+  @IsOptional()
   @IsString()
   @Length(1, 80)
-  model: string;
+  model?: string;
 
   @ApiPropertyOptional({ example: '8/256' })
   @IsOptional()
