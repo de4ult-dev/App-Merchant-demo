@@ -106,7 +106,13 @@ export default function NewPost() {
                 {(results.data?.phoneModels ?? []).map((m) => (
                   <Pressable key={m.id} onPress={() => { setModel(m); setColour(m.colours[0] ?? null); }} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
                     <Icon name="mobile" size={18} color="ink-muted" />
-                    <Txt v="body" ltr>{`${m.brand} ${m.model}`}</Txt>
+                    <View style={{ flex: 1 }}>
+                      <Txt v="body" ltr>{`${m.brand} ${m.model}`}</Txt>
+                      {/* The storages are what tells two rows apart when the name is the same. */}
+                      {m.specs.storageOptionsGb.length ? (
+                        <Txt v="caption" color="ink-muted" ltr>{m.specs.storageOptionsGb.map((g) => `${g}GB`).join(" / ")}</Txt>
+                      ) : null}
+                    </View>
                   </Pressable>
                 ))}
               </>
