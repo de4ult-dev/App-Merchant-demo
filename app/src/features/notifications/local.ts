@@ -43,6 +43,15 @@ export async function ensureChannels(): Promise<void> {
   }).catch(() => undefined);
 }
 
+/** Whether the phone will show what we send, asking once if it has never been asked. */
+export async function ensurePermission(): Promise<boolean> {
+  if (Platform.OS === "web") return false;
+  const current = await Notifications.getPermissionsAsync().catch(() => null);
+  if (current?.granted) return true;
+  const asked = await Notifications.requestPermissionsAsync().catch(() => null);
+  return asked?.granted === true;
+}
+
 /**
  * Put a notification in the shade from inside the app.
  *
@@ -61,5 +70,8 @@ export async function raiseLocal(input: { title: string; body?: string; followed
       sound: input.followed ? SOUND.followed : SOUND.other,
     },
     trigger: Platform.OS === "android" ? { channelId } : null,
-  }).catch(() => undefined);
+  }).catch((error) => {
+    // Silence here is what hid this whole path: say it out loud in development.
+    if (__DEV__) console.warn("[notifications] could not raise", error);
+  });
 }

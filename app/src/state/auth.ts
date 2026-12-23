@@ -57,6 +57,9 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   signIn: async (access, refresh, user) => {
     await tokens.save(access, refresh);
+    // A socket built before this moment carried no token and was refused by the server, which does
+    // not retry it. Drop it so the next listener opens one with this session's token.
+    closeSocket();
     const merchant = await loadMerchant();
     set({ status: "signedIn", user, merchant, pendingMobile: null });
   },
