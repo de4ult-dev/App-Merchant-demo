@@ -5,8 +5,12 @@ import { Model, Types } from 'mongoose';
 import { SupportMessage, SupportMessageDocument } from '../schemas/support-message.schema';
 import { User, UserDocument } from '../schemas/user.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
+import { Chat, ChatDocument } from '../schemas/chat.schema';
+import { Message, MessageDocument } from '../schemas/message.schema';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { notFound } from '../common/api-error';
+import { serializeMessage } from '../common/serializers';
+import { ChatsService } from '../chats/chats.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 function serialize(message: any) {
@@ -26,15 +30,73 @@ export class SupportService {
     private readonly messages: Model<SupportMessageDocument>,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel(MerchantProfile.name) private readonly profiles: Model<MerchantProfileDocument>,
+    @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
+    @InjectModel(Message.name) private readonly chatMessages: Model<MessageDocument>,
+    private readonly chatService: ChatsService,
     private readonly notifications: NotificationsService,
   ) {}
 
+  /** Not a phone number, so nobody can ever sign in to it: the platform's side of the thread. */
+  static readonly SUPPORT_MOBILE = 'support-desk';
+
+  private supportAccountCache: string | null = null;
+
+  /** The account the merchant sees at the other end of the support conversation. */
+  private async supportAccountId(): Promise<string> {
+    if (this.supportAccountCache) return this.supportAccountCache;
+    const name = 'الدعم الفني';
+    const account = await this.users
+      .findOneAndUpdate(
+        { mobile: SupportService.SUPPORT_MOBILE },
+        { $setOnInsert: { mobile: SupportService.SUPPORT_MOBILE, role: 'admin', name, permissions: [] } },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      )
+      .lean();
+    this.supportAccountCache = String(account!._id);
+    return this.supportAccountCache;
+  }
+
+  /** The one support chat this merchant has, created the first time either side writes. */
+  private async chatFor(userId: string): Promise<ChatDocument> {
+    const supportId = await this.supportAccountId();
+    const existing = await this.chats.findOne({ participants: { $all: [userId, supportId] }, kind: 'support' });
+    if (existing) return existing;
+    return this.chats.create({
+      participants: [new Types.ObjectId(userId), new Types.ObjectId(supportId)],
+      kind: 'support',
+      hiddenFor: [],
+      pinnedBy: [],
+      mutedBy: [],
+    });
+  }
+
+  /**
+   * The same words, in the chat list. The support screen keeps reading support_messages; this
+   * mirror is what makes the conversation a row in Messages with a preview, an unread count and
+   * the same actions every other chat has - one writer, two readers.
+   */
+  private async appendToChat(userId: string, senderId: string, body: string): Promise<ChatDocument> {
+    const chat = await this.chatFor(userId);
+    const message = await this.chatMessages.create({ chat: chat._id, sender: senderId, body, attachments: [] });
+    chat.hiddenFor = [];
+    chat.lastMessageAt = (message as any).createdAt ?? new Date();
+    chat.lastMessagePreview = body.slice(0, 140);
+    await chat.save();
+    await message.populate('sender', 'name role');
+    this.chatService.publish(String(chat._id), {
+      message: serializeMessage(message.toObject(), () => ''),
+    });
+    return chat;
+  }
+
   async send(user: AuthUser, body: string) {
+    const text = body.trim();
     const message = await this.messages.create({
       user: new Types.ObjectId(user.id),
       from: 'merchant',
-      body: body.trim(),
+      body: text,
     });
+    await this.appendToChat(user.id, user.id, text);
     return { message: serialize(message.toObject()) };
   }
 
@@ -107,13 +169,19 @@ export class SupportService {
       body: body.trim(),
     });
 
-    await this.notifications.notify({
-      recipient: userId,
-      type: 'support_reply',
-      title: 'الدعم رد عليك',
-      body: body.trim().slice(0, 120),
-      data: { support: true },
-    });
+    const chat = await this.appendToChat(userId, adminId, body.trim());
+
+    // A muted conversation says nothing, exactly like a muted chat: the words still arrive.
+    const muted = (chat.mutedBy ?? []).some((id: any) => String(id) === String(userId));
+    if (!muted) {
+      await this.notifications.notify({
+        recipient: userId,
+        type: 'support_reply',
+        title: 'الدعم رد عليك',
+        body: body.trim().slice(0, 120),
+        data: { support: true, chatId: String(chat._id) },
+      });
+    }
 
     return { message: serialize(message.toObject()) };
   }

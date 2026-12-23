@@ -57,6 +57,11 @@ export class ChatsService {
     this.publisher = publisher;
   }
 
+  /** Another producer (support) putting a message into a chat room, so it lands like a chat message. */
+  publish(chatId: string, payload: { message?: unknown }): void {
+    this.publisher?.(chatId, payload);
+  }
+
   async getForUser(chatId: string, userId: string) {
     const chat = await this.chats.findById(chatId);
     if (!chat) throw notFound('CHAT_NOT_FOUND', 'No chat with this id');

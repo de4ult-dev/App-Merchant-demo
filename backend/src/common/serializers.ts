@@ -135,6 +135,7 @@ export function serializeChat(
 
   return {
     id: idOf(chat),
+    kind: chat.kind ?? null,
     participants,
     counterpart,
     pinned: viewerId ? (chat.pinnedBy ?? []).some((id: any) => String(id) === String(viewerId)) : false,

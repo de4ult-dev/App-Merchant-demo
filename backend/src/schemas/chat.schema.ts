@@ -34,6 +34,14 @@ export class Chat {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'MarketPost', default: null, index: true })
   post: Types.ObjectId | null;
 
+  /**
+   * 'support' marks the merchant's thread with the platform. It lives in the chat list like any
+   * other conversation - same pin, mute, delete and unread - while the support screen keeps its
+   * own store for the same words. Absent on an ordinary merchant-to-merchant chat.
+   */
+  @Prop({ type: String, enum: ['support'], default: null })
+  kind: 'support' | null;
+
   @Prop({ type: Date, default: null })
   lastMessageAt: Date | null;
 
@@ -62,6 +70,8 @@ export class Chat {
 
 export const ChatSchema = SchemaFactory.createForClass(Chat);
 ChatSchema.index({ participants: 1, lastMessageAt: -1 });
+// One support thread per person.
+ChatSchema.index({ participants: 1, kind: 1 });
 // One chat per request, and only for chats that have one.
 ChatSchema.index({ request: 1 }, { unique: true, sparse: true });
 // One chat per person per post, so "كلّمه" twice opens the same thread.
