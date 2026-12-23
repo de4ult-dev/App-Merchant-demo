@@ -63,7 +63,7 @@ export default {
     title: "التسعير", sub: "سعر النهارده لكل موديل. التاجر بيشوفه في تاب الأسعار، واللي متابعه بيوصله إشعار لما يتغيّر.",
     search: "دوّر على موديل", model: "الموديل", price: "السعر", change: "آخر تغيير", by: "مين غيّره", when: "إمتى",
     market: "السوق", marketRange: "{{low}} – {{high}}", marketCount: "{{n}} تاجر", marketNone: "محدش حاطط سعر", unpricedOnly: "لسه من غير سعر",
-    noPrice: "لسه ملوش سعر", setPrice: "حط سعر", save: "احفظ", variants: "أسعار النسخ", modelPrice: "سعر الموديل",
+    noPrice: "لسه ملوش سعر", setPrice: "حط سعر", save: "احفظ", variants: "أسعار النسخ", modelPrice: "سعر الموديل", perVersion: "سعر كل نسخة",
     addVariant: "سعر لنسخة معيّنة", colour: "اللون", storage: "المساحة", anyColour: "أي لون", anyStorage: "أي مساحة",
     history: "تاريخ السعر", noHistory: "مفيش تغييرات لسه", removeVariant: "شيل السعر ده", saved: "السعر اتحفظ",
     removed: "السعر اتشال", tooLow: "اكتب سعر صحيح", note: "ملاحظة (اختياري)", egp: "ج.م",

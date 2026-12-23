@@ -307,7 +307,7 @@ export class DistributorService {
     }
     const ids = models.phoneModels.map((m: any) => new Types.ObjectId(m.id));
 
-    const [rows, lastMoves, marketRows] = await Promise.all([
+    const [rows, lastMoves, marketRows, storageMarketRows] = await Promise.all([
       this.prices
         .find({ distributor: source, phoneModel: { $in: ids } })
         .populate('updatedBy', 'name mobile')
@@ -341,8 +341,43 @@ export class DistributorService {
             { $project: { lowest: 1, highest: 1, currency: 1, distributors: { $size: '$who' } } },
           ])
         : Promise.resolve([]),
+      // The same reference per storage version: a 256GB and a 1TB of one model are not the same
+      // market, and an admin pricing one of them needs the number for that one.
+      ids.length
+        ? this.prices.aggregate([
+            {
+              $match: {
+                phoneModel: { $in: ids },
+                distributor: { $ne: new Types.ObjectId(source) },
+                storageGb: { $ne: null },
+              },
+            },
+            {
+              $group: {
+                _id: { phoneModel: '$phoneModel', storageGb: '$storageGb' },
+                lowest: { $min: '$sellingPrice' },
+                highest: { $max: '$sellingPrice' },
+                who: { $addToSet: '$distributor' },
+              },
+            },
+            {
+              $project: {
+                lowest: 1,
+                highest: 1,
+                distributors: { $size: '$who' },
+              },
+            },
+          ])
+        : Promise.resolve([]),
     ]);
     const marketOf = new Map(marketRows.map((row: any) => [String(row._id), row]));
+    const storageMarketOf = new Map<string, any[]>();
+    for (const row of storageMarketRows as any[]) {
+      const k = String(row._id.phoneModel);
+      const list = storageMarketOf.get(k) ?? [];
+      list.push({ storageGb: row._id.storageGb, lowest: row.lowest ?? null, highest: row.highest ?? null, distributors: row.distributors ?? 0 });
+      storageMarketOf.set(k, list);
+    }
 
     const key = (m: unknown, c: unknown, g: unknown) => `${String(m)}|${c ?? ''}|${g ?? ''}`;
     const moves = new Map(lastMoves.map((x: any) => [key(x._id.phoneModel, x._id.colour, x._id.storageGb), x]));
@@ -379,6 +414,9 @@ export class DistributorService {
               currency: marketOf.get(String(m.id)).currency ?? null,
             }
           : null,
+        storageMarket: (storageMarketOf.get(String(m.id)) ?? []).sort(
+          (a, b) => (a.storageGb ?? 0) - (b.storageGb ?? 0),
+        ),
         prices: (byModel.get(m.id) ?? []).sort(
           (a, b) => (a.storageGb ?? 0) - (b.storageGb ?? 0) || String(a.colour ?? '').localeCompare(String(b.colour ?? '')),
         ),

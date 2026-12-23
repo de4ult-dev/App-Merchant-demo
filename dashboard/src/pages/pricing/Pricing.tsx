@@ -13,7 +13,8 @@ import { ErrorState, errorText } from "../../ui/ErrorState";
 import { PageHeader } from "../../ui/PageHeader";
 
 const PAGE = 20;
-type Row = { phoneModel: PhoneModel; prices: PlatformPrice[]; market: MarketReference | null };
+type StorageMarket = { storageGb: number; lowest: number | null; highest: number | null; distributors: number };
+type Row = { phoneModel: PhoneModel; prices: PlatformPrice[]; market: MarketReference | null; storageMarket?: StorageMarket[] };
 const money = (n: number) => n.toLocaleString("en-US");
 const isModelLevel = (p: PlatformPrice) => p.colour === null && p.storageGb === null;
 const variantLabel = (p: { colour: string | null; storageGb: number | null }) => [p.storageGb ? `${p.storageGb}GB` : null, p.colour].filter(Boolean).join(" · ");
@@ -271,8 +272,29 @@ function Variants({ row }: { row: Row }) {
   });
 
   const existing = variants.find((v) => v.colour === colour && v.storageGb === storage);
+  const storages = row.phoneModel.specs.storageOptionsGb ?? [];
+  const pricedFor = (g: number) =>
+    row.prices.find((p) => p.storageGb === g && p.colour === null) ?? row.prices.find((p) => p.storageGb === g);
+  const marketFor = (g: number) => (row.storageMarket ?? []).find((m) => m.storageGb === g) ?? null;
   return (
     <div style={{ padding: "4px 8px" }}>
+      {storages.length ? (
+        <>
+          <Typography.Text strong>{t("pricing.perVersion")}</Typography.Text>
+          <Flex vertical gap={8} style={{ margin: "8px 0 14px" }}>
+            {storages.map((g) => (
+              <StorageLine
+                key={g}
+                storageGb={g}
+                current={pricedFor(g)}
+                market={marketFor(g)}
+                pending={pending}
+                onSave={(value) => save({ sellingPrice: value, storageGb: g }, pricedFor(g)?.sellingPrice)}
+              />
+            ))}
+          </Flex>
+        </>
+      ) : null}
       <Typography.Text strong>{t("pricing.variants")}</Typography.Text>
       {variants.length ? (
         <Flex vertical gap={6} style={{ margin: "8px 0 12px" }}>
@@ -332,6 +354,51 @@ function Variants({ row }: { row: Row }) {
         </Button>
       </Flex>
     </div>
+  );
+}
+
+/** One storage version of a phone: its own price box, its own save, and the market for that version. */
+function StorageLine({ storageGb, current, market, pending, onSave }: {
+  storageGb: number;
+  current?: PlatformPrice;
+  market: StorageMarket | null;
+  pending: boolean;
+  onSave: (value: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [value, setValue] = useState<number | null>(current?.sellingPrice ?? null);
+  useEffect(() => setValue(current?.sellingPrice ?? null), [current?.sellingPrice]);
+  const dirty = value !== null && value !== (current?.sellingPrice ?? null);
+  const range = market && market.lowest !== null
+    ? market.highest !== null && market.highest !== market.lowest
+      ? t("pricing.marketRange", { low: money(market.lowest), high: money(market.highest) })
+      : money(market.lowest)
+    : t("pricing.marketNone");
+  return (
+    <Flex align="center" gap={12} wrap>
+      <span className="num" style={{ minWidth: 76, fontWeight: 600, direction: "ltr" }}>{storageGb}GB</span>
+      <Space.Compact>
+        <InputNumber<number>
+          className="num"
+          value={value}
+          min={1}
+          step={50}
+          placeholder={t("pricing.noPrice")}
+          formatter={(v) => (v ? Number(v).toLocaleString("en-US") : "")}
+          parser={(v) => Number(String(v ?? "").replace(/[^\d.]/g, ""))}
+          onChange={(v) => setValue(v)}
+          onPressEnter={() => dirty && value && onSave(value)}
+          addonAfter={t("pricing.egp")}
+          style={{ width: 180, direction: "ltr" }}
+          aria-label={`${storageGb}GB ${t("pricing.price")}`}
+        />
+        <Button type={dirty ? "primary" : "default"} disabled={!dirty} loading={pending} onClick={() => value && onSave(value)}>
+          {current ? t("pricing.save") : t("pricing.setPrice")}
+        </Button>
+      </Space.Compact>
+      <span className="num" style={{ minWidth: 150, color: colors.inkMuted, direction: "ltr" }}>{range}</span>
+      <ChangeCell price={current} />
+    </Flex>
   );
 }
 
