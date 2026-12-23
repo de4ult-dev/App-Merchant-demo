@@ -249,9 +249,14 @@ export class NotificationsService {
   }
 
   /**
-   * A distributor moved a price down: tell the merchants who follow that model or its
-   * brand, honouring each model's own threshold and its paused switch. A rise is not
-   * an alert the design asks for, so it stays quiet.
+   * A price appeared or moved down: tell the merchants who follow that model or its brand,
+   * honouring each model's own threshold and its paused switch. A rise is not an alert the
+   * design asks for, so it stays quiet.
+   *
+   * The first price a source ever gives a model has nothing to compare with, and it used to be
+   * dropped on the floor - which meant an admin entering the platform price in the dashboard for
+   * the first time told nobody, not even the merchants following that brand. It is an alert now,
+   * worded as the new price rather than as a fall.
    */
   async priceMoved(input: {
     phoneModelId: string;
@@ -260,8 +265,9 @@ export class NotificationsService {
     currency?: string;
     exceptUserId?: string;
   }) {
-    if (input.previousPrice === null || input.price >= input.previousPrice) return [];
-    const drop = input.previousPrice - input.price;
+    const first = input.previousPrice === null;
+    if (!first && input.price >= (input.previousPrice as number)) return [];
+    const drop = first ? 0 : (input.previousPrice as number) - input.price;
 
     const model = await this.catalog.findById(input.phoneModelId).lean();
     if (!model) return [];
@@ -286,8 +292,12 @@ export class NotificationsService {
     const currency = input.currency ?? 'EGP';
     return this.notifyMany([...recipients], {
       type: 'price_change',
-      title: `سعر ${modelDoc.brand} ${modelDoc.modelName} نزل ${drop} ج.م`,
-      body: `بقى ${input.price} ${currency} بدل ${input.previousPrice} ${currency} في السوق`,
+      title: first
+        ? `سعر ${modelDoc.brand} ${modelDoc.modelName} بقى ${input.price} ج.م`
+        : `سعر ${modelDoc.brand} ${modelDoc.modelName} نزل ${drop} ج.م`,
+      body: first
+        ? `أول سعر بينزل للسوق: ${input.price} ${currency}`
+        : `بقى ${input.price} ${currency} بدل ${input.previousPrice} ${currency} في السوق`,
       data: {
         phoneModelId: input.phoneModelId,
         brand: modelDoc.brand,
@@ -295,6 +305,7 @@ export class NotificationsService {
         price: input.price,
         previousPrice: input.previousPrice,
         delta: -drop,
+        firstPrice: first,
       },
     });
   }
