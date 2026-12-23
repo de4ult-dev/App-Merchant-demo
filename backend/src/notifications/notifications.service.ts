@@ -37,6 +37,7 @@ export function serializeNotification(notification: any) {
     title: notification.title,
     body: notification.body ?? '',
     data: notification.data ?? {},
+    followed: Boolean(notification.followed),
     read: Boolean(notification.readAt),
     readAt: notification.readAt ?? null,
     createdAt: notification.createdAt,
@@ -96,9 +97,15 @@ export class NotificationsService {
     title: string;
     body?: string;
     data?: Record<string, unknown>;
+    /** Overrides the type's default: a message only counts as followed in a pinned chat. */
+    followed?: boolean;
   }) {
     const recipient = String(input.recipient);
     const category = CATEGORY_OF[input.type];
+    // A price alert only exists for something he follows, and an offer on a request only exists
+    // for the person who posted it; everything else is decided by the caller.
+    const byType = input.type === 'price_change' || input.type === 'offer_on_request';
+    const followed = input.followed ?? byType;
     const created = await this.notifications.create({
       recipient: new Types.ObjectId(recipient),
       type: input.type,
@@ -106,6 +113,7 @@ export class NotificationsService {
       title: input.title.slice(0, 200),
       body: (input.body ?? '').slice(0, 500),
       data: input.data ?? {},
+      followed,
       readAt: null,
     });
 
@@ -353,13 +361,15 @@ export class NotificationsService {
   }
 
   /** A message in a deal chat. */
-  async chatReply(input: { recipientId: string; chatId: string; preview: string }) {
+  async chatReply(input: { recipientId: string; chatId: string; preview: string; pinned?: boolean }) {
     return this.notify({
       recipient: input.recipientId,
       type: 'chat_reply',
       title: 'وصلتك رسالة جديدة',
       body: input.preview.slice(0, 120),
       data: { chatId: input.chatId },
+      // A pinned chat is the one he chose to keep on top, so its messages get his sound.
+      followed: input.pinned === true,
     });
   }
 }

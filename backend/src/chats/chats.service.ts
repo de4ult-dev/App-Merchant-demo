@@ -308,6 +308,7 @@ export class ChatsService {
         recipientId: String(other),
         chatId: String(chat._id),
         preview: text || 'بعتهالك صورة',
+        pinned: (chat.pinnedBy ?? []).some((id: any) => String(id) === String(other)),
       });
     }
     return { chat, message, payload };

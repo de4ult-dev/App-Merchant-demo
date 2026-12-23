@@ -41,6 +41,14 @@ export class Notification {
   @Prop({ type: String, enum: NOTIFICATION_CATEGORIES, required: true, index: true })
   category: NotificationCategory;
 
+  /**
+   * True when this is about something he chose to follow - a model or brand he follows, a request
+   * he owns, a chat he pinned. It is what the phone uses to pick one notification sound over the
+   * other, and it is decided here because only the server knows what he follows.
+   */
+  @Prop({ type: Boolean, default: false })
+  followed: boolean;
+
   /** Egyptian Arabic, ready to render. */
   @Prop({ type: String, required: true, trim: true, maxlength: 200 })
   title: string;

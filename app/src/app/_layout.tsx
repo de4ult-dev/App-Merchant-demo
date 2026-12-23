@@ -15,6 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useAuth } from "../state/auth";
 import { useSettings } from "../state/settings";
 import { colors } from "../theme";
+import { LocalNotifications } from "../features/notifications/LocalNotifications";
 import { SplashView } from "../ui/SplashView";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -67,6 +68,8 @@ export default function RootLayout() {
         {/* Direction follows the app language: no reload, works in Expo Go. */}
         <View style={{ flex: 1, direction: dir, backgroundColor: colors["surface-page"] }} {...(Platform.OS === "web" ? ({ dir } as object) : {})}>
           <StatusBar style={status === "loading" ? "light" : "dark"} />
+          {/* Notifications raised by the app itself, on whichever screen is open. Renders nothing. */}
+          <LocalNotifications />
           {/* Until the saved session is known, show the splash: rendering the routes now would
               fail their guards and lose a deep link (e.g. a notification opening /phone/123). */}
           {status === "loading" ? <SplashView /> : <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors["surface-page"] } }}>

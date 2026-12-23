@@ -60,7 +60,11 @@
       [
         "expo-notifications",
         {
-          "color": "#14325c"
+          "color": "#14325c",
+          "sounds": [
+            "./assets/sounds/followed.wav",
+            "./assets/sounds/other.wav"
+          ]
         }
       ],
       "expo-audio"

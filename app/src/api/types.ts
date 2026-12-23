@@ -188,6 +188,8 @@ export type NotificationType =
   | "daily_digest";
 export type NotificationCategory = "prices" | "messages" | "offers" | "news" | "account" | "mentions";
 export interface AppNotification {
+  /** True for something he follows: a followed model or brand, his own request, a pinned chat. */
+  followed?: boolean;
   id: string;
   type: NotificationType;
   category: NotificationCategory;
