@@ -18,6 +18,7 @@ import { Icon } from "../../ui/Icon";
 import { Button, Card, SectionHeader } from "../../ui/kit";
 import { ListRow, Sheet, SheetOption } from "../../ui/Sheet";
 import { Txt } from "../../ui/Txt";
+import { DevSoundsRow } from "../../features/notifications/DevSounds";
 
 /** Screen 10 · Account, with the language sheet (31) and the privacy note. */
 export default function Account() {
@@ -126,6 +127,9 @@ export default function Account() {
         <Card style={{ marginHorizontal: 16, marginTop: 24 }}>
           <ListRow icon="logout" label={t("account.logout")} danger onPress={() => setSheet("logout")} last />
         </Card>
+
+        {/* Development builds only: hears both notification sounds without a second phone. */}
+        {__DEV__ ? <DevSoundsRow /> : null}
       </ScrollView>
 
       <Sheet open={sheet === "lang"} onClose={() => setSheet(null)} title={t("langSheet.title")} sub={t("langSheet.sub")}>

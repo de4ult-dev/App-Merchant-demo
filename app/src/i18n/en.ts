@@ -57,6 +57,16 @@ const en: Strings = {
   },
   changes: { title: "Changed today", sub: "{{n}} prices since this morning", biggest: "Biggest moves first", was: "Was {{p}} · {{t}}", none: "No price moved today yet" },
   notifications: { title: "Notifications", markAll: "Mark all read", all: "All", prices: "Prices", messages: "Messages", offers: "Offers", news: "News", none: "No notifications" },
+  devSounds: {
+    title: "Test the notification sounds",
+    body: "One notification with the followed sound, then one with the other a second later.",
+    followedTitle: "This is the followed sound",
+    followedBody: "Price alerts on models you follow, your own requests, and pinned chats.",
+    otherTitle: "And this is the other sound",
+    otherBody: "Everything else: news, mentions, unpinned messages.",
+    denied: "Notifications are not allowed",
+    deniedBody: "Allow notifications for the app in the phone's settings, then try again.",
+  },
   account: {
     title: "Account", shop: "Shop details", logout: "Sign out", language: "Language", arabic: "العربية", english: "English", status: "Account status",
     activeOffers: "Active offers", following: "Following", chats: "Chats", activity: "My activity", myOffers: "My offers in market",
