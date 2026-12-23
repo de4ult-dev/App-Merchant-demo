@@ -634,18 +634,23 @@ export class DistributorService {
       variantsByModel.set(key, list);
     }
 
-    // The model's headline range is the range of the prices the page shows.
+    // The headline range follows the same rule as the lines under it: once the admin has priced
+    // any storage of a model, the model's number comes from admin prices only. A traders' number
+    // for a storage the admin has not priced yet must not become the model's headline.
     const byModel = new Map<string, any>();
     for (const [modelId, list] of variantsByModel) {
-      const shown = list.map((row) => row.lowestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
+      const admin = list.filter((row) => row.source === 'admin');
+      const priced = admin.length ? admin : list;
+      const shown = priced.map((row) => row.lowestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
       if (!shown.length) continue;
-      const highs = list.map((row) => row.highestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
+      const highs = priced.map((row) => row.highestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
       byModel.set(modelId, {
         lowestSellingPrice: Math.min(...shown),
         highestSellingPrice: highs.length ? Math.max(...highs, ...shown) : Math.max(...shown),
         distributorCount: Math.max(...list.map((row) => row.distributorCount ?? 0)),
         currency: list.find((row) => row.currency)?.currency ?? null,
         updatedAt: list.map((row) => row.updatedAt).filter(Boolean).sort().pop() ?? null,
+        pricedBy: admin.length ? 'admin' : 'traders',
       });
     }
 
@@ -664,6 +669,8 @@ export class DistributorService {
           distributorCount: group ? group.distributorCount : 0,
           currency: group ? group.currency : null,
           updatedAt: group ? group.updatedAt : null,
+          // Whose prices the headline came from: the admin's, or the traders' until he prices it.
+          pricedBy: group?.pricedBy ?? null,
         };
       }),
     };
@@ -703,7 +710,11 @@ export class DistributorService {
       currency: (rows[0] as any)?.currency ?? null,
       updatedAt: (rows[0] as any)?.updatedAt ?? null,
     }));
-    const shownPrices = pricedRows.map((row) => row.lowestSellingPrice).filter((price) => typeof price === 'number');
+    // Same rule as the list: a model the admin has priced speaks with admin prices only.
+    const adminPriced = [...shown.values()].filter((row) => row.admin).map((row) => row.price);
+    const shownPrices = adminPriced.length
+      ? adminPriced
+      : pricedRows.map((row) => row.lowestSellingPrice).filter((price) => typeof price === 'number');
 
     return {
       phoneModel: (model as any).phoneModel,
@@ -711,6 +722,7 @@ export class DistributorService {
       distributorCount: rows.length,
       lowestSellingPrice: shownPrices.length ? Math.min(...shownPrices) : null,
       highestSellingPrice: shownPrices.length ? Math.max(...shownPrices) : null,
+      pricedBy: adminPriced.length ? 'admin' : 'traders',
       offers: rows.map((row) => ({
         distributor: {
           companyName: (row.distributor as any)?.companyName ?? null,
