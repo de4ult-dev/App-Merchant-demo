@@ -559,26 +559,14 @@ export class DistributorService {
     });
     const ids = search.phoneModels.map((model: any) => new Types.ObjectId(model.id));
 
-    const grouped = ids.length
+    // His rule: the price the page shows is the admin's price for that variant, and the traders'
+    // price only while the admin has not entered one for it. So the platform's own rows are read
+    // apart from the traders': where a platform row exists for a variant it is the price shown,
+    // and where it does not, the traders' lowest stands in until an admin saves one.
+    const platformId = new Types.ObjectId(await this.platformSourceId());
+    const traderRows = ids.length
       ? await this.prices.aggregate([
-          { $match: { phoneModel: { $in: ids } } },
-          {
-            $group: {
-              _id: '$phoneModel',
-              lowestSellingPrice: { $min: '$sellingPrice' },
-              highestSellingPrice: { $max: '$sellingPrice' },
-              distributorCount: { $sum: 1 },
-              currency: { $first: '$currency' },
-              updatedAt: { $max: '$updatedAt' },
-            },
-          },
-        ])
-      : [];
-    const byModel = new Map(grouped.map((row) => [String(row._id), row]));
-
-    const variantGroups = ids.length
-      ? await this.prices.aggregate([
-          { $match: { phoneModel: { $in: ids } } },
+          { $match: { phoneModel: { $in: ids }, distributor: { $ne: platformId } } },
           {
             $group: {
               _id: { phoneModel: '$phoneModel', colour: '$colour', storageGb: '$storageGb' },
@@ -591,12 +579,74 @@ export class DistributorService {
           },
         ])
       : [];
+    const adminRows = ids.length
+      ? await this.prices.aggregate([
+          { $match: { phoneModel: { $in: ids }, distributor: platformId } },
+          {
+            $group: {
+              _id: { phoneModel: '$phoneModel', colour: '$colour', storageGb: '$storageGb' },
+              sellingPrice: { $min: '$sellingPrice' },
+              currency: { $first: '$currency' },
+              updatedAt: { $max: '$updatedAt' },
+            },
+          },
+        ])
+      : [];
+
+    const variantKey = (m: unknown, c: unknown, g: unknown) => `${String(m)}|${c ?? ''}|${g ?? ''}`;
+    const adminByKey = new Map<string, any>(
+      (adminRows as any[]).map((row) => [variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb), row]),
+    );
+
+    // One row per variant: the price shown, and the traders' range beside it for reference.
+    const variantGroups: any[] = (traderRows as any[]).map((row) => {
+      const key = variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb);
+      const admin = adminByKey.get(key);
+      adminByKey.delete(key);
+      return {
+        _id: row._id,
+        lowestSellingPrice: admin ? admin.sellingPrice : row.lowestSellingPrice,
+        highestSellingPrice: row.highestSellingPrice,
+        distributorCount: row.distributorCount,
+        currency: admin?.currency ?? row.currency,
+        updatedAt: admin?.updatedAt ?? row.updatedAt,
+        source: admin ? 'admin' : 'traders',
+      };
+    });
+    // A variant the admin priced and no trader touched still belongs on the page.
+    for (const [key, admin] of adminByKey) {
+      variantGroups.push({
+        _id: admin._id,
+        lowestSellingPrice: admin.sellingPrice,
+        highestSellingPrice: null,
+        distributorCount: 0,
+        currency: admin.currency,
+        updatedAt: admin.updatedAt,
+        source: 'admin',
+      });
+    }
+
     const variantsByModel = new Map<string, any[]>();
     for (const row of variantGroups as any[]) {
       const key = String(row._id.phoneModel);
       const list = variantsByModel.get(key) ?? [];
       list.push(row);
       variantsByModel.set(key, list);
+    }
+
+    // The model's headline range is the range of the prices the page shows.
+    const byModel = new Map<string, any>();
+    for (const [modelId, list] of variantsByModel) {
+      const shown = list.map((row) => row.lowestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
+      if (!shown.length) continue;
+      const highs = list.map((row) => row.highestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
+      byModel.set(modelId, {
+        lowestSellingPrice: Math.min(...shown),
+        highestSellingPrice: highs.length ? Math.max(...highs, ...shown) : Math.max(...shown),
+        distributorCount: Math.max(...list.map((row) => row.distributorCount ?? 0)),
+        currency: list.find((row) => row.currency)?.currency ?? null,
+        updatedAt: list.map((row) => row.updatedAt).filter(Boolean).sort().pop() ?? null,
+      });
     }
 
     return {
@@ -855,13 +905,28 @@ export class DistributorService {
     const rows = await this.prices
       .find({ phoneModel: { $in: phoneModelIds.map((id) => new Types.ObjectId(id)) } })
       .lean();
-    const lows = new Map<string, { low: number; currency: string }>();
+    const platformId = String(await this.platformSourceId());
+    // Same rule as the price page: the admin's price stands for the variants it covers, and the
+    // traders' lowest is only the stand-in for the ones it does not.
+    const admin = new Map<string, number>();
+    const traders = new Map<string, number>();
+    const currencyOf = new Map<string, string>();
     for (const row of rows as any[]) {
       const key = String(row.phoneModel);
-      const current = lows.get(key);
-      if (!current || row.sellingPrice < current.low) {
-        lows.set(key, { low: row.sellingPrice, currency: row.currency });
+      const price = row.sellingPrice as number;
+      if (String(row.distributor) === platformId) {
+        const current = admin.get(key);
+        if (current === undefined || price < current) admin.set(key, price);
+      } else {
+        const current = traders.get(key);
+        if (current === undefined || price < current) traders.set(key, price);
       }
+      currencyOf.set(key, row.currency ?? currencyOf.get(key) ?? 'EGP');
+    }
+    const lows = new Map<string, { low: number; currency: string }>();
+    for (const [key, value] of admin) lows.set(key, { low: value, currency: currencyOf.get(key) ?? 'EGP' });
+    for (const [key, value] of traders) {
+      if (!lows.has(key)) lows.set(key, { low: value, currency: currencyOf.get(key) ?? 'EGP' });
     }
     return lows;
   }
