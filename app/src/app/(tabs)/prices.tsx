@@ -83,7 +83,10 @@ export default function Prices() {
   }
 
   const titleBlock = (
-    <View style={{ flex: 1 }}>
+    // The block hugs the reading edge by layout, not by text alignment: on Android an RTL paragraph
+    // resolves "right" as left, which is how the title drifted to the middle on his phone while the
+    // web build looked correct. A content-width column pinned to the edge cannot drift.
+    <View style={{ flex: 1, alignItems: rtl ? "flex-end" : "flex-start" }}>
       <Txt v="title" weight={600} color="on-primary" align="start">{t("prices.title")}</Txt>
       <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", gap: 8 }}>
         {summary.data?.lastUpdatedAt ? (
