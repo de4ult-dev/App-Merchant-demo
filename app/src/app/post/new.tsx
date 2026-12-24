@@ -4,6 +4,7 @@ import { back } from "../../lib/nav";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError } from "../../api/client";
 import { market, phoneModels, prices } from "../../api/endpoints";
@@ -25,6 +26,7 @@ import { Txt } from "../../ui/Txt";
  */
 export default function NewPost() {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const lang = useLang();
   const rtl = lang === "ar";
   const qc = useQueryClient();
@@ -134,8 +136,8 @@ export default function NewPost() {
               ])}
         </View>
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
+        <KeyboardAvoidingView style={{ flexShrink: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
             {/* بيع / شرا: the two halves of one control, the active one raised */}
             {!e ? (
               <View style={{ direction: "ltr", flexDirection: "row", backgroundColor: v2.color.sunken, borderRadius: 14, padding: 4 }}>
@@ -286,7 +288,7 @@ export default function NewPost() {
             {error ? <Txt v="body-sm" style={{ color: v2.color.danger }}>{error}</Txt> : null}
           </ScrollView>
 
-          <View style={{ padding: 16, borderTopWidth: 1, borderTopColor: v2.color.border, backgroundColor: v2.color.card }}>
+          <View style={{ padding: 16, paddingBottom: 16 + insets.bottom, borderTopWidth: 1, borderTopColor: v2.color.border, backgroundColor: v2.color.card }}>
             <Pressable
               onPress={() => { setTouched(true); if (valid) save.mutate(); }}
               disabled={save.isPending}
