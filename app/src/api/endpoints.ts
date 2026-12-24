@@ -110,7 +110,7 @@ export const group = {
 };
 
 export const market = {
-  list: (q: { type?: "sale" | "wanted" | "all"; brand?: string; q?: string; page?: number; limit?: number }) => api<PostsPage>("/market/posts", { query: q }),
+  list: (q: { type?: "sale" | "wanted" | "all"; status?: "open" | "closed" | "all"; brand?: string; q?: string; page?: number; limit?: number }) => api<PostsPage>("/market/posts", { query: q }),
   mine: (q: { page?: number; limit?: number } = {}) => api<MyPostsPage>("/market/posts/mine", { query: q }),
   get: (id: string) => api<{ post: MarketPost }>(`/market/posts/${id}`),
   create: (body: NewPost) => api<{ post: MarketPost }>("/market/posts", { method: "POST", body }),

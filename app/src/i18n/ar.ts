@@ -76,7 +76,10 @@ const ar = {
     followedShort: "الموبايلات اللي بتابعها", support: "الدعم",
   },
   market: {
-    soldStamp: "اتباع", markSold: "علّم إن العرض اتباع",     room: "السوق العام", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
+    soldStamp: "اتباع", markSold: "علّم إن العرض اتباع",
+    roomTitle: "الروم", roomOnline: "{{n}} تاجر فاتحين دلوقتي",
+    roomOnline_one: "تاجر واحد فاتح دلوقتي", roomOnline_two: "تاجرين فاتحين دلوقتي",
+    roomOnline_few: "{{n}} تجار فاتحين دلوقتي", roomOnline_many: "{{n}} تاجر فاتحين دلوقتي", roomOnline_other: "{{n}} تاجر فاتحين دلوقتي", roomAll: "كل العروض", roomSale: "عروض البيع", roomWanted: "عروض الشراء", postOffer: "نزّل عرض", privateChat: "كلّمه خاص", replyInRoom: "رد في الروم", todayPrice: "سعر النهارده",     room: "الروم", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
     composer: "اكتب رسالة للسوق…", replyPrivately: "رد على انفراد", close: "اقفل العرض", mine: "عرضك",
     sold: "اتباع", closed: "اتقفل", merchant: "تاجر", today: "النهارده", older: "رسايل أقدم", replyingTo: "رد على {{name}}",
     each: "للقطعة", upTo: "حتى", pcs: "{{n}} قطعة", locked: "السوق للتجار الموثّقين بس",
@@ -103,7 +106,7 @@ const ar = {
   chats: {
     actionFailed: "الإجراء ده مش شغال، جرّب تاني",
     mute: "اكتم الإشعارات", unmute: "رجّع الإشعارات", pin: "ثبّت المحادثة", unpin: "شيل التثبيت",
-    deleteTitle: "امسح المحادثة؟", deleteBody: "هتتشال من عندك بس. {{name}} هيفضل عنده المحادثة، ولو بعتلك تاني هترجع.", delete: "امسح", emptyTitle: "مفيش رسايل لسه", emptyBody: "لما تكلم تاجر على عرض في السوق، المحادثة هتظهر هنا. الكلام كله جوه الشات ورقمك مخفي.", emptyCta: "اتفرج على السوق", title: "الرسايل", all: "الكل", unread: "مش مقروءة", none: "مفيش محادثات لسه. ابدأ من «رد على انفراد» على أي عرض في السوق.", photo: "صورة", voice: "رسالة صوتية", file: "ملف", marketRow: "السوق العام", marketSub: "{{n}} عضو · {{o}} عرض مفتوح", marketHint: "آخر رسايل السوق" },
+    deleteTitle: "امسح المحادثة؟", deleteBody: "هتتشال من عندك بس. {{name}} هيفضل عنده المحادثة، ولو بعتلك تاني هترجع.", delete: "امسح", emptyTitle: "مفيش رسايل لسه", emptyBody: "لما تكلم تاجر على عرض في السوق، المحادثة هتظهر هنا. الكلام كله جوه الشات ورقمك مخفي.", emptyCta: "اتفرج على السوق", title: "الرسايل", all: "الكل", unread: "مش مقروءة", none: "مفيش محادثات لسه. ابدأ من «رد على انفراد» على أي عرض في السوق.", photo: "صورة", voice: "رسالة صوتية", file: "ملف", marketRow: "الروم", marketSub: "{{n}} عضو · {{o}} عرض مفتوح", marketHint: "آخر رسايل السوق" },
   chat: {
     menu: "خيارات المحادثة", cardMine: "بخصوص عرضك", cardTheirs: "بخصوص العرض", piecesOne: "قطعة واحدة", piecesTwo: "قطعتين", pieces: "{{count}} قطع",
     follow: "اتبع", following: "متابَع", followFailed: "المتابعة مش شغالة، جرّب تاني", verified: "تاجر موثّق", merchantRole: "تاجر", emoji: "الرموز",

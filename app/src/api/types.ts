@@ -275,6 +275,8 @@ export interface MarketPost {
   condition: Condition | null;
   quantity: number;
   price: number;
+  /** «سعر النهارده»: what the platform prices this phone at today, null when it has no price. */
+  todayPrice?: number | null;
   currency: string;
   area: string | null;
   notes: string | null;

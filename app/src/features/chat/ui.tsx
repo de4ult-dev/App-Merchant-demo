@@ -47,10 +47,12 @@ export function makeQuote(name: string, text: string) {
 }
 
 export function Bubble({
-  mine, senderName, senderId, body, attachments, at, pending, deliveredAt, readAt, onLongPress, showName, onPressImage,
+  mine, invert, senderName, senderId, body, attachments, at, pending, deliveredAt, readAt, onLongPress, showName, onPressImage,
   replyTo, onSwipeReply, onPressReply, highlight,
 }: {
   mine: boolean;
+  /** The room frame draws the fills the other way round: my messages tinted, theirs white. */
+  invert?: boolean;
   senderName?: string;
   senderId?: string | null;
   body: string;
@@ -132,7 +134,7 @@ export function Bubble({
         style={{
           // What the other side sent is the tinted bubble; what I sent is white on the tinted
           // page, which is how the chat frame reads.
-          backgroundColor: mine ? v2.color.bubbleOut : v2.color.bubbleIn,
+          backgroundColor: mine === !!invert ? v2.color.bubbleIn : v2.color.bubbleOut,
           borderRadius: 16,
           // A photo runs to the edge of the bubble, like a chat app people already know; the text
           // block underneath gets the padding back.
@@ -437,8 +439,13 @@ const EMOJIS = ["\u{1F44D}", "\u{1F64F}", "\u2705", "\u{1F525}", "\u{1F60A}", "\
 export function Composer({
   placeholder, onSend, onAttach, onCamera, onTyping, reply, onCancelReply, disabled, above,
   attachment, onClearAttachment, onEditAttachment, error, busy, onVoice, onError,
+  variant = "chat", actionLabel,
 }: {
   placeholder: string;
+  /** "room" is the market room's shape: the mic, the words, and one amber action on the far side. */
+  variant?: "chat" | "room";
+  /** The word on that action, in the room. */
+  actionLabel?: string;
   onSend: (text: string) => void;
   onAttach?: () => void;
   /** Takes a photo with the camera and sends it without a trip through the gallery. */
@@ -523,8 +530,36 @@ export function Composer({
     onSend(v);
     setText("");
   };
+  // The round button at the end of the row: record while there is nothing to send, send once there is.
+  const disc = onVoice && !canSend ? (
+    <Pressable
+      onPressIn={(e) => {
+        startY.current = e.nativeEvent.pageY;
+        void startRecording();
+      }}
+      onPressOut={() => { void stopRecording(arming); }}
+      onTouchMove={(e) => {
+        // Slide away from the button to arm the cancel, like a voice note anywhere else.
+        if (recording && Math.abs(e.nativeEvent.pageY - startY.current) > 60) setArming(true);
+      }}
+      disabled={disabled || busy}
+      accessibilityLabel={t("chat.holdToRecord")}
+      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: recording ? v2.color.danger : v2.color.primary, alignItems: "center", justifyContent: "center" }}
+    >
+      <Icon name="mic" size={20} tint={v2.color.card} />
+    </Pressable>
+  ) : (
+    <Pressable
+      onPress={send}
+      disabled={disabled || busy || !canSend}
+      accessibilityLabel="send"
+      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: canSend && !busy ? v2.color.primary : v2.color.border, alignItems: "center", justifyContent: "center" }}
+    >
+      {busy ? <ActivityIndicator color={v2.color.card} /> : <Icon name="send" size={20} tint={v2.color.card} />}
+    </Pressable>
+  );
   return (
-    <View style={{ backgroundColor: v2.color.sunken, paddingBottom: Math.max(insets.bottom, 8), paddingTop: 6 }}>
+    <View style={{ backgroundColor: variant === "room" ? v2.color.card : v2.color.sunken, paddingBottom: Math.max(insets.bottom, 8), paddingTop: 6 }}>
       {above}
       {attachment ? (
         <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 6, padding: 6, backgroundColor: v2.color.card, borderRadius: v2.radius.input, gap: 8 }}>
@@ -579,10 +614,13 @@ export function Composer({
           smile and the words on one side, the two ways to add a picture on the other, and the
           voice button outside the box. Pinned left-to-right so no renderer mirrors it twice. */}
       <View style={{ direction: "ltr", flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 8 }}>
-        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", backgroundColor: v2.color.card, borderRadius: v2.radius.pill, paddingHorizontal: 6, minHeight: 44 }}>
-          <Pressable onPress={() => setEmoji((v) => !v)} disabled={disabled} accessibilityLabel={t("chat.emoji")} style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="smile" size={20} tint={emoji ? v2.color.primary : v2.color.subtle} />
-          </Pressable>
+        {variant === "room" ? disc : null}
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", backgroundColor: variant === "room" ? v2.color.sunken : v2.color.card, borderRadius: v2.radius.pill, paddingHorizontal: 6, minHeight: 44 }}>
+          {variant === "chat" ? (
+            <Pressable onPress={() => setEmoji((v) => !v)} disabled={disabled} accessibilityLabel={t("chat.emoji")} style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="smile" size={20} tint={emoji ? v2.color.primary : v2.color.subtle} />
+            </Pressable>
+          ) : null}
           <TextInput
             value={text}
             editable={!disabled}
@@ -601,44 +639,30 @@ export function Composer({
               Platform.OS === "web" && ({ outlineStyle: "none" } as object),
             ]}
           />
-          {onAttach ? (
+          {onAttach && variant === "chat" ? (
             <Pressable onPress={onAttach} disabled={disabled} accessibilityLabel="attach" style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
               <Icon name="paperclip" size={20} tint={v2.color.subtle} />
             </Pressable>
           ) : null}
-          {onCamera ? (
+          {onCamera && variant === "chat" ? (
             <Pressable onPress={onCamera} disabled={disabled || busy} accessibilityLabel={t("chat.camera")} style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
               <Icon name="camera" size={20} tint={v2.color.subtle} />
             </Pressable>
           ) : null}
         </View>
-        {onVoice && !canSend ? (
+        {variant === "room" && onAttach ? (
           <Pressable
-            onPressIn={(e) => {
-              startY.current = e.nativeEvent.pageY;
-              void startRecording();
-            }}
-            onPressOut={() => { void stopRecording(arming); }}
-            onTouchMove={(e) => {
-              // Slide away from the button to arm the cancel, like a voice note anywhere else.
-              if (recording && Math.abs(e.nativeEvent.pageY - startY.current) > 60) setArming(true);
-            }}
+            onPress={onAttach}
             disabled={disabled || busy}
-            accessibilityLabel={t("chat.holdToRecord")}
-            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: recording ? v2.color.danger : v2.color.primary, alignItems: "center", justifyContent: "center" }}
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+            style={{ height: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, borderRadius: v2.radius.pill, backgroundColor: v2.color.accent }}
           >
-            <Icon name="mic" size={20} tint={v2.color.card} />
+            <Icon name="plus" size={18} tint={v2.color.onAccent} />
+            <Txt v="label" weight={700} style={{ color: v2.color.onAccent, fontSize: 14, lineHeight: 20 }}>{actionLabel}</Txt>
           </Pressable>
-        ) : (
-          <Pressable
-            onPress={send}
-            disabled={disabled || busy || !canSend}
-            accessibilityLabel="send"
-            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: canSend && !busy ? v2.color.primary : v2.color.border, alignItems: "center", justifyContent: "center" }}
-          >
-            {busy ? <ActivityIndicator color={v2.color.card} /> : <Icon name="send" size={20} tint={v2.color.card} />}
-          </Pressable>
-        )}
+        ) : null}
+        {variant === "chat" ? disc : null}
       </View>
     </View>
   );

@@ -78,7 +78,9 @@ const en: Strings = {
     followedShort: "Phones I follow", support: "Support",
   },
   market: {
-    soldStamp: "Sold", markSold: "Mark this offer as sold",     room: "General market", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
+    soldStamp: "Sold", markSold: "Mark this offer as sold",
+    roomTitle: "Room", roomOnline: "{{n}} merchants open now",
+    roomOnline_one: "1 merchant open now", roomOnline_two: "{{n}} merchants open now", roomOnline_few: "{{n}} merchants open now", roomOnline_many: "{{n}} merchants open now", roomOnline_other: "{{n}} merchants open now", roomAll: "All offers", roomSale: "For sale", roomWanted: "Wanted", postOffer: "Post an offer", privateChat: "Message", replyInRoom: "Reply in room", todayPrice: "Today's price",     room: "Room", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
     composer: "Write to the market…", replyPrivately: "Reply privately", close: "Close offer", mine: "Your offer",
     sold: "Sold", closed: "Closed", merchant: "Merchant", today: "Today", older: "Older messages", replyingTo: "Replying to {{name}}",
     each: "each", upTo: "up to", pcs: "{{n}} pcs", locked: "The market is for verified merchants only",
@@ -105,7 +107,7 @@ const en: Strings = {
   chats: {
     actionFailed: "That action did not work, try again",
     mute: "Mute notifications", unmute: "Unmute", pin: "Pin chat", unpin: "Unpin chat",
-    deleteTitle: "Delete this chat?", deleteBody: "It goes off your list only. {{name}} keeps it, and it comes back if they write again.", delete: "Delete", emptyTitle: "No messages yet", emptyBody: "When you contact a merchant about an offer in the market, the conversation shows up here. Everything stays in the chat and your number stays hidden.", emptyCta: "Browse the market", title: "Messages", all: "All", unread: "Unread", none: "No chats yet. Start with “Reply privately” on any market offer.", photo: "Photo", voice: "Voice message", file: "File", marketRow: "General market", marketSub: "{{n}} members · {{o}} open offers", marketHint: "The latest from the market" },
+    deleteTitle: "Delete this chat?", deleteBody: "It goes off your list only. {{name}} keeps it, and it comes back if they write again.", delete: "Delete", emptyTitle: "No messages yet", emptyBody: "When you contact a merchant about an offer in the market, the conversation shows up here. Everything stays in the chat and your number stays hidden.", emptyCta: "Browse the market", title: "Messages", all: "All", unread: "Unread", none: "No chats yet. Start with “Reply privately” on any market offer.", photo: "Photo", voice: "Voice message", file: "File", marketRow: "Room", marketSub: "{{n}} members · {{o}} open offers", marketHint: "The latest from the market" },
   chat: {
     menu: "Chat options", cardMine: "About your offer", cardTheirs: "About the offer", piecesOne: "1 piece", piecesTwo: "2 pieces", pieces: "{{count}} pieces",
     follow: "Follow", following: "Following", followFailed: "Following did not work, try again", verified: "Verified merchant", merchantRole: "Merchant", emoji: "Emoji",
