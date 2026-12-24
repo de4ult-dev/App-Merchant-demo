@@ -2,28 +2,31 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { back } from "../../lib/nav";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../api/client";
 import { market, phoneModels, prices } from "../../api/endpoints";
 import type { Condition, PhoneModel, PostType } from "../../api/types";
-import { colourHex, colourName } from "../../lib/colours";
+import { colourName } from "../../lib/colours";
 import { ltr, money } from "../../lib/format";
 import { useLang } from "../../state/settings";
-import { colors, radius, shadow } from "../../theme";
+import { colors } from "../../theme";
+import { fontFamily } from "../../theme/type";
+import { v2 } from "../../theme/v2";
 import { Icon } from "../../ui/Icon";
-import { AppBar, Button, Chip, Screen, Segmented, TextField } from "../../ui/kit";
-import { Stepper } from "../../ui/Stepper";
+import { TextField } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 
 /**
- * Screen 05 · New post (sell offer or request). Opened from the attach sheet (21), "Post" on 20,
- * and "Ask in the market" on search (17). With ?edit=<id> it edits one of my posts (price, quantity…).
+ * Screen 05 · New post, drawn as the frame draws it: a sheet over the room, the type as a two-part
+ * control, the model as a field with today's price under it, the facts as chips, and one row that
+ * holds the quantity and the price. With ?edit=<id> it edits one of my posts instead.
  */
 export default function NewPost() {
   const { t } = useTranslation();
   const lang = useLang();
+  const rtl = lang === "ar";
   const qc = useQueryClient();
   const params = useLocalSearchParams<{ type?: PostType; edit?: string; q?: string }>();
   const editing = useQuery({ queryKey: ["market", "post", params.edit], queryFn: () => market.get(params.edit!), enabled: !!params.edit });
@@ -31,6 +34,7 @@ export default function NewPost() {
 
   const [type, setType] = useState<PostType>(params.type === "wanted" ? "wanted" : "sale");
   const [search, setSearch] = useState(params.q ?? "");
+  const [picking, setPicking] = useState(false);
   const [model, setModel] = useState<PhoneModel | null>(null);
   const [storage, setStorage] = useState<string | null>(null);
   const [colour, setColour] = useState<string | null>(null);
@@ -42,7 +46,6 @@ export default function NewPost() {
   const [touched, setTouched] = useState(false);
   const [seeded, setSeeded] = useState(false);
 
-  // Editing: fill the form once the post arrives.
   if (e && !seeded) {
     setSeeded(true);
     setType(e.type);
@@ -50,7 +53,7 @@ export default function NewPost() {
     setColour(e.colour);
     setCondition(e.condition ?? "new");
     setQty(e.quantity);
-    setPrice(String(e.price));
+    setPrice(money(e.price));
     setNotes(e.notes ?? "");
   }
 
@@ -60,6 +63,7 @@ export default function NewPost() {
     enabled: !model && !e && search.trim().length > 0,
   });
   const today = useQuery({ queryKey: ["prices", "model", model?.id], queryFn: () => prices.forModel(model!.id), enabled: !!model });
+  const todayPrice = today.data?.lowestSellingPrice ?? null;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -79,105 +83,226 @@ export default function NewPost() {
     onError: (err) => setError(err instanceof ApiError && err.status === 0 ? t("common.network") : (err as Error).message),
   });
 
-  const priceOk = Number(price.replace(/[^\d]/g, "")) > 0;
+  const priceNum = Number(price.replace(/[^\d]/g, ""));
+  const priceOk = priceNum > 0;
   const valid = (e || model) && priceOk;
   const storages = model ? model.specs.storageOptionsGb.map((s) => (model.specs.ramGb ? `${model.specs.ramGb}/${s}` : `${s}GB`)) : [];
+  const saving = todayPrice !== null && priceOk && priceNum < todayPrice ? todayPrice - priceNum : 0;
+
+  const label = (s: string) => <Txt v="label" weight={600} style={{ color: v2.color.muted, fontSize: 13 }}>{s}</Txt>;
+
+  const chip = (key: string, text: string, on: boolean, onPress: () => void) => (
+    <Pressable
+      key={key}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      style={{
+        height: 40, paddingHorizontal: 16, borderRadius: 12, alignItems: "center", justifyContent: "center",
+        backgroundColor: on ? v2.color.primary : v2.color.card,
+        borderWidth: on ? 0 : 1.5, borderColor: on ? v2.color.primary : v2.color.border,
+      }}
+    >
+      <Txt v="label" weight={on ? 700 : 500} style={{ color: on ? v2.color.card : v2.color.ink, fontSize: 14 }}>{text}</Txt>
+    </Pressable>
+  );
 
   return (
-    <Screen bg="surface">
-      <AppBar title={e ? t("newPost.titleEdit") : type === "sale" ? t("newPost.titleSale") : t("newPost.titleWanted")} />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-          {!e ? (
-            <Segmented<PostType> value={type} onChange={setType} options={[{ value: "sale", label: t("postType.sale") }, { value: "wanted", label: t("postType.wanted") }]} />
-          ) : null}
-
-          {/* Phone */}
-          <View style={{ gap: 6 }}>
-            <Txt v="label">{t("newPost.phone")}</Txt>
-            {e || model ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors["border-strong"] }}>
-                <Txt v="label" weight={600} ltr style={{ flex: 1 }}>{e ? `${e.brand} ${e.model}` : `${model!.brand} ${model!.model}`}</Txt>
-                {!e ? <Pressable onPress={() => { setModel(null); setStorage(null); setColour(null); }}><Txt v="label" weight={600} color="primary">{t("register.change")}</Txt></Pressable> : null}
-              </View>
-            ) : (
-              <>
-                <TextField label="" value={search} onChangeText={setSearch} placeholder={t("search.ph")} autoFocus error={touched && !model ? t("newPost.required") : undefined} />
-                {(results.data?.phoneModels ?? []).map((m) => (
-                  <Pressable key={m.id} onPress={() => { setModel(m); setColour(m.colours[0] ?? null); }} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-                    <Icon name="mobile" size={18} color="ink-muted" />
-                    <View style={{ flex: 1 }}>
-                      <Txt v="body" ltr>{`${m.brand} ${m.model}`}</Txt>
-                      {/* The storages are what tells two rows apart when the name is the same. */}
-                      {m.specs.storageOptionsGb.length ? (
-                        <Txt v="caption" color="ink-muted" ltr>{m.specs.storageOptionsGb.map((g) => `${g}GB`).join(" / ")}</Txt>
-                      ) : null}
-                    </View>
-                  </Pressable>
-                ))}
-              </>
-            )}
-            {today.data?.lowestSellingPrice ? <Txt v="caption" color="ink-muted">{t("newPost.fromPrices", { p: money(today.data.lowestSellingPrice) })}</Txt> : null}
-          </View>
-
-          {storages.length && !e ? (
-            <View style={{ gap: 6 }}>
-              <Txt v="label">{t("newPost.storage")}</Txt>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {storages.map((s) => <Chip key={s} label={ltr(s)} on={storage === s} onPress={() => setStorage(s)} />)}
-              </View>
-            </View>
-          ) : null}
-
-          {model?.colours.length ? (
-            <View style={{ gap: 6 }}>
-              <Txt v="label">{t("newPost.colour")}: <Txt v="label" color="ink-muted">{colourName(colour, lang)}</Txt></Txt>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                {model.colours.map((c) => (
-                  <Pressable key={c} onPress={() => setColour(c)} style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: colour === c ? colors.primary : "transparent", alignItems: "center", justifyContent: "center" }}>
-                    <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: colourHex(c), borderWidth: 1, borderColor: colors.border }} />
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          <View style={{ gap: 6 }}>
-            <Txt v="label">{t("newPost.condition")}</Txt>
-            <Segmented<Condition> value={condition} onChange={setCondition} options={[{ value: "new", label: t("condition.new") }, { value: "used", label: t("condition.used") }]} />
-          </View>
-
-          <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-end" }}>
-            <View style={{ gap: 6 }}>
-              <Txt v="label">{t("newPost.quantity")}</Txt>
-              <Stepper value={qty} onChange={setQty} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <TextField
-                label={type === "sale" ? t("newPost.price") : t("newPost.priceWanted")}
-                value={price}
-                onChangeText={(v) => setPrice(v.replace(/[^\d]/g, ""))}
-                keyboardType="number-pad"
-                ltr
-                placeholder={t("common.currency")}
-                error={touched && !priceOk ? t("newPost.required") : undefined}
-              />
-            </View>
-          </View>
-
-          <TextField label={t("newPost.notes")} hint={t("common.optional")} value={notes} onChangeText={setNotes} placeholder={t("newPost.notesPh")} />
-          {error ? <Txt v="body-sm" color="danger">{error}</Txt> : null}
-        </ScrollView>
-        <View style={{ padding: 16, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, ...shadow.sheet }}>
-          <Button
-            kind={type === "sale" && !e ? "accent" : "primary"}
-            label={e ? t("newPost.save") : t("newPost.publish")}
-            loading={save.isPending}
-            onPress={() => { setTouched(true); if (valid) save.mutate(); }}
-            full
-          />
+    <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(15,27,45,0.35)" }}>
+      <Pressable onPress={back} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 120 }} accessibilityLabel={t("common.cancel")} />
+      <View style={{ backgroundColor: v2.color.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: "92%", overflow: "hidden" }}>
+        <View style={{ alignItems: "center", paddingTop: 8 }}>
+          <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: v2.color.border }} />
         </View>
-      </KeyboardAvoidingView>
-    </Screen>
+
+        {/* the close at the far end, the title at the reading edge */}
+        <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 12 }}>
+          {(rtl
+            ? [
+                <Pressable key="x" onPress={back} accessibilityRole="button" accessibilityLabel={t("common.close")} style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: v2.color.sunken }}>
+                  <Icon name="x" size={18} tint={v2.color.ink} />
+                </Pressable>,
+                <View key="s" style={{ flex: 1 }} />,
+                <Txt key="title" v="title" weight={700} style={{ color: v2.color.ink, fontSize: 19 }}>{e ? t("newPost.titleEdit") : t("newPost.sheetTitle")}</Txt>,
+              ]
+            : [
+                <Txt key="title" v="title" weight={700} style={{ color: v2.color.ink, fontSize: 19 }}>{e ? t("newPost.titleEdit") : t("newPost.sheetTitle")}</Txt>,
+                <View key="s" style={{ flex: 1 }} />,
+                <Pressable key="x" onPress={back} accessibilityRole="button" accessibilityLabel={t("common.close")} style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: v2.color.sunken }}>
+                  <Icon name="x" size={18} tint={v2.color.ink} />
+                </Pressable>,
+              ])}
+        </View>
+
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
+            {/* بيع / شرا: the two halves of one control, the active one raised */}
+            {!e ? (
+              <View style={{ direction: "ltr", flexDirection: "row", backgroundColor: v2.color.sunken, borderRadius: 14, padding: 4 }}>
+                {(rtl
+                  ? ([["wanted", t("newPost.buy")], ["sale", t("newPost.sell")]] as [PostType, string][])
+                  : ([["sale", t("newPost.sell")], ["wanted", t("newPost.buy")]] as [PostType, string][])
+                ).map(([v, text]) => {
+                  const on = type === v;
+                  return (
+                    <Pressable
+                      key={v}
+                      onPress={() => setType(v)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      style={{ flex: 1, height: 44, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: on ? v2.color.card : "transparent" }}
+                    >
+                      <Txt v="label" weight={on ? 700 : 500} style={{ color: on ? v2.color.ink : v2.color.muted, fontSize: 15 }}>{text}</Txt>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {/* الموديل: a field with today's price under it */}
+            <View style={{ gap: 6 }}>
+              {label(t("newPost.model"))}
+              <Pressable
+                onPress={() => { if (!e) { setPicking(true); setSearch(""); } }}
+                accessibilityRole="button"
+                accessibilityLabel={t("newPost.model")}
+                style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 10, height: 52, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1.5, borderColor: model || e ? v2.color.primary : v2.color.border, backgroundColor: v2.color.card }}
+              >
+                {(rtl
+                  ? [
+                      <Icon key="c" name="chevron-down" size={18} tint={v2.color.muted} />,
+                      <View key="s" style={{ flex: 1 }} />,
+                      <Txt key="m" v="label" weight={700} ltr numberOfLines={1} style={{ color: model || e ? v2.color.ink : v2.color.subtle, fontSize: 15 }}>
+                        {e ? `${e.brand} ${e.model}` : model ? `${model.brand} ${model.model}` : t("newPost.pickPhone")}
+                      </Txt>,
+                    ]
+                  : [
+                      <Txt key="m" v="label" weight={700} ltr numberOfLines={1} style={{ color: model || e ? v2.color.ink : v2.color.subtle, fontSize: 15 }}>
+                        {e ? `${e.brand} ${e.model}` : model ? `${model.brand} ${model.model}` : t("newPost.pickPhone")}
+                      </Txt>,
+                      <View key="s" style={{ flex: 1 }} />,
+                      <Icon key="c" name="chevron-down" size={18} tint={v2.color.muted} />,
+                    ])}
+              </Pressable>
+              {todayPrice !== null ? (
+                <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 5, justifyContent: rtl ? "flex-end" : "flex-start" }}>
+                  <Icon name="tag" size={13} tint={v2.color.muted} />
+                  <Txt v="caption" style={{ color: v2.color.muted, fontSize: 12.5 }}>{t("newPost.todayHint", { p: money(todayPrice) })}</Txt>
+                </View>
+              ) : null}
+              {picking && !model && !e ? (
+                <View style={{ gap: 8, marginTop: 4 }}>
+                  <TextField label="" value={search} onChangeText={setSearch} placeholder={t("search.ph")} autoFocus />
+                  {(results.data?.phoneModels ?? []).map((m) => (
+                    <Pressable
+                      key={m.id}
+                      onPress={() => { setModel(m); setColour(m.colours[0] ?? null); setPicking(false); }}
+                      style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: v2.color.border }}
+                    >
+                      <Icon name="mobile" size={18} tint={v2.color.muted} />
+                      <View style={{ flex: 1 }}>
+                        <Txt v="body" ltr style={{ color: v2.color.ink }}>{`${m.brand} ${m.model}`}</Txt>
+                        {m.specs.storageOptionsGb.length ? (
+                          <Txt v="caption" ltr style={{ color: v2.color.muted }}>{m.specs.storageOptionsGb.map((g) => `${g}GB`).join(" / ")}</Txt>
+                        ) : null}
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+
+            {model?.colours.length ? (
+              <View style={{ gap: 8 }}>
+                {label(t("newPost.colour"))}
+                <View style={{ direction: "ltr", flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: rtl ? "flex-end" : "flex-start" }}>
+                  {(rtl ? [...model.colours].reverse() : model.colours).map((c) => chip(c, colourName(c, lang), colour === c, () => setColour(c)))}
+                </View>
+              </View>
+            ) : null}
+
+            {storages.length && !e ? (
+              <View style={{ gap: 8 }}>
+                {label(t("newPost.storage"))}
+                <View style={{ direction: "ltr", flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: rtl ? "flex-end" : "flex-start" }}>
+                  {(rtl ? [...storages].reverse() : storages).map((s) => chip(s, s, storage === s, () => setStorage(s)))}
+                </View>
+              </View>
+            ) : null}
+
+            <View style={{ gap: 8 }}>
+              {label(t("newPost.condition"))}
+              <View style={{ direction: "ltr", flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: rtl ? "flex-end" : "flex-start" }}>
+                {(rtl
+                  ? ([["new", t("condition.new")], ["used", t("condition.used")]] as [Condition, string][])
+                  : ([["used", t("condition.used")], ["new", t("condition.new")]] as [Condition, string][])
+                ).map(([c, text]) => chip(c, text, condition === c, () => setCondition(c)))}
+              </View>
+            </View>
+
+            {/* الكمية and السعر للقطعة on one row, the stepper reading + 5 − as the frame draws it */}
+            <View style={{ direction: "ltr", flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
+              <View style={{ flex: 1, gap: 6 }}>
+                <View style={{ alignItems: rtl ? "flex-end" : "flex-start" }}>{label(t("newPost.quantity"))}</View>
+                <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", height: 52, borderRadius: 14, borderWidth: 1.5, borderColor: v2.color.border, backgroundColor: v2.color.card, paddingHorizontal: 4 }}>
+                  <Pressable onPress={() => setQty((n) => Math.min(999, n + 1))} accessibilityLabel="+" style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                    <Icon name="plus" size={20} tint={v2.color.ink} />
+                  </Pressable>
+                  <Txt v="label" weight={700} ltr align="center" style={{ flex: 1, color: v2.color.ink, fontSize: 16 }}>{String(qty)}</Txt>
+                  <Pressable onPress={() => setQty((n) => Math.max(1, n - 1))} accessibilityLabel="-" style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                    <Icon name="minus" size={20} tint={v2.color.ink} />
+                  </Pressable>
+                </View>
+              </View>
+              <View style={{ flex: 1.2, gap: 6 }}>
+                <View style={{ alignItems: rtl ? "flex-end" : "flex-start" }}>{label(type === "sale" ? t("newPost.price") : t("newPost.priceWanted"))}</View>
+                <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 6, height: 52, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1.5, borderColor: v2.color.accent, backgroundColor: v2.color.card }}>
+                  <Txt v="caption" weight={700} style={{ color: v2.color.ink, fontSize: 13 }}>{t("common.currency")}</Txt>
+                  <TextInput
+                    value={price}
+                    onChangeText={(v) => {
+                      // The field shows the amount the way the rest of the app writes it - 18,200 - and
+                      // keeps only the digits underneath, so the separators are ours, not his typing.
+                      const digits = v.replace(/[^\d]/g, "").replace(/^0+(?=\d)/, "");
+                      setPrice(digits ? money(Number(digits)) : "");
+                    }}
+                    keyboardType="number-pad"
+                    placeholder="0"
+                    placeholderTextColor={v2.color.subtle}
+                    style={[{ flex: 1, height: 48, paddingHorizontal: 2, fontFamily: fontFamily[700], fontSize: 18, color: v2.color.ink, textAlign: "left", writingDirection: "ltr" }, Platform.OS === "web" && ({ outlineStyle: "none" } as object)]}
+                  />
+                </View>
+              </View>
+            </View>
+
+            {saving ? (
+              <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 5, justifyContent: rtl ? "flex-end" : "flex-start" }}>
+                <Txt v="caption" weight={600} style={{ color: v2.color.downInk, fontSize: 12.5 }}>{t("newPost.below", { d: money(saving) })}</Txt>
+                <Icon name="arrow-down" size={14} tint={v2.color.downInk} />
+              </View>
+            ) : null}
+
+            <TextField label={t("newPost.notes")} hint={t("common.optional")} value={notes} onChangeText={setNotes} placeholder={t("newPost.notesPh")} />
+            {error ? <Txt v="body-sm" style={{ color: v2.color.danger }}>{error}</Txt> : null}
+          </ScrollView>
+
+          <View style={{ padding: 16, borderTopWidth: 1, borderTopColor: v2.color.border, backgroundColor: v2.color.card }}>
+            <Pressable
+              onPress={() => { setTouched(true); if (valid) save.mutate(); }}
+              disabled={save.isPending}
+              accessibilityRole="button"
+              accessibilityLabel={e ? t("newPost.save") : t("newPost.publishToday")}
+              style={{ direction: "ltr", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 52, borderRadius: 14, backgroundColor: v2.color.accent, opacity: save.isPending ? 0.6 : 1 }}
+            >
+              <Icon name="plus" size={20} tint={v2.color.onAccent} />
+              <Txt v="label" weight={700} style={{ color: v2.color.onAccent, fontSize: 16 }}>
+                {e ? t("newPost.save") : t("newPost.publishToday")}
+              </Txt>
+            </Pressable>
+            {touched && !valid ? <Txt v="caption" style={{ color: v2.color.danger, marginTop: 6, textAlign: "center" }}>{t("newPost.required")}</Txt> : null}
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </View>
   );
 }

@@ -88,6 +88,7 @@ const en: Strings = {
   postType: { sale: "Selling", wanted: "Wanted" },
   condition: { new: "New", used: "Used" },
   newPost: {
+    sheetTitle: "New offer", buy: "Buy", sell: "Sell", model: "Model", todayHint: "Today's price {{p}} EGP", below: "{{d}} EGP below today's price", publishToday: "Post it today",
     titleSale: "New sell offer", titleWanted: "New request", titleEdit: "Edit offer", type: "Offer type", phone: "Phone", pickPhone: "Pick the phone",
     storage: "Storage", colour: "Colour", condition: "Condition", quantity: "Quantity", price: "Price per piece", priceWanted: "Max price per piece",
     notes: "Notes", notesPh: "e.g. company invoice, 1-year warranty", publish: "Post to the market", save: "Save changes", required: "Required",

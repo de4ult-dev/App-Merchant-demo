@@ -87,6 +87,7 @@ const ar = {
   postType: { sale: "بيع", wanted: "مطلوب" },
   condition: { new: "زيرو", used: "مستعمل" },
   newPost: {
+    sheetTitle: "عرض جديد", buy: "شرا", sell: "بيع", model: "الموديل", todayHint: "سعر النهارده {{p}} ج.م", below: "أقل من سعر النهارده بـ {{d}} ج.م", publishToday: "نزّل العرض في اليوم",
     titleSale: "عرض بيع جديد", titleWanted: "طلب جديد", titleEdit: "عدّل العرض", type: "نوع العرض", phone: "الموبايل", pickPhone: "اختار الموبايل",
     storage: "المساحة", colour: "اللون", condition: "الحالة", quantity: "الكمية", price: "السعر للقطعة", priceWanted: "أقصى سعر للقطعة",
     notes: "ملاحظات", notesPh: "مثلاً: فاتورة من الشركة، ضمان سنة", publish: "انشر في السوق", save: "احفظ التعديل", required: "مطلوب",
