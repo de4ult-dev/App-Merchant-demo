@@ -85,9 +85,21 @@ export default function Prices() {
   const titleBlock = (
     <View style={{ flex: 1 }}>
       <Txt v="title" weight={600} color="on-primary" align="start">{t("prices.title")}</Txt>
-      {summary.data?.lastUpdatedAt ? (
-        <Txt v="caption" color="on-primary-muted" align="start">{t("prices.updated", { t: clock(summary.data.lastUpdatedAt) })}</Txt>
-      ) : null}
+      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", gap: 8 }}>
+        {summary.data?.lastUpdatedAt ? (
+          <Txt v="caption" color="on-primary-muted">{t("prices.updated", { t: clock(summary.data.lastUpdatedAt) })}</Txt>
+        ) : null}
+        {/* The day's two moves beside the timestamp: a read-out here, not a control. The filters only
+            become tappable once «اتغيّر» is on. */}
+        <View style={{ flexDirection: "row", direction: "ltr", alignItems: "center", gap: 3 }}>
+          <Icon name="arrow-up" size={12} tint={v2.color.accent} strokeWidth={3} />
+          <Txt v="caption" weight={700} ltr style={{ color: v2.color.accent, fontSize: 12, lineHeight: 18 }}>{String(moves.up)}</Txt>
+        </View>
+        <View style={{ flexDirection: "row", direction: "ltr", alignItems: "center", gap: 3 }}>
+          <Icon name="arrow-down" size={12} tint={v2.color.badgeInk} strokeWidth={3} />
+          <Txt v="caption" weight={700} ltr style={{ color: v2.color.badgeInk, fontSize: 12, lineHeight: 18 }}>{String(moves.down)}</Txt>
+        </View>
+      </View>
     </View>
   );
   const searchButton = (
@@ -122,25 +134,30 @@ export default function Prices() {
 
       {/* The day's two moves open the row as icon-only counters, then the chips: «اتغيّر» narrows to
           everything that moved, «كل الموبيلات» and the brands do what they always did. */}
-      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", gap: 8 }}>
-        <ArrowCount name="arrow-up" value={moves.up} tone="up" on={move === "up"} onPress={() => setMove(move === "up" ? "all" : "up")} />
-        <ArrowCount name="arrow-down" value={moves.down} tone="down" on={move === "down"} onPress={() => setMove(move === "down" ? "all" : "down")} />
-        <View style={{ width: 1, height: 18, backgroundColor: v2.color.primaryTile }} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, flexDirection: "row", direction: rtl ? "rtl" : "ltr" }}>
-          <Chip label={t("prices.all")} on={!brand} onPress={() => setBrand(undefined)} />
-          <Chip label={t("prices.changed")} on={move === "changed"} onPress={() => setMove(move === "changed" ? "all" : "changed")} />
-          {(brands.data ?? []).map((b) => <Chip key={b} label={b} on={brand === b} onPress={() => setBrand(b)} />)}
-        </ScrollView>
-      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row", direction: rtl ? "rtl" : "ltr" }}>
+        <Chip label={t("prices.all")} on={!brand} onPress={() => setBrand(undefined)} />
+        <Chip label={t("prices.changed")} on={move !== "all"} onPress={() => setMove(move === "all" ? "changed" : "all")} />
+        {(brands.data ?? []).map((b) => <Chip key={b} label={b} on={brand === b} onPress={() => setBrand(b)} />)}
+      </ScrollView>
     </View>
   );
+
+  // While «اتغيّر» is the active chip the two arrows come back at the top of the list, and here they
+  // are controls: one narrows to the risers or the fallers, tapping it again clears.
+  const moveBar =
+    move !== "all" ? (
+      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", gap: 8, paddingHorizontal: 18, paddingTop: 12 }}>
+        <ArrowCount name="arrow-up" value={moves.up} tone="up" on={move === "up"} onPress={() => setMove(move === "up" ? "changed" : "up")} onDark={false} />
+        <ArrowCount name="arrow-down" value={moves.down} tone="down" on={move === "down"} onPress={() => setMove(move === "down" ? "changed" : "down")} onDark={false} />
+      </View>
+    ) : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: v2.color.page }}>
       <FlashList
         data={items}
         keyExtractor={(item) => item.key}
-        ListHeaderComponent={header}
+        ListHeaderComponent={<>{header}{moveBar}</>}
         refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={refresh} />}
         ListEmptyComponent={
           list.isLoading ? <StateView kind="loading" /> : list.isError ? <StateView kind="error" body={errorText(list.error, t("common.network"))} onRetry={refresh} /> : <StateView kind="empty" />
@@ -267,8 +284,8 @@ function PriceCard({ row, lang, followed, delta }: { row: MarketPrice; lang: "ar
 }
 
 /** One of the day's two moves: a drawn arrow and its count, no words. White while it is the filter. */
-function ArrowCount({ name, value, tone, on, onPress }: { name: "arrow-up" | "arrow-down"; value: number; tone: "up" | "down"; on: boolean; onPress: () => void }) {
-  const ink = tone === "up" ? v2.color.accent : v2.color.badgeInk;
+function ArrowCount({ name, value, tone, on, onPress, onDark = true }: { name: "arrow-up" | "arrow-down"; value: number; tone: "up" | "down"; on: boolean; onPress: () => void; onDark?: boolean }) {
+  const ink = tone === "up" ? (onDark ? v2.color.accent : "#b93815") : onDark ? v2.color.badgeInk : v2.color.downInk;
   return (
     <Pressable
       onPress={onPress}
@@ -279,7 +296,9 @@ function ArrowCount({ name, value, tone, on, onPress }: { name: "arrow-up" | "ar
         paddingHorizontal: 10,
         justifyContent: "center",
         borderRadius: v2.radius.pill,
-        backgroundColor: on ? v2.color.card : v2.color.primaryTile,
+        backgroundColor: onDark ? (on ? v2.color.card : v2.color.primaryTile) : on ? v2.color.ink : v2.color.card,
+        borderWidth: onDark ? 0 : 1,
+        borderColor: v2.color.border,
       }}
     >
       <View style={{ flexDirection: "row", direction: "ltr", alignItems: "center", gap: 3 }}>
