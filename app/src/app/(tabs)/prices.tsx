@@ -135,9 +135,11 @@ export default function Prices() {
       {/* The day's two moves open the row as icon-only counters, then the chips: «اتغيّر» narrows to
           everything that moved, «كل الموبيلات» and the brands do what they always did. */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row", direction: rtl ? "rtl" : "ltr" }}>
-        <Chip label={t("prices.all")} on={!brand} onPress={() => setBrand(undefined)} />
-        <Chip label={t("prices.changed")} on={move !== "all"} onPress={() => setMove(move === "all" ? "changed" : "all")} />
-        {(brands.data ?? []).map((b) => <Chip key={b} label={b} on={brand === b} onPress={() => setBrand(b)} />)}
+        {/* One white chip at a time: the row is a single choice. Choosing a brand drops «اتغيّر»,
+            and choosing «اتغيّر» shows every brand that moved. */}
+        <Chip label={t("prices.all")} on={!brand && move === "all"} onPress={() => { setBrand(undefined); setMove("all"); }} />
+        <Chip label={t("prices.changed")} on={move !== "all"} onPress={() => { setBrand(undefined); setMove(move === "all" ? "changed" : "all"); }} />
+        {(brands.data ?? []).map((b) => <Chip key={b} label={b} on={brand === b && move === "all"} onPress={() => { setBrand(b); setMove("all"); }} />)}
       </ScrollView>
     </View>
   );
@@ -146,9 +148,9 @@ export default function Prices() {
   // are controls: one narrows to the risers or the fallers, tapping it again clears.
   const moveBar =
     move !== "all" ? (
-      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", gap: 8, paddingHorizontal: 18, paddingTop: 12 }}>
-        <ArrowCount name="arrow-up" value={moves.up} tone="up" on={move === "up"} onPress={() => setMove(move === "up" ? "changed" : "up")} onDark={false} />
-        <ArrowCount name="arrow-down" value={moves.down} tone="down" on={move === "down"} onPress={() => setMove(move === "down" ? "changed" : "down")} onDark={false} />
+      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingTop: 12 }}>
+        <MoveButton name="arrow-up" label={t("prices.up")} value={moves.up} tone="up" on={move === "up"} onPress={() => setMove(move === "up" ? "changed" : "up")} />
+        <MoveButton name="arrow-down" label={t("prices.down")} value={moves.down} tone="down" on={move === "down"} onPress={() => setMove(move === "down" ? "changed" : "down")} />
       </View>
     ) : null;
 
@@ -283,28 +285,34 @@ function PriceCard({ row, lang, followed, delta }: { row: MarketPrice; lang: "ar
   );
 }
 
-/** One of the day's two moves: a drawn arrow and its count, no words. White while it is the filter. */
-function ArrowCount({ name, value, tone, on, onPress, onDark = true }: { name: "arrow-up" | "arrow-down"; value: number; tone: "up" | "down"; on: boolean; onPress: () => void; onDark?: boolean }) {
-  const ink = tone === "up" ? (onDark ? v2.color.accent : "#b93815") : onDark ? v2.color.badgeInk : v2.color.downInk;
+/**
+ * One of the two moves, inside the «اتغيّر» view: a wide button with the arrow, the word and the
+ * count. Selected it fills navy; tapping it again goes back to everything that changed.
+ */
+function MoveButton({ name, label, value, tone, on, onPress }: { name: "arrow-up" | "arrow-down"; label: string; value: number; tone: "up" | "down"; on: boolean; onPress: () => void }) {
+  const ink = tone === "up" ? "#b93815" : v2.color.downInk;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       style={{
-        height: 34,
-        paddingHorizontal: 10,
+        flex: 1,
+        height: 44,
+        flexDirection: "row",
+        direction: "ltr",
+        alignItems: "center",
         justifyContent: "center",
-        borderRadius: v2.radius.pill,
-        backgroundColor: onDark ? (on ? v2.color.card : v2.color.primaryTile) : on ? v2.color.ink : v2.color.card,
-        borderWidth: onDark ? 0 : 1,
-        borderColor: v2.color.border,
+        gap: 6,
+        borderRadius: v2.radius.input,
+        backgroundColor: on ? v2.color.primary : v2.color.card,
+        borderWidth: 1,
+        borderColor: on ? v2.color.primary : v2.color.border,
       }}
     >
-      <View style={{ flexDirection: "row", direction: "ltr", alignItems: "center", gap: 3 }}>
-        <Icon name={name} size={13} tint={ink} strokeWidth={2.8} />
-        <Txt v="caption" weight={600} ltr style={{ color: ink, fontSize: 12, lineHeight: 18 }}>{String(value)}</Txt>
-      </View>
+      <Icon name={name} size={16} tint={tone === "up" ? v2.color.accent : v2.color.badgeInk} strokeWidth={2.8} />
+      <Txt v="label" weight={600} style={{ color: on ? v2.color.card : v2.color.ink }}>{label}</Txt>
+      <Txt v="label" weight={700} ltr style={{ color: on ? (tone === "up" ? v2.color.accent : v2.color.badgeInk) : ink }}>{String(value)}</Txt>
     </Pressable>
   );
 }
