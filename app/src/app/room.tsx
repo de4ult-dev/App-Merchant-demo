@@ -64,6 +64,9 @@ function Room() {
   const [reply, setReply] = useState<{ id?: string; name: string; text: string } | null>(null);
   const [menuFor, setMenuFor] = useState<Item | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  // When a tap on the attach sheet opens a screen, the sheet must be gone at once: its slide would
+  // otherwise play on top of the screen that is coming in, and the tap reads as a pause.
+  const [attachInstant, setAttachInstant] = useState(false);
   const [attachment, setAttachment] = useState<PickedImage | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -447,7 +450,7 @@ function Room() {
         variant="room"
         placeholder={t("market.composer")}
         onSend={send}
-        onPlus={() => setAttachOpen(true)}
+        onPlus={() => { setAttachInstant(false); setAttachOpen(true); }}
         onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
         onTyping={() => {
           // The moment he writes, the offers-only view steps aside for the room he is writing in.
@@ -471,9 +474,11 @@ function Room() {
       />
 
       <AttachSheet
+        instant={attachInstant}
         open={attachOpen}
         onClose={() => setAttachOpen(false)}
         onPick={(what) => {
+          if (what === "sale" || what === "wanted") setAttachInstant(true);
           setAttachOpen(false);
           if (what === "sale" || what === "wanted") push({ pathname: "/post/new", params: { type: what } });
           else if (what === "phone") push({ pathname: "/search", params: { pick: "share" } });
@@ -497,7 +502,7 @@ function getTypingEmit() {
 
 // ---------------------------------------------------------------- Screen 21 · Attach sheet
 type AttachChoice = "sale" | "wanted" | "phone" | "photo" | "camera";
-function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (c: AttachChoice) => void }) {
+function AttachSheet({ open, instant, onClose, onPick }: { open: boolean; instant?: boolean; onClose: () => void; onPick: (c: AttachChoice) => void }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const items: { c: AttachChoice; icon: IconName; label: string; tone: "sale" | "wanted" | "n" }[] = [
@@ -508,7 +513,7 @@ function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose: () => 
     { c: "camera", icon: "camera", label: t("attach.camera"), tone: "n" },
   ];
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent animationType={instant ? "none" : "slide"} onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={onClose} />
       <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 16, paddingBottom: insets.bottom + 16, gap: 16, ...shadow.sheet }}>
         <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
