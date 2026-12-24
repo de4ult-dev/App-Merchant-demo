@@ -26,6 +26,9 @@ export const v2 = {
     dangerSoft: "#fdecea",
     /** The verified badge: a mint check and label, read off the frame; the pill under it is white 10%. */
     badgeInk: "#7fe0d3",
+    /** A fall in price: the frame's mint pill and its teal text. */
+    downSoft: "#e3f4f1",
+    downInk: "#0f766e",
   },
   /** Flat surfaces: cards 16, inputs 12, chips and buttons a pill. No shadows anywhere. */
   radius: { card: 16, input: 12, pill: 999 },

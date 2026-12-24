@@ -105,16 +105,24 @@ export interface Variant {
   highestSellingPrice: number | null;
   distributorCount: number;
   currency: string | null;
+  previousPrice?: number | null;
+  changedAt?: string | null;
 }
 /** distributor.service.ts → market() */
 export interface MarketPrice {
   phoneModel: { id: string; brand: string; model: string; colours: string[] };
   variants: Variant[];
+  /** The admin's price only: null means the platform has not priced this model yet. */
   lowestSellingPrice: number | null;
   highestSellingPrice: number | null;
   distributorCount: number;
   currency: string | null;
   updatedAt: string | null;
+  priced?: boolean;
+  previousPrice?: number | null;
+  changedAt?: string | null;
+  /** The traders' range: a reference, never the phone's price. */
+  market?: { lowest: number | null; highest: number | null; distributors: number } | null;
 }
 export interface MarketPage {
   count: number;

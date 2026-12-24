@@ -598,32 +598,45 @@ export class DistributorService {
       (adminRows as any[]).map((row) => [variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb), row]),
     );
 
-    // One row per variant: the price shown, and the traders' range beside it for reference.
-    const variantGroups: any[] = (traderRows as any[]).map((row) => {
-      const key = variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb);
-      const admin = adminByKey.get(key);
-      adminByKey.delete(key);
+    // His rule: the price page shows admin prices only. A trader's number is never a phone's
+    // price there, so the traders' aggregates are kept apart as a reference and never fill a row.
+    const adminMoves = ids.length
+      ? await this.snapshots.aggregate([
+          { $match: { distributor: platformId, phoneModel: { $in: ids } } },
+          { $sort: { recordedAt: -1 } },
+          {
+            $group: {
+              _id: { phoneModel: '$phoneModel', colour: '$colour', storageGb: '$storageGb' },
+              previousPrice: { $first: '$previousPrice' },
+              changedAt: { $first: '$recordedAt' },
+            },
+          },
+        ])
+      : [];
+    const moveByKey = new Map<string, any>(
+      (adminMoves as any[]).map((row) => [variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb), row]),
+    );
+
+    const variantGroups: any[] = [...adminByKey.entries()].map(([key, admin]) => {
+      const move = moveByKey.get(key);
       return {
-        _id: row._id,
-        lowestSellingPrice: admin ? admin.sellingPrice : row.lowestSellingPrice,
-        highestSellingPrice: row.highestSellingPrice,
-        distributorCount: row.distributorCount,
-        currency: admin?.currency ?? row.currency,
-        updatedAt: admin?.updatedAt ?? row.updatedAt,
-        source: admin ? 'admin' : 'traders',
-      };
-    });
-    // A variant the admin priced and no trader touched still belongs on the page.
-    for (const [key, admin] of adminByKey) {
-      variantGroups.push({
         _id: admin._id,
         lowestSellingPrice: admin.sellingPrice,
-        highestSellingPrice: null,
-        distributorCount: 0,
+        highestSellingPrice: admin.sellingPrice,
+        distributorCount: 1,
         currency: admin.currency,
         updatedAt: admin.updatedAt,
+        previousPrice: move?.previousPrice ?? null,
+        changedAt: move?.changedAt ?? null,
         source: 'admin',
-      });
+      };
+    });
+    adminByKey.clear();
+
+    // What the traders charge, kept for the reference the admin board uses, never for a row.
+    const traderByKey = new Map<string, any>();
+    for (const row of traderRows as any[]) {
+      traderByKey.set(variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb), row);
     }
 
     const variantsByModel = new Map<string, any[]>();
@@ -640,17 +653,21 @@ export class DistributorService {
     const byModel = new Map<string, any>();
     for (const [modelId, list] of variantsByModel) {
       const admin = list.filter((row) => row.source === 'admin');
-      const priced = admin.length ? admin : list;
+      const priced = admin;
       const shown = priced.map((row) => row.lowestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
       if (!shown.length) continue;
       const highs = priced.map((row) => row.highestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
+      const latest = list
+        .filter((row) => row.changedAt)
+        .sort((a, b) => new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime())[0];
       byModel.set(modelId, {
         lowestSellingPrice: Math.min(...shown),
         highestSellingPrice: highs.length ? Math.max(...highs, ...shown) : Math.max(...shown),
-        distributorCount: Math.max(...list.map((row) => row.distributorCount ?? 0)),
+        distributorCount: 1,
         currency: list.find((row) => row.currency)?.currency ?? null,
         updatedAt: list.map((row) => row.updatedAt).filter(Boolean).sort().pop() ?? null,
-        pricedBy: admin.length ? 'admin' : 'traders',
+        previousPrice: latest?.previousPrice ?? null,
+        changedAt: latest?.changedAt ?? null,
       });
     }
 
@@ -664,13 +681,24 @@ export class DistributorService {
         return {
           phoneModel: { id: model.id, brand: model.brand, model: model.model, colours: model.colours ?? [] },
           variants: this.variantSummary(model, variantsByModel.get(model.id) ?? []),
+          // Null when the admin has not priced this model: the app shows it as unpriced rather
+          // than borrowing a trader's number.
           lowestSellingPrice: group ? group.lowestSellingPrice : null,
           highestSellingPrice: group ? group.highestSellingPrice : null,
           distributorCount: group ? group.distributorCount : 0,
           currency: group ? group.currency : null,
           updatedAt: group ? group.updatedAt : null,
-          // Whose prices the headline came from: the admin's, or the traders' until he prices it.
-          pricedBy: group?.pricedBy ?? null,
+          priced: Boolean(group),
+          previousPrice: group?.previousPrice ?? null,
+          changedAt: group?.changedAt ?? null,
+          // The traders' range, for a screen that wants it as a reference only: never a row's price.
+          market: (() => {
+            const traders = (traderRows as any[]).filter((row) => String(row._id.phoneModel) === String(model.id));
+            if (!traders.length) return null;
+            const lows = traders.map((row) => row.lowestSellingPrice).filter((price) => price !== null);
+            const highs = traders.map((row) => row.highestSellingPrice).filter((price) => price !== null);
+            return { lowest: lows.length ? Math.min(...lows) : null, highest: highs.length ? Math.max(...highs) : null, distributors: Math.max(...traders.map((row) => row.distributorCount ?? 0)) };
+          })(),
         };
       }),
     };

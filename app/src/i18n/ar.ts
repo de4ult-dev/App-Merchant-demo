@@ -39,7 +39,7 @@ const ar = {
   },
   prices: {
     title: "أسعار النهارده", updated: "آخر تحديث {{t}}", search: "دوّر على موبايل، مثلاً A55",
-    changed: "اتغيّر", up: "زاد", down: "نقص", all: "الكل", models: "موديل", from: "من", noPrice: "لسه مالوش سعر",
+    changed: "اتغيّر", up: "زاد", down: "نقص", all: "كل الموبيلات", followedSection: "بيتابعها", allSection: "كل الموبيلات", models: "موديل", from: "من", noPrice: "لسه مالوش سعر",
   },
   phone: {
     title: "تفاصيل الموبايل", lowest: "أقل سعر النهارده", range: "من {{lo}} لـ {{hi}}", distributors: "{{n}} موزّع",

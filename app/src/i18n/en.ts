@@ -41,7 +41,7 @@ const en: Strings = {
   },
   prices: {
     title: "Today's prices", updated: "Updated {{t}}", search: "Search a phone, e.g. A55",
-    changed: "Changed", up: "Up", down: "Down", all: "All", models: "models", from: "from", noPrice: "No price yet",
+    changed: "Changed", up: "Up", down: "Down", all: "All phones", followedSection: "Followed", allSection: "All phones", models: "models", from: "from", noPrice: "No price yet",
   },
   phone: {
     title: "Phone details", lowest: "Lowest price today", range: "{{lo}} to {{hi}}", distributors: "{{n}} distributors",
