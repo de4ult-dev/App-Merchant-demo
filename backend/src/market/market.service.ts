@@ -7,6 +7,10 @@ import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-pr
 import { User, UserDocument } from '../schemas/user.schema';
 import { Chat, ChatDocument } from '../schemas/chat.schema';
 import { ChatsService } from '../chats/chats.service';
+import { PhoneModel, PhoneModelDocument } from '../catalog/phone-model.schema';
+import { BrandFollow, BrandFollowDocument, ModelFollow, ModelFollowDocument } from '../schemas/follow.schema';
+import { NotificationsService } from '../notifications/notifications.service';
+import { DistributorService } from '../distributor/distributor.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { ClosePostDto, CreatePostDto, PostsQueryDto, UpdatePostDto } from './dto/market.dto';
@@ -30,7 +34,31 @@ export class MarketService {
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
     private readonly chatsService: ChatsService,
+    @InjectModel(PhoneModel.name) private readonly catalog: Model<PhoneModelDocument>,
+    @InjectModel(ModelFollow.name) private readonly modelFollows: Model<ModelFollowDocument>,
+    @InjectModel(BrandFollow.name) private readonly brandFollows: Model<BrandFollowDocument>,
+    private readonly notifications: NotificationsService,
+    private readonly distributor: DistributorService,
   ) {}
+
+  /**
+   * «سعر النهارده» for a page of posts: the platform's price for the variant a post names, falling
+   * back to the model's own price, asked once for the whole page so the room opens in one request.
+   */
+  private async todayPrices(rows: any[]): Promise<Map<string, number | null>> {
+    const out = new Map<string, number | null>();
+    const models = rows.map((row) => (row.phoneModel ? String(row.phoneModel) : '')).filter(Boolean);
+    if (!models.length) return out;
+
+    const table = await this.distributor.platformPriceTable(models);
+    for (const row of rows) {
+      const model = row.phoneModel ? String(row.phoneModel) : '';
+      const gb = row.storage ? Number(String(row.storage).replace(/[^0-9]/g, '')) : null;
+      const exact = model && gb ? table.byVariant.get(`${model}|${row.colour ?? ''}|${gb}`) : undefined;
+      out.set(String(row._id), exact ?? table.byModel.get(model) ?? null);
+    }
+    return out;
+  }
 
   /**
    * The seller as the market shows them: shop name and area from the merchant profile,
@@ -65,7 +93,7 @@ export class MarketService {
     return sellers;
   }
 
-  private serialize(post: any, options: { seller?: any; viewerId?: string; chatCount?: number } = {}) {
+  private serialize(post: any, options: { seller?: any; viewerId?: string; chatCount?: number; todayPrice?: number | null } = {}) {
     const sellerId = String(post.merchant?._id ?? post.merchant);
     return {
       id: String(post._id),
@@ -78,6 +106,8 @@ export class MarketService {
       condition: post.condition ?? null,
       quantity: post.quantity ?? 1,
       price: post.price,
+      /** «سعر النهارده»: what the platform prices this phone at today, null when it has no price. */
+      todayPrice: options.todayPrice ?? null,
       currency: post.currency,
       area: post.area ?? null,
       notes: post.notes ?? null,
@@ -97,13 +127,23 @@ export class MarketService {
   }
 
   async create(user: AuthUser, dto: CreatePostDto) {
+    // A post has to name a model from the catalog: that is what lets a merchant who follows the
+    // model or its brand be told about it, and what keeps the market's model names clean. Free text
+    // is refused rather than guessed at.
+    if (!dto.phoneModelId) {
+      throw badRequest('POST_MODEL_REQUIRED', 'اختار الموديل من الكتالوج الأول قبل ما تنشر');
+    }
+    const picked = await this.catalog.findById(dto.phoneModelId).lean();
+    if (!picked) {
+      throw badRequest('PHONE_MODEL_NOT_FOUND', 'الموديل ده مش موجود في الكتالوج');
+    }
     const profile = await this.profiles.findOne({ user: user.id }).lean();
     const created = await this.posts.create({
       merchant: new Types.ObjectId(user.id),
       type: dto.type,
-      phoneModel: dto.phoneModelId ? new Types.ObjectId(dto.phoneModelId) : null,
-      brand: dto.brand.trim(),
-      model: dto.model.trim(),
+      phoneModel: new Types.ObjectId(dto.phoneModelId),
+      brand: (picked as any).brand,
+      model: (picked as any).modelName,
       storage: dto.storage ?? null,
       colour: dto.colour ?? null,
       condition: dto.condition ?? null,
@@ -114,14 +154,52 @@ export class MarketService {
       notes: dto.notes ?? null,
       status: 'open',
     });
-    return { post: this.serialize(created.toObject(), { viewerId: user.id }) };
+
+    await this.tellFollowers(user, created as any, picked as any);
+    const createdToday = await this.todayPrices([created as any]);
+    return {
+      post: this.serialize(created.toObject(), {
+        viewerId: user.id,
+        todayPrice: createdToday.get(String((created as any)._id)) ?? null,
+      }),
+    };
   }
 
-  /** The feed: open posts only, newest first, with the seller shown. */
+  /**
+   * Everyone following the model or its brand hears about a new post, on the followed sound: this
+   * is the same pair of collections the price alerts read. The seller does not hear about his own
+   * post, and neither does anyone who switched the follow off or paused it.
+   */
+  private async tellFollowers(user: AuthUser, post: any, model: any) {
+    const [modelFollows, brandFollows] = await Promise.all([
+      this.modelFollows.find({ phoneModel: model._id, notify: true, paused: false }).select('merchant').lean(),
+      this.brandFollows.find({ brand: model.brand, notify: true }).select('merchant').lean(),
+    ]);
+    const recipients = new Set<string>();
+    for (const row of modelFollows as any[]) recipients.add(String(row.merchant));
+    for (const row of brandFollows as any[]) recipients.add(String(row.merchant));
+    recipients.delete(String(user.id));
+    if (!recipients.size) return;
+
+    const what = `${model.brand} ${model.modelName}`;
+    const wanted = post.type === 'wanted';
+    await this.notifications.notifyMany([...recipients], {
+      type: 'market_post',
+      title: wanted ? `حد بيدور على ${what}` : `عرض جديد في السوق: ${what}`,
+      body: `${post.price} ${post.currency} · ${post.area ?? ''}`.trim(),
+      data: { postId: String(post._id), phoneModelId: String(model._id), brand: model.brand, model: model.modelName, price: post.price, type: post.type },
+    });
+  }
+
+  /**
+   * The feed: open posts by default, newest first, with the seller shown. The room asks for the
+   * closed ones too, so an offer that went keeps its place in the timeline with the stamp on it.
+   */
   async feed(user: AuthUser, query: PostsQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const filter: Record<string, unknown> = { status: 'open' };
+    const status = query.status ?? 'open';
+    const filter: Record<string, unknown> = status === 'all' ? {} : { status };
     if (query.type && query.type !== 'all') {
       if (!(POST_TYPES as readonly string[]).includes(query.type)) {
         throw badRequest('POST_TYPE_INVALID', 'النوع لازم يكون sale أو wanted');
@@ -150,6 +228,7 @@ export class MarketService {
     ]);
 
     const sellers = await this.sellersFor((rows as any[]).map((row) => row.merchant));
+    const today = await this.todayPrices(rows as any[]);
 
     return {
       page,
@@ -159,6 +238,7 @@ export class MarketService {
         this.serialize(row, {
           viewerId: user.id,
           seller: sellers.get(String(row.merchant?._id ?? row.merchant)) ?? null,
+          todayPrice: today.get(String(row._id)) ?? null,
         }),
       ),
     };
@@ -189,6 +269,7 @@ export class MarketService {
         ])
       : [];
     const countByPost = new Map(chatCounts.map((row: any) => [String(row._id), row.count]));
+    const today = await this.todayPrices(rows as any[]);
 
     return {
       page,
@@ -199,7 +280,11 @@ export class MarketService {
         closed: await this.posts.countDocuments({ merchant: user.id, status: 'closed' }),
       },
       posts: (rows as any[]).map((row) =>
-        this.serialize(row, { viewerId: user.id, chatCount: countByPost.get(String(row._id)) ?? 0 }),
+        this.serialize(row, {
+          viewerId: user.id,
+          chatCount: countByPost.get(String(row._id)) ?? 0,
+          todayPrice: today.get(String(row._id)) ?? null,
+        }),
       ),
     };
   }
@@ -218,10 +303,12 @@ export class MarketService {
       (post as any).views = ((post as any).views ?? 0) + 1;
     }
     const sellers = await this.sellersFor([(post as any).merchant]);
+    const today = await this.todayPrices([post as any]);
     return {
       post: this.serialize(post, {
         viewerId: user.id,
         seller: sellers.get(String((post as any).merchant?._id ?? (post as any).merchant)) ?? null,
+        todayPrice: today.get(String((post as any)._id)) ?? null,
       }),
     };
   }
@@ -245,7 +332,8 @@ export class MarketService {
     if (dto.notes !== undefined) fields.notes = dto.notes;
 
     const updated = await this.posts.findByIdAndUpdate(id, { $set: fields }, { new: true }).lean();
-    return { post: this.serialize(updated, { viewerId: user.id }) };
+    const today = await this.todayPrices([updated]);
+    return { post: this.serialize(updated, { viewerId: user.id, todayPrice: today.get(String(id)) ?? null }) };
   }
 
   /** "كلّمه": open, or come back to, the thread with the seller of this post. */
@@ -290,6 +378,7 @@ export class MarketService {
       )
       .lean();
 
-    return { post: this.serialize(updated, { viewerId: user.id }) };
+    const today = await this.todayPrices([updated]);
+    return { post: this.serialize(updated, { viewerId: user.id, todayPrice: today.get(String(id)) ?? null }) };
   }
 }

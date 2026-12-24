@@ -2,6 +2,7 @@ import type { Strings } from "./ar";
 
 const en: Strings = {
   common: {
+    close: "Close",
     back: "Back", retry: "Try again", errorTitle: "Something went wrong", empty: "Nothing here yet",
     network: "Can't reach the server. Check the internet and that the backend is running on the laptop.",
     currency: "EGP", soon: "This part comes in the next phase", today: "Today", yesterday: "Yesterday", optional: "Optional", closeSheet: "Close", cancel: "Cancel",
@@ -40,7 +41,7 @@ const en: Strings = {
   },
   prices: {
     title: "Today's prices", updated: "Updated {{t}}", search: "Search a phone, e.g. A55",
-    changed: "Changed", up: "Up", down: "Down", all: "All", models: "models", from: "from", noPrice: "No price yet",
+    changed: "Changed", up: "Up", down: "Down", all: "All phones", followedSection: "Followed", allSection: "All phones", models: "models", from: "from", noPrice: "No price yet",
   },
   phone: {
     title: "Phone details", lowest: "Lowest price today", range: "{{lo}} to {{hi}}", distributors: "{{n}} distributors",
@@ -56,6 +57,16 @@ const en: Strings = {
   },
   changes: { title: "Changed today", sub: "{{n}} prices since this morning", biggest: "Biggest moves first", was: "Was {{p}} · {{t}}", none: "No price moved today yet" },
   notifications: { title: "Notifications", markAll: "Mark all read", all: "All", prices: "Prices", messages: "Messages", offers: "Offers", news: "News", none: "No notifications" },
+  devSounds: {
+    title: "Test the notification sounds",
+    body: "One notification with the followed sound, then one with the other a second later.",
+    followedTitle: "This is the followed sound",
+    followedBody: "Price alerts on models you follow, your own requests, and pinned chats.",
+    otherTitle: "And this is the other sound",
+    otherBody: "Everything else: news, mentions, unpinned messages.",
+    denied: "Notifications are not allowed",
+    deniedBody: "Allow notifications for the app in the phone's settings, then try again.",
+  },
   account: {
     title: "Account", shop: "Shop details", logout: "Sign out", language: "Language", arabic: "العربية", english: "English", status: "Account status",
     activeOffers: "Active offers", following: "Following", chats: "Chats", activity: "My activity", myOffers: "My offers in market",
@@ -63,9 +74,13 @@ const en: Strings = {
     notifications: "Notifications", privacy: "Privacy", numberHidden: "Number hidden", help: "Help", rules: "Market rules", contact: "Contact us",
     memberSince: "Member since {{d}}", verifiedRegistry: "Verified commercial registry", verifiedId: "Verified ID", privacyNote: "Your number is never shown to other merchants. Everything happens inside the chat.",
     logoutConfirm: "Sign out of this phone?",
+    verifiedBadge: "Verified merchant", myOffersShort: "My offers", openCount: "{{n}} open",
+    followedShort: "Phones I follow", support: "Support",
   },
   market: {
-    room: "General market", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
+    soldStamp: "Sold", markSold: "Mark this offer as sold",
+    roomTitle: "Room", roomOnline: "{{n}} merchants open now",
+    roomOnline_one: "1 merchant open now", roomOnline_two: "{{n}} merchants open now", roomOnline_few: "{{n}} merchants open now", roomOnline_many: "{{n}} merchants open now", roomOnline_other: "{{n}} merchants open now", roomAll: "Chat", roomSale: "For sale", roomWanted: "Wanted", postOffer: "Post an offer", privateChat: "Message", replyInRoom: "Reply in room", todayPrice: "Today's price",     room: "Room", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
     composer: "Write to the market…", replyPrivately: "Reply privately", close: "Close offer", mine: "Your offer",
     sold: "Sold", closed: "Closed", merchant: "Merchant", today: "Today", older: "Older messages", replyingTo: "Replying to {{name}}",
     each: "each", upTo: "up to", pcs: "{{n}} pcs", locked: "The market is for verified merchants only",
@@ -73,6 +88,7 @@ const en: Strings = {
   postType: { sale: "Selling", wanted: "Wanted" },
   condition: { new: "New", used: "Used" },
   newPost: {
+    sheetTitle: "New offer", buy: "Buy", sell: "Sell", model: "Model", todayHint: "Today's price {{p}} EGP", below: "{{d}} EGP below today's price", publishToday: "Post it today",
     titleSale: "New sell offer", titleWanted: "New request", titleEdit: "Edit offer", type: "Offer type", phone: "Phone", pickPhone: "Pick the phone",
     storage: "Storage", colour: "Colour", condition: "Condition", quantity: "Quantity", price: "Price per piece", priceWanted: "Max price per piece",
     notes: "Notes", notesPh: "e.g. company invoice, 1-year warranty", publish: "Post to the market", save: "Save changes", required: "Required",
@@ -80,14 +96,25 @@ const en: Strings = {
   },
   offers: { title: "Open offers", sub: "General market · {{n}} offers", all: "All", contact: "Message", post: "Post", allBrands: "All brands", none: "No open offers right now", ago: "{{t}} ago", forModel: "Offers for {{m}}", noneModel: "No offers on this model right now", askModel: "Ask in the market", seeAll: "All offers", searchPh: "Search a model, a brand or words in the offer", searchClear: "Clear the search" },
   attach: { sale: "Sell offer", wanted: "Request", phone: "Phone from prices", photo: "Photo", camera: "Camera", hint: "Offers and requests also show in “Open offers”" },
-  menu: { reply: "Reply", replyPrivately: "Reply privately", copy: "Copy", close: "Close offer", copied: "Copied" },
+  menu: {
+    hide: "Remove from my side",
+    delete: "Delete message", reply: "Reply", replyPrivately: "Reply privately", copy: "Copy", close: "Close offer", copied: "Copied" },
   close: {
     title: "Close offer", what: "What happened?", sold: "Sold", notSold: "Not selling", howMany: "How many sold?", of: "of {{n}}",
     partialHint: "If you sold some, the rest stays in the market", toWhom: "Sold to", thisChat: "this chat",
     appMerchant: "Another merchant on the app", outside: "Outside the app", cta: "Close offer",
   },
-  chats: { emptyTitle: "No messages yet", emptyBody: "When you contact a merchant about an offer in the market, the conversation shows up here. Everything stays in the chat and your number stays hidden.", emptyCta: "Browse the market", tipTitle: "Want to talk to someone?", tipBody: "Open the market, pick the offer you like, and tap Reply privately.", tipCta: "Open the market", title: "Messages", all: "All", unread: "Unread", none: "No chats yet. Start with “Reply privately” on any market offer.", photo: "Photo", voice: "Voice message", file: "File", marketRow: "General market", marketSub: "{{n}} members · {{o}} open offers", marketHint: "The latest from the market" },
-  chat: { about: "About", yourOffer: "Your offer", hidden: "Your number is hidden · agree inside the chat", ph: "Write a message…", typing: "typing…", closeOffer: "Close",
+  contacts: {"title": "Contacts", "allow": "Connect your contacts", "allowBody": "We check which of your numbers are on the app. The numbers themselves are never stored on the server.", "denied": "Contacts are not allowed", "deniedBody": "Allow contacts for the app in the phone settings, then tap connect again.", "syncing": "Looking through your contacts…", "none": "Nobody from your contacts is on the app yet.", "webOnly": "Contacts work on the phone app only.", "failed": "We could not read your contacts. Try again.", "searchPh": "Search your contacts", "searchNone": "No contact with that name.", "newTitle": "New chat", "newHint": "Write the first message; the chat appears in Messages after that.", "newSend": "Send", "newFailed": "The message did not send, try again", "noneBody": "Allow contacts and everyone you know on the app shows up here"},
+  chats: {
+   header: "Chats", heading: "Your chats", enterRoom: "Enter the room", badgeSale: "Sell", badgeWanted: "Buy", newForYou: "{{n}} new offers on your models", newForYou_one: "1 new offer on your models", newForYou_two: "{{n}} new offers on your models", newForYou_few: "{{n}} new offers on your models", newForYou_many: "{{n}} new offers on your models", newForMe: "new offers on your models", newForYou_other: "{{n}} new offers on your models",
+    actionFailed: "That action did not work, try again",
+    mute: "Mute notifications", unmute: "Unmute", pin: "Pin chat", unpin: "Unpin chat",
+    deleteTitle: "Delete this chat?", deleteBody: "It goes off your list only. {{name}} keeps it, and it comes back if they write again.", delete: "Delete", emptyTitle: "No messages yet", emptyBody: "When you contact a merchant about an offer in the market, the conversation shows up here. Everything stays in the chat and your number stays hidden.", emptyCta: "Browse the market", title: "Messages", all: "All", unread: "Unread", none: "No chats yet. Start with “Reply privately” on any market offer.", photo: "Photo", voice: "Voice message", file: "File", marketRow: "Room", marketSub: "{{n}} members · {{o}} open offers", marketHint: "The latest from the market" },
+  chat: {
+    menu: "Chat options", cardMine: "About your offer", cardTheirs: "About the offer", piecesOne: "1 piece", piecesTwo: "2 pieces", pieces: "{{count}} pieces",
+    follow: "Follow", following: "Following", followFailed: "Following did not work, try again", verified: "Verified merchant", merchantRole: "Merchant", emoji: "Emoji", add: "Add",
+    hideTitle: "Remove this message from your side?", hideBody: "It goes from your view only; the other person still sees it as it is.",
+    deleteTitle: "Delete this message?", deleteBody: "It goes from the other person's side too, and it cannot be undone.", delete: "Delete", deleteFailed: "The message was not deleted, try again", deleted: "This message was deleted", about: "About", yourOffer: "Your offer", hidden: "Your number is hidden · agree inside the chat", ph: "Write a message…", typing: "typing…", closeOffer: "Close",
     holdToRecord: "Press and hold to record", recording: "Recording…", slideToCancel: "Slide away to cancel", releaseToCancel: "Release to cancel", permissionMic: "We need microphone permission in the phone settings", recordFailed: "Recording did not work, try again", voicePlayFailed: "This voice note will not play", recordingEmpty: "The recording has no data, try recording again", voiceFailed: "The voice note did not send, try again", imageReady: "The photo goes with this message", removeImage: "Remove photo", imageFailed: "The photo did not send, try again", imageTooBig: "That photo is too big, try a smaller one", permission: "We need permission for your photos or camera in the phone settings", sendFailed: "The message did not send, try again", sending: "Sending…", jumpToReply: "Go to the original message", editImage: "Edit" },
   editor: {
     title: "Edit the photo", cancel: "Cancel", done: "Done", crop: "Crop", applyCrop: "Crop it", cancelCrop: "Cancel crop",

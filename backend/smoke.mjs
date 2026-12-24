@@ -10,6 +10,7 @@
  * the current hour in Cairo and DIGEST_TICK_SECONDS=2 on the server to watch the
  * digest job fire by itself.
  */
+import { createHash } from 'node:crypto';
 import { io } from 'socket.io-client';
 
 const BASE = (process.env.BASE_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
@@ -343,6 +344,32 @@ async function approvedMerchant(adminToken, mobile, shopNameAr) {
   const withChat = await call('GET', '/market/posts/mine', { token: seller.token });
   const secondRow = withChat.body.posts.find((entry) => entry.id === secondPostId);
   check(secondRow.chatCount === 1, 'the post now counts its chat', secondRow);
+
+  // --- contacts: hashes only, approved merchants only, one thread per pair (patch 0046) ---
+  const PEPPER = process.env.CONTACTS_PEPPER ?? 'souq-mobile-contacts-v1';
+  const hashOf = (mobile) => createHash('sha256').update(`${PEPPER}:${mobile}`).digest('hex');
+  // A merchant with no chat yet, so "created" is unambiguous.
+  const neighbour = await approvedMerchant(adminToken, '+201110000009', 'موبايلات الجيران');
+  const matched = await call('POST', '/contacts/match', { token: neighbour.token, body: { hashes: [hashOf('+201110000001'), hashOf('+201599999999')] } });
+  check(matched.status === 201 && matched.body.count === 1, 'a saved number finds its account', matched.body);
+  const saverUserId = matched.body.contacts[0].userId;
+  check(
+    !('name' in matched.body.contacts[0]) && !('mobile' in matched.body.contacts[0]),
+    'the match carries no name and no number',
+    matched.body.contacts[0],
+  );
+  const openContact = await call('POST', `/contacts/${saverUserId}/chat`, { token: neighbour.token, body: {} });
+  check(openContact.status === 201 && openContact.body.created === true, 'a contact opens a private chat', openContact.body);
+  const contactChatId = openContact.body.chat.id;
+  check(!openContact.body.chat.counterpart.mobile, 'the chat still hides the other number', openContact.body.chat.counterpart);
+  const openAgain = await call('POST', `/contacts/${saverUserId}/chat`, { token: neighbour.token, body: {} });
+  check(openAgain.body.created === false && openAgain.body.chat.id === contactChatId, 'opening the same contact again lands in the same thread', openAgain.body);
+  const samePair = await call('POST', '/contacts/match', { token: neighbour.token, body: { hashes: [hashOf('+201110000001')] } });
+  check(samePair.body.count === 1, 'a second sync answers the same way', samePair.body);
+  // Three an hour: the fourth is the one that is refused.
+  await call('POST', '/contacts/match', { token: neighbour.token, body: { hashes: [hashOf('+201110000001')] } });
+  const overLimit = await call('POST', '/contacts/match', { token: neighbour.token, body: { hashes: [hashOf('+201110000001')] } });
+  check(overLimit.status === 429 && overLimit.body.error.code === 'CONTACTS_RATE_LIMITED', 'the sync is rate limited', overLimit.body);
 
   // --- article fields: category, cover, read time, linked models (patch 0015) ---
   const article = await call('POST', '/admin/announcements', {

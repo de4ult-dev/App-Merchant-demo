@@ -110,6 +110,23 @@ export class AppConfig {
       email: (config.get<string>('ADMIN_EMAIL') ?? 'admin@phones.local').toLowerCase(),
     };
 
+    // A production server must not boot with the demo's front door left open: the fixed OTP lets
+    // anyone sign in as any number, the super admin's included. ALLOW_DEMO_LOGIN=true keeps a
+    // client demo running on a production build, on purpose.
+    if (this.isProduction) {
+      const problems: string[] = [];
+      const demoLogin = (config.get<string>('ALLOW_DEMO_LOGIN') ?? '').trim().toLowerCase() === 'true';
+      if (this.otp.sender === 'log' && !demoLogin) problems.push('OTP_SENDER is "log" (every number signs in with the fixed code)');
+      for (const name of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET']) {
+        const value = config.get<string>(name) ?? '';
+        if (value.startsWith('change-me') || value.length < 32) problems.push(`${name} is the example value or shorter than 32 characters`);
+      }
+      if (!config.get<string>('ADMIN_MOBILE') && !demoLogin) problems.push('ADMIN_MOBILE is not set (the default super admin number is public)');
+      if (problems.length) {
+        throw new Error(`Refusing to start in production:\n- ${problems.join('\n- ')}`);
+      }
+    }
+
     const driver = (config.get<string>('STORAGE_DRIVER') ?? 'local').toLowerCase();
     if (driver !== 'local' && driver !== 'r2') {
       throw new Error('STORAGE_DRIVER must be "local" or "r2"');

@@ -14,6 +14,16 @@ let socket: Socket | null = null;
  * backend README, "Socket.io"). An expired token is refreshed and the socket reconnects.
  */
 export function getSocket(): Socket {
+  // The server rejects a handshake that carries no token, and a rejected handshake is the end of
+  // the road for that socket: socket.io stops trying. This module builds its first socket as soon
+  // as the app renders, which is often before the saved session is restored, so that first socket
+  // was rejected and then reused for the rest of the session - and every real-time event with it,
+  // notifications included, went nowhere. A socket that has stopped trying is dropped and built
+  // again with whatever token exists now.
+  if (socket && !socket.active) {
+    socket.removeAllListeners();
+    socket = null;
+  }
   if (socket) return socket;
   socket = io(API_URL, {
     auth: (cb) => cb({ token: tokens.access }),
@@ -52,20 +62,22 @@ export function emitAck<T>(event: string, payload: object, timeoutMs = 10_000): 
   });
 }
 
-/** Subscribe to a server event for the life of a component. */
-export function useSocketEvent<T>(event: string, handler: (payload: T) => void) {
+/** Subscribe to a server event for the life of a component. `enabled` lets a caller wait until
+ *  there is a session, so the first socket is not built without a token. */
+export function useSocketEvent<T>(event: string, handler: (payload: T) => void, enabled = true) {
   const ref = useRef(handler);
   useEffect(() => {
     ref.current = handler;
   });
   useEffect(() => {
+    if (!enabled) return;
     const s = getSocket();
     const fn = (p: T) => ref.current(p);
     s.on(event, fn);
     return () => {
       s.off(event, fn);
     };
-  }, [event]);
+  }, [event, enabled]);
 }
 
 /** Join a room while mounted, and again after every reconnect. */

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { Types } from 'mongoose';
 import { Model } from 'mongoose';
 
 import { GroupMessage, GroupMessageDocument } from './group-message.schema';
@@ -14,15 +15,18 @@ import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
 
 export const MERCHANT_GROUP = 'merchant_group';
 
-type GroupPublisher = (groupId: string, payload: { message: unknown }) => void;
+type GroupPublisher = (groupId: string, payload: { message?: unknown; messageDeleted?: unknown }) => void;
 
 function serializeGroupMessage(message: any, urlFor: (key: string) => string) {
+  const deleted = Boolean(message.deletedForEveryone);
   return {
     id: String(message._id),
     group: message.group,
     sender: userBrief(message.sender),
-    body: message.body ?? '',
-    attachments: serializeAttachments(message.attachments, urlFor),
+    deleted,
+    deletedAt: message.deletedAt ?? null,
+    body: deleted ? '' : message.body ?? '',
+    attachments: deleted ? [] : serializeAttachments(message.attachments, urlFor),
     replyTo: serializeReply(message.replyTo),
     createdAt: message.createdAt,
   };
@@ -147,7 +151,8 @@ export class GroupsService {
   async history(user: AuthUser, query: { limit: number; before?: string }) {
     await this.assertCanRead(user);
 
-    const filter: Record<string, unknown> = { group: MERCHANT_GROUP };
+    // What he hid for himself is not in his view of the room.
+    const filter: Record<string, unknown> = { group: MERCHANT_GROUP, deletedFor: { $ne: new Types.ObjectId(user.id) } };
     if (query.before) {
       const cursor = await this.messages
         .findOne({ _id: query.before, group: MERCHANT_GROUP })
@@ -214,6 +219,42 @@ export class GroupsService {
     };
     this.publisher?.(MERCHANT_GROUP, payload);
     return payload;
+  }
+
+  /**
+   * Remove one of his own messages from the room. The room is shared, so this is a delete for
+   * everyone in it, not for his own view: the sender is the only one who may do it, and the
+   * place keeps a marker so the conversation still reads in order. Admins read this room but
+   * are not given a moderator's delete here; that would be a separate power, decided separately.
+   */
+  async deleteMessage(user: AuthUser, messageId: string) {
+    await this.assertCanPost(user);
+    const message = await this.messages.findOne({ _id: messageId, group: MERCHANT_GROUP });
+    if (!message) throw notFound('MESSAGE_NOT_FOUND', 'No message with this id in the room');
+
+    // His own message goes for the whole room. Someone else's is only ever hidden from his own
+    // view: their copy and everyone else's stay exactly as they are. There is no moderator
+    // delete in this room, and this does not invent one.
+    const mine = String(message.sender) === String(user.id);
+    const removedKeys: string[] = [];
+    if (mine) {
+      removedKeys.push(...(message.attachments ?? []).map((attachment) => attachment.key));
+      message.deletedForEveryone = true;
+      message.deletedAt = new Date();
+      message.body = '';
+      message.attachments = [];
+    } else if (!message.deletedFor.some((id) => String(id) === String(user.id))) {
+      message.deletedFor.push(new Types.ObjectId(user.id));
+    }
+    await message.save();
+    for (const key of removedKeys) {
+      await this.storage.remove(key).catch(() => undefined);
+    }
+
+    const payload = { messageId: String(message._id), group: MERCHANT_GROUP, by: String(user.id), forEveryone: mine };
+    // Only a delete that changes the room is broadcast; a private hide is nobody else's business.
+    if (mine) this.publisher?.(MERCHANT_GROUP, { messageDeleted: payload });
+    return { deleted: true, ...payload };
   }
 
   /** The message being answered, which must be in the same room. */

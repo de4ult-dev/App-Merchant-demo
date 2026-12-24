@@ -51,7 +51,7 @@ export default function Shop() {
     const a = res.assets[0];
     setBusy(true);
     try {
-      await merchants.upload("logo", { uri: a.uri, name: a.fileName ?? `logo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg" });
+      await merchants.upload("logo", { uri: a.uri, name: a.fileName ?? `logo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", width: a.width, height: a.height });
       await useAuth.getState().refreshMerchant();
     } catch {
       // The avatar stays as it was; nothing else to undo.

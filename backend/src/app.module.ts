@@ -24,6 +24,7 @@ import { LegalModule } from './legal/legal.module';
 import { SupportModule } from './support/support.module';
 import { PresenceModule } from './presence/presence.module';
 import { DistributorModule } from './distributor/distributor.module';
+import { ContactsModule } from './contacts/contacts.module';
 import { DigestModule } from './digest/digest.module';
 import { SeedModule } from './seed/seed.module';
 import { HealthController } from './app.controller';
@@ -59,6 +60,7 @@ import { HealthController } from './app.controller';
     SupportModule,
     PresenceModule,
     DistributorModule,
+    ContactsModule,
     DigestModule,
     SeedModule,
   ],

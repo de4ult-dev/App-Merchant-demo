@@ -4,7 +4,7 @@ import "../i18n";
 import {
   ReadexPro_400Regular, ReadexPro_500Medium, ReadexPro_600SemiBold, ReadexPro_700Bold, useFonts,
 } from "@expo-google-fonts/readex-pro";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { SplashScreen, Stack, useRouter } from "expo-router";
 import { replace } from "../lib/nav";
 import { StatusBar } from "expo-status-bar";
@@ -12,16 +12,14 @@ import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { queryClient } from "../lib/query";
 import { useAuth } from "../state/auth";
 import { useSettings } from "../state/settings";
 import { colors } from "../theme";
+import { LocalNotifications } from "../features/notifications/LocalNotifications";
 import { SplashView } from "../ui/SplashView";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
-
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
-});
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ ReadexPro_400Regular, ReadexPro_500Medium, ReadexPro_600SemiBold, ReadexPro_700Bold });
@@ -67,6 +65,8 @@ export default function RootLayout() {
         {/* Direction follows the app language: no reload, works in Expo Go. */}
         <View style={{ flex: 1, direction: dir, backgroundColor: colors["surface-page"] }} {...(Platform.OS === "web" ? ({ dir } as object) : {})}>
           <StatusBar style={status === "loading" ? "light" : "dark"} />
+          {/* Notifications raised by the app itself, on whichever screen is open. Renders nothing. */}
+          <LocalNotifications />
           {/* Until the saved session is known, show the splash: rendering the routes now would
               fail their guards and lose a deep link (e.g. a notification opening /phone/123). */}
           {status === "loading" ? <SplashView /> : <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors["surface-page"] } }}>
@@ -88,7 +88,7 @@ export default function RootLayout() {
               <Stack.Screen name="notifications" />
               <Stack.Screen name="edit-shop" />
               <Stack.Screen name="offers" />
-              <Stack.Screen name="post/new" options={{ presentation: "modal" }} />
+              <Stack.Screen name="post/new" options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }} />
               <Stack.Screen name="close/[id]" options={{ presentation: "transparentModal", animation: "fade" }} />
               <Stack.Screen name="chat/[id]" />
               <Stack.Screen name="rules" options={{ presentation: "modal" }} />

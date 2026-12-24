@@ -4,6 +4,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { ListMerchantsQueryDto, ReasonDto } from './dto/admin.dto';
 import { Permissions } from '../common/decorators/permissions.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -79,5 +80,24 @@ export class AdminMerchantsController {
     const result = await this.admin.reinstate(id, user.id);
     await this.notifications.accountStatus(id, 'reinstated');
     return result;
+  }
+}
+
+@ApiTags('Admin')
+@ApiBearerAuth()
+@Controller('admin/stats')
+@Roles('admin', 'super_admin')
+export class AdminStatsController {
+  constructor(private readonly admin: AdminService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'Dashboard home numbers',
+    description:
+      'The market numbers are open to any admin. The merchant counts are only for an admin who may review ' +
+      'merchants; anyone else gets merchants: null rather than numbers they cannot act on.',
+  })
+  stats(@CurrentUser() user: AuthUser) {
+    return this.admin.stats(user);
   }
 }

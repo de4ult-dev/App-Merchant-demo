@@ -105,16 +105,24 @@ export interface Variant {
   highestSellingPrice: number | null;
   distributorCount: number;
   currency: string | null;
+  previousPrice?: number | null;
+  changedAt?: string | null;
 }
 /** distributor.service.ts → market() */
 export interface MarketPrice {
   phoneModel: { id: string; brand: string; model: string; colours: string[] };
   variants: Variant[];
+  /** The admin's price only: null means the platform has not priced this model yet. */
   lowestSellingPrice: number | null;
   highestSellingPrice: number | null;
   distributorCount: number;
   currency: string | null;
   updatedAt: string | null;
+  priced?: boolean;
+  previousPrice?: number | null;
+  changedAt?: string | null;
+  /** The traders' range: a reference, never the phone's price. */
+  market?: { lowest: number | null; highest: number | null; distributors: number } | null;
 }
 export interface MarketPage {
   count: number;
@@ -188,6 +196,8 @@ export type NotificationType =
   | "daily_digest";
 export type NotificationCategory = "prices" | "messages" | "offers" | "news" | "account" | "mentions";
 export interface AppNotification {
+  /** True for something he follows: a followed model or brand, his own request, a pinned chat. */
+  followed?: boolean;
   id: string;
   type: NotificationType;
   category: NotificationCategory;
@@ -224,6 +234,8 @@ export interface UserBrief {
 export interface GroupMessage {
   id: string;
   group: string;
+  deleted?: boolean;
+  deletedAt?: string | null;
   sender: UserBrief | null;
   body: string;
   attachments: Attachment[];
@@ -263,6 +275,8 @@ export interface MarketPost {
   condition: Condition | null;
   quantity: number;
   price: number;
+  /** «سعر النهارده»: what the platform prices this phone at today, null when it has no price. */
+  todayPrice?: number | null;
   currency: string;
   area: string | null;
   notes: string | null;
@@ -302,6 +316,8 @@ export interface ClosePost {
 
 /** common/serializers.ts → serializeChat() / serializeMessage() */
 export interface Chat {
+  pinned?: boolean;
+  muted?: boolean;
   id: string;
   participants: UserBrief[];
   counterpart: UserBrief | null;
@@ -324,6 +340,12 @@ export interface ReplyTo {
 }
 
 export interface ChatMessage {
+  /** Removed for both sides: the body and files are gone and the thread shows a marker. */
+  deleted?: boolean;
+  deletedAt?: string | null;
+  /** Set when the other side's app had it (two ticks) and when they opened the thread (blue). */
+  deliveredAt?: string | null;
+  readAt?: string | null;
   id: string;
   chat: string;
   sender: UserBrief | null;

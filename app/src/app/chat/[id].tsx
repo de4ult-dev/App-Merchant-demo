@@ -3,20 +3,23 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { push, replace, back } from "../../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, apiHost, errorTag } from "../../api/client";
 import { chats, market, PickedImage, uploads } from "../../api/endpoints";
 import { preparePhoto, readBase64 } from "../../lib/media";
-import type { ChatMessage } from "../../api/types";
+import { contactNameFor, loadContactMap } from "../../features/contacts/store";
+import type { ChatMessage, ClosePost } from "../../api/types";
 import { PhotoEditor } from "../../features/chat/PhotoEditor";
-import { Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
+import { SoldButton } from "../../features/market/PostCard";
+import { useKeyboardLift,  Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
 import { isToday, isYesterday, money } from "../../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/socket";
 import { useAuth } from "../../state/auth";
 import { colors, radius } from "../../theme";
+import { v2 } from "../../theme/v2";
 import { Icon } from "../../ui/Icon";
 import { AuthImage } from "../../ui/AuthImage";
 import { StateView } from "../../ui/kit";
@@ -27,11 +30,16 @@ type Row = { kind: "msg"; key: string; msg: ChatMessage } | { kind: "day"; key: 
 /** Screen 07 · Private chat between two merchants, usually about one market post. */
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const me = useAuth((s) => s.user);
   const myName = useAuth((s) => s.merchant?.merchant.displayName) ?? "";
+
+  const rtl = i18n.language === "ar";
+  /** The thread's own menu: the actions that used to sit as a button on the offer strip. */
+  const [menu, setMenu] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const chat = useQuery({ queryKey: ["chats", id], queryFn: () => chats.get(id) });
   const c = chat.data?.chat;
@@ -40,6 +48,38 @@ export default function ChatScreen() {
   const postFull = useQuery({ queryKey: ["market", "post", post?.id], queryFn: () => market.get(post!.id), enabled: !!post?.id });
   const mine = postFull.data?.post.isMine;
   const open = (postFull.data?.post.status ?? post?.status) === "open";
+  // «اتباع» is what became of the offer. The seller can say it from the card: one tap closes the
+  // offer as sold to the merchant he is talking to, the button fills in, and the thread says
+  // «اتباع» in the list as well. A buyer only sees the filled word once the offer is gone.
+  const sold = (postFull.data?.post.status ?? post?.status) === "closed";
+  const [closing, setClosing] = useState(false);
+  const markSold = async () => {
+    if (!post || sold || closing) return;
+    setClosing(true);
+    setActionError(null);
+    try {
+      const body: ClosePost = { result: "sold", units: postFull.data?.post.quantity ?? 1 };
+      if (c?.counterpart?.id) {
+        body.buyerKind = "merchant";
+        body.buyerMerchantId = c.counterpart.id;
+      } else {
+        body.buyerKind = "outside";
+      }
+      await market.close(post.id, body);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["market"] }), qc.invalidateQueries({ queryKey: ["chats"] }), postFull.refetch()]);
+    } catch (e) {
+      setActionError(e instanceof ApiError && e.status === 0 ? t("common.network") : (e as Error).message);
+    } finally {
+      setClosing(false);
+    }
+  };
+  // Only the seller of an offer can be checked against the platform's own record. When the offer is
+  // mine the other side is a buyer, and there is nothing public to verify them against, so the
+  // header says "merchant" and no badge.
+  const verified = !mine && postFull.data?.post.seller?.verified === true;
+  /** Pieces on the offer, in the Arabic a merchant says out loud. */
+  const pieces = (n: number) => (n === 1 ? t("chat.piecesOne") : n === 2 ? t("chat.piecesTwo") : t("chat.pieces", { count: n }));
+
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -96,9 +136,39 @@ export default function ChatScreen() {
   const [attachment, setAttachment] = useState<PickedImage | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   /** The message being answered, from a swipe. Sent as replyTo. */
+  // The other side's app has my messages, and then that they read them: the ticks move live.
+  useSocketEvent<{ chatId: string; by: string; at: string }>("chat:delivered", (payload) => {
+    if (payload?.chatId !== id || payload.by === me?.id) return;
+    setMessages((cur) => cur.map((m) => (m.sender?.id === me?.id && !m.deliveredAt ? { ...m, deliveredAt: payload.at } : m)));
+  });
+  useSocketEvent<{ chatId: string; by: string; at: string }>("chat:read", (payload) => {
+    if (payload?.chatId !== id || payload.by === me?.id) return;
+    setMessages((cur) => cur.map((m) => (m.sender?.id === me?.id ? { ...m, deliveredAt: m.deliveredAt ?? payload.at, readAt: payload.at } : m)));
+  });
+
+  // A message deleted by either side, while the thread is open.
+  useSocketEvent<{ chatId: string; messageId: string; forEveryone: boolean; by: string }>("chat:message:deleted", (payload) => {
+    if (payload?.chatId !== id) return;
+    setMessages((cur) =>
+      cur.map((m) =>
+        m.id === payload.messageId
+          ? payload.forEveryone
+            ? { ...m, body: "", attachments: [], deleted: true }
+            : payload.by === me?.id
+              ? m
+              : m
+          : m,
+      ),
+    );
+  });
+  const gallery = useMemo(
+    () => messages.flatMap((m) => m.attachments.filter((a) => a.kind === "image" && a.url).map((a) => a.url as string)),
+    [messages],
+  );
   const [reply, setReply] = useState<{ id: string; name: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [viewer, setViewer] = useState<string | null>(null);
+  /** Which picture of the conversation is open, by position: the viewer pages through them all. */
+  const [viewerAt, setViewerAt] = useState<number | null>(null);
   /** A photo on the editor's table, before it becomes the attachment. */
   const [editing, setEditing] = useState<PickedImage | null>(null);
 
@@ -118,6 +188,64 @@ export default function ChatScreen() {
     const picked = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height };
     // The photo goes to the editor first: crop it or write on it, or keep it as it is.
     setEditing(await preparePhoto(picked));
+  }
+
+  /**
+   * The camera, straight from the thread: take the photo and it is on its way, no gallery step
+   * and no second confirmation. The picture still goes through the editor first, so a shot that
+   * needs cropping can be fixed before it leaves - cancelling there sends nothing.
+   */
+  async function capturePhoto() {
+    setSendError(null);
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      setSendError(t("chat.permission"));
+      return;
+    }
+    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7, base64: true });
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    const picked = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height };
+    setEditing(await preparePhoto(picked));
+  }
+
+  /** Several photos at once: uploaded together and sent as one album message. */
+  async function pickAlbum() {
+    setSendError(null);
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setSendError(t("chat.permission"));
+      return;
+    }
+    // The server takes four images in one message; offering more would fail on send.
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, base64: true, allowsMultipleSelection: true, selectionLimit: 4, orderedSelection: true });
+    if (res.canceled || !res.assets?.length) return;
+    if (res.assets.length === 1) {
+      const a = res.assets[0];
+      setEditing(await preparePhoto({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height }));
+      return;
+    }
+    setBusy(true);
+    try {
+      const keys: string[] = [];
+      for (const a of res.assets) {
+        // Every photo is prepared the same way a single one is: resized to the long edge and
+        // re-encoded. Sending the camera's original bytes is what made the server answer
+        // "file too large" as soon as more than one was picked.
+        const prepared = await preparePhoto({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height });
+        const up = await uploads.image(prepared);
+        keys.push(up.attachment.key);
+      }
+      const ack = await emitAck<ChatMessage>("chat:message", { chatId: id, body: "", attachments: keys, clientId: newClientId(), replyTo: reply?.id });
+      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
+      if (ack.message) setMessages((cur) => (cur.some((m) => m.id === ack.message!.id) ? cur : [...cur, ack.message!]));
+      setReply(null);
+    } catch (e) {
+      const tag = errorTag(e);
+      setSendError(`${t("chat.imageFailed")} (${tag} · ${apiHost()})`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function send(body: string) {
@@ -160,6 +288,29 @@ export default function ChatScreen() {
     }
   }
 
+
+  /** His own message, gone for both of them once he confirms. */
+  function confirmDelete(message: ChatMessage) {
+    const mine = message.sender?.id === me?.id;
+    Alert.alert(t(mine ? "chat.deleteTitle" : "chat.hideTitle"), t(mine ? "chat.deleteBody" : "chat.hideBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("chat.delete"),
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            try {
+              await chats.deleteMessage(id, message.id, mine);
+              setMessages((cur) => cur.map((m) => (m.id === message.id ? { ...m, body: "", attachments: [], deleted: true, deletedAt: new Date().toISOString() } : m)));
+            } catch (e) {
+              const code = e instanceof ApiError ? e.code : "NETWORK";
+              setSendError(`${t("chat.deleteFailed")} (${code})`);
+            }
+          })();
+        },
+      },
+    ]);
+  }
 
   /** A recorded voice note: same path as a photo, with the audio upload endpoint. */
   async function sendVoice(file: { uri: string; name: string; type: string }) {
@@ -217,10 +368,53 @@ export default function ChatScreen() {
     return out.reverse();
   }, [messages, t]);
 
-  const name = c?.counterpart?.name ?? t("market.merchant");
+  const name = contactNameFor(c?.counterpart?.id) ?? c?.counterpart?.name ?? t("market.merchant");
+
+  /** Run one of the thread's own actions, then let the list know. */
+  const act = async (run: () => Promise<unknown>) => {
+    setMenu(false);
+    setActionError(null);
+    try {
+      await run();
+      await qc.invalidateQueries({ queryKey: ["chats"] });
+    } catch {
+      setActionError(t("chats.actionFailed"));
+    }
+  };
+  const confirmHide = () => {
+    setMenu(false);
+    Alert.alert(t("chats.deleteTitle"), t("chats.deleteBody", { name }), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("chats.delete"),
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            try {
+              await chats.hide(id);
+              await qc.invalidateQueries({ queryKey: ["chats"] });
+              if (router.canGoBack()) back();
+              else replace("/messages");
+            } catch {
+              setActionError(t("chats.actionFailed"));
+            }
+          })();
+        },
+      },
+    ]);
+  };
 
   // Tapping a quote goes to the message it answers, and flashes it so the eye finds it.
+  const kbLift = useKeyboardLift();
   const listRef = useRef<FlatList<Row>>(null);
+  // The list is inverted, so the newest message is offset 0: when the keyboard opens the timeline
+  // goes back down to it instead of sitting behind the composer.
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    });
+    return () => show.remove();
+  }, []);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -246,35 +440,126 @@ export default function ChatScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <View style={{ backgroundColor: colors.surface, paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 56 }}>
-          <Pressable onPress={() => (router.canGoBack() ? back() : replace("/messages"))} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="back" />
-          </Pressable>
-          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
-            <Txt v="label" weight={700} color={senderColour(c?.counterpart?.id)}>{name.slice(0, 1)}</Txt>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Txt v="label" weight={600} numberOfLines={1}>{name}</Txt>
-            <Txt v="caption" color={typing ? "success" : "ink-muted"}>{typing ? t("chat.typing") : " "}</Txt>
-          </View>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: v2.color.sunken , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
+      <View style={{ backgroundColor: v2.color.card, paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: v2.color.border }}>
+        <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60 }}>
+          {(rtl
+            ? [
+                <Pressable key="menu" onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t("chat.menu")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="more-horizontal" size={22} tint={v2.color.ink} />
+                </Pressable>,
+                <View key="who" style={{ flex: 1, minWidth: 0, alignItems: rtl ? "flex-end" : "flex-start" }}>
+                  <Txt v="label" weight={600} numberOfLines={1} style={{ color: v2.color.ink, fontSize: 16 }}>{name}</Txt>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    {typing ? (
+                      <Txt v="caption" style={{ color: v2.color.downInk, fontSize: 11.5, lineHeight: 16 }}>{t("chat.typing")}</Txt>
+                    ) : verified ? (
+                      <>
+                        <Txt v="caption" style={{ color: v2.color.muted, fontSize: 11.5, lineHeight: 16 }}>{t("chat.verified")}</Txt>
+                        <Icon name="verified" size={13} tint={v2.color.downInk} />
+                      </>
+                    ) : (
+                      <Txt v="caption" style={{ color: v2.color.muted, fontSize: 11.5, lineHeight: 16 }}>{t("chat.merchantRole")}</Txt>
+                    )}
+                  </View>
+                </View>,
+                <View key="avatar" style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: v2.color.primarySoft, alignItems: "center", justifyContent: "center" }}>
+                  <Txt v="label" weight={700} style={{ color: v2.color.primary }}>{name.slice(0, 1)}</Txt>
+                </View>,
+                <Pressable key="back" onPress={() => (router.canGoBack() ? back() : replace("/messages"))} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="back" size={22} tint={v2.color.ink} />
+                </Pressable>,
+              ]
+            : [
+                <Pressable key="back" onPress={() => (router.canGoBack() ? back() : replace("/messages"))} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="back" size={22} tint={v2.color.ink} />
+                </Pressable>,
+                <View key="avatar" style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: v2.color.primarySoft, alignItems: "center", justifyContent: "center" }}>
+                  <Txt v="label" weight={700} style={{ color: v2.color.primary }}>{name.slice(0, 1)}</Txt>
+                </View>,
+                <View key="who" style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>
+                  <Txt v="label" weight={600} numberOfLines={1} style={{ color: v2.color.ink, fontSize: 16 }}>{name}</Txt>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    {typing ? (
+                      <Txt v="caption" style={{ color: v2.color.downInk, fontSize: 11.5, lineHeight: 16 }}>{t("chat.typing")}</Txt>
+                    ) : verified ? (
+                      <>
+                        <Icon name="verified" size={13} tint={v2.color.downInk} />
+                        <Txt v="caption" style={{ color: v2.color.muted, fontSize: 11.5, lineHeight: 16 }}>{t("chat.verified")}</Txt>
+                      </>
+                    ) : (
+                      <Txt v="caption" style={{ color: v2.color.muted, fontSize: 11.5, lineHeight: 16 }}>{t("chat.merchantRole")}</Txt>
+                    )}
+                  </View>
+                </View>,
+                <Pressable key="menu" onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t("chat.menu")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="more-horizontal" size={22} tint={v2.color.ink} />
+                </Pressable>,
+              ])}
         </View>
         {post ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors["primary-soft"] }}>
-            <Icon name="tag" size={16} color="primary" />
-            <Txt v="caption" color="primary" style={{ flex: 1 }} numberOfLines={1}>
-              {mine ? t("chat.yourOffer") : t("chat.about")}: {post.brand} {post.model}{post.price ? ` · ${money(post.price)} ${t("common.currency")}` : ""}
-            </Txt>
-            {mine && open ? (
-              <Pressable onPress={() => push({ pathname: "/close/[id]", params: { id: post.id, chatWith: c?.counterpart?.id ?? "", name } })} style={{ paddingHorizontal: 12, height: 30, borderRadius: radius.pill, backgroundColor: colors.surface, justifyContent: "center" }}>
-                <Txt v="caption" weight={600} color="primary">{t("chat.closeOffer")}</Txt>
-              </Pressable>
-            ) : null}
+          <View style={{ borderTopWidth: 1, borderTopColor: v2.color.border, paddingHorizontal: 12, paddingVertical: 10 }}>
+            <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 10 }}>
+              {(rtl
+                ? [
+                    // The room stamps a sold offer across the card; here the word is the action
+                    // itself, so it sits where a button sits, beside the price.
+                    <SoldButton key="sold" sold={sold} canPress={!!mine && open} busy={closing} onPress={() => void markSold()} />,
+                    <View key="price" style={{ height: 30, paddingHorizontal: 10, borderRadius: 10, backgroundColor: v2.color.priceChip, alignItems: "center", justifyContent: "center" }}>
+                      <Txt v="label" weight={700} ltr style={{ color: v2.color.priceInk, fontSize: 14, lineHeight: 18 }}>{post.price ? money(post.price) : "-"}</Txt>
+                    </View>,
+                    <View key="info" style={{ flex: 1, minWidth: 0, overflow: "hidden", alignItems: "flex-end" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                        <Txt v="caption" weight={700} numberOfLines={1} style={{ flexShrink: 1, color: v2.color.ink, fontSize: 12.5, lineHeight: 18 }}>{t(mine ? "chat.cardMine" : "chat.cardTheirs")}</Txt>
+                        <View style={{ paddingHorizontal: 6, height: 18, borderRadius: 6, backgroundColor: v2.color.accentSoft, alignItems: "center", justifyContent: "center" }}>
+                          <Txt v="caption" weight={700} style={{ color: v2.color.priceInk, fontSize: 10, lineHeight: 14 }}>{t("common.currency")}</Txt>
+                        </View>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                        {rtl && postFull.data?.post.quantity ? (
+                          <Txt v="caption" style={{ flexShrink: 0, color: v2.color.subtle, fontSize: 12, lineHeight: 17 }}>{pieces(postFull.data.post.quantity)}</Txt>
+                        ) : null}
+                        <Txt v="caption" numberOfLines={1} style={{ flexShrink: 1, color: v2.color.muted, fontSize: 12, lineHeight: 17 }}>
+                          {post.brand} {post.model}{postFull.data?.post.storage ? ` · ${postFull.data.post.storage}` : ""}
+                        </Txt>
+                        {!rtl && postFull.data?.post.quantity ? (
+                          <Txt v="caption" style={{ flexShrink: 0, color: v2.color.subtle, fontSize: 12, lineHeight: 17 }}>{pieces(postFull.data.post.quantity)}</Txt>
+                        ) : null}
+                      </View>
+                    </View>,
+                  ]
+                : [
+                    <View key="info" style={{ flex: 1, minWidth: 0, overflow: "hidden", alignItems: "flex-start" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                        <View style={{ paddingHorizontal: 6, height: 18, borderRadius: 6, backgroundColor: v2.color.accentSoft, alignItems: "center", justifyContent: "center" }}>
+                          <Txt v="caption" weight={700} style={{ color: v2.color.priceInk, fontSize: 10, lineHeight: 14 }}>{t("common.currency")}</Txt>
+                        </View>
+                        <Txt v="caption" weight={700} numberOfLines={1} style={{ flexShrink: 1, color: v2.color.ink, fontSize: 12.5, lineHeight: 18 }}>{t(mine ? "chat.cardMine" : "chat.cardTheirs")}</Txt>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                        <Txt v="caption" numberOfLines={1} style={{ flexShrink: 1, color: v2.color.muted, fontSize: 12, lineHeight: 17 }}>
+                          {post.brand} {post.model}{postFull.data?.post.storage ? ` · ${postFull.data.post.storage}` : ""}
+                        </Txt>
+                        {postFull.data?.post.quantity ? (
+                          <Txt v="caption" style={{ flexShrink: 0, color: v2.color.subtle, fontSize: 12, lineHeight: 17 }}>{pieces(postFull.data.post.quantity)}</Txt>
+                        ) : null}
+                      </View>
+                    </View>,
+                    <View key="price" style={{ height: 30, paddingHorizontal: 10, borderRadius: 10, backgroundColor: v2.color.priceChip, alignItems: "center", justifyContent: "center" }}>
+                      <Txt v="label" weight={700} ltr style={{ color: v2.color.priceInk, fontSize: 14, lineHeight: 18 }}>{post.price ? money(post.price) : "-"}</Txt>
+                    </View>,
+                    <SoldButton key="sold" sold={sold} canPress={!!mine && open} busy={closing} onPress={() => void markSold()} />,
+                  ])}
+            </View>
           </View>
         ) : null}
       </View>
-
+      {actionError ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: v2.radius.input, backgroundColor: v2.color.dangerSoft }}>
+          <Icon name="info" size={16} tint={v2.color.danger} />
+          <Txt v="caption" style={{ flex: 1, color: v2.color.danger }}>{actionError}</Txt>
+        </View>
+      ) : null}
       {chat.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => chat.refetch()} /> : null}
       <FlatList
         ref={listRef}
@@ -299,6 +584,11 @@ export default function ChatScreen() {
         renderItem={({ item }) =>
           item.kind === "day" ? (
             <DayDivider label={item.label} />
+          ) : item.msg.deleted ? (
+            // A marker, not a hole: the conversation still reads in order, and both sides see it.
+            <View style={{ alignItems: "center", paddingVertical: 6 }}>
+              <Txt v="caption" color="ink-subtle">{t("chat.deleted")}</Txt>
+            </View>
           ) : (
             <Bubble
               mine={item.msg.sender?.id === me?.id}
@@ -306,7 +596,10 @@ export default function ChatScreen() {
               attachments={item.msg.attachments}
               at={item.msg.createdAt}
               pending={item.msg.pending}
-              onPressImage={setViewer}
+              deliveredAt={item.msg.deliveredAt}
+              readAt={item.msg.readAt}
+              onPressImage={(url) => setViewerAt(Math.max(0, gallery.indexOf(url)))}
+              onLongPress={() => confirmDelete(item.msg)}
               replyTo={item.msg.replyTo}
               onPressReply={jumpToMessage}
               highlight={highlightId === item.msg.id}
@@ -326,7 +619,8 @@ export default function ChatScreen() {
       <Composer
         placeholder={t("chat.ph")}
         onSend={send}
-        onAttach={() => { void pickImage(false); }}
+        onAttach={() => { void pickAlbum(); }}
+        onCamera={() => { void capturePhoto(); }}
         onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
         onTyping={() => emitAck("chat:typing", { chatId: id }, 1000)}
         attachment={attachment}
@@ -338,7 +632,38 @@ export default function ChatScreen() {
         onVoice={(file) => { void sendVoice(file); }}
         onError={setSendError}
       />
-      <ImageViewer url={viewer} onClose={() => setViewer(null)} />
+      <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(15,27,45,0.32)" }} onPress={() => setMenu(false)}>
+          <View
+            style={{
+              position: "absolute",
+              top: insets.top + 54,
+              [rtl ? "left" : "right"]: 8,
+              width: 232,
+              backgroundColor: v2.color.card,
+              borderRadius: v2.radius.card,
+              paddingVertical: 6,
+              borderWidth: 1,
+              borderColor: v2.color.border,
+            }}
+          >
+            {mine && open ? (
+              <MenuItem
+                icon="tag"
+                label={t("chat.closeOffer")}
+                onPress={() => {
+                  setMenu(false);
+                  push({ pathname: "/close/[id]", params: { id: post!.id, chatWith: c?.counterpart?.id ?? "", name } });
+                }}
+              />
+            ) : null}
+            <MenuItem icon="pin" label={t(c?.pinned ? "chats.unpin" : "chats.pin")} onPress={() => { void act(() => chats.pin(id, !c?.pinned)); }} />
+            <MenuItem icon={c?.muted ? "bell" : "bell-off"} label={t(c?.muted ? "chats.unmute" : "chats.mute")} onPress={() => { void act(() => chats.mute(id, !c?.muted)); }} />
+            <MenuItem icon="x" label={t("chats.delete")} danger onPress={confirmHide} />
+          </View>
+        </Pressable>
+      </Modal>
+      <ImageViewer urls={gallery} at={viewerAt} onChange={setViewerAt} onClose={() => setViewerAt(null)} />
       <PhotoEditor
         photo={editing}
         onCancel={() => { setAttachment(editing); setEditing(null); }}
@@ -348,14 +673,73 @@ export default function ChatScreen() {
   );
 }
 
-/** Full-screen photo: tap anywhere to close. */
-function ImageViewer({ url, onClose }: { url: string | null; onClose: () => void }) {
-  const { width, height } = useWindowDimensions();
+/** One row of the thread's menu: an icon, a word, and nothing else. */
+function MenuItem({ icon, label, onPress, danger }: { icon: "tag" | "pin" | "bell" | "bell-off" | "x"; label: string; onPress: () => void; danger?: boolean }) {
   return (
-    <Modal visible={!!url} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.94)", alignItems: "center", justifyContent: "center" }} onPress={onClose} accessibilityLabel="close image">
-        {url ? <AuthImage url={url} width={width} maxHeight={Math.round(height * 0.8)} radius={0} /> : null}
-      </Pressable>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, height: 44, backgroundColor: pressed ? v2.color.sunken : "transparent" })}
+    >
+      <Icon name={icon} size={18} tint={danger ? v2.color.danger : v2.color.ink} />
+      <Txt v="label" style={{ color: danger ? v2.color.danger : v2.color.ink }}>{label}</Txt>
+    </Pressable>
+  );
+}
+
+/** Full-screen photo: tap anywhere to close. */
+/**
+ * The pictures of this conversation, one page each: swipe left and right to move between them,
+ * the way a gallery does. The counter on top says where he is; tapping the picture closes it.
+ */
+function ImageViewer({
+  urls, at, onChange, onClose,
+}: {
+  urls: string[];
+  at: number | null;
+  onChange: (index: number) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { width, height } = useWindowDimensions();
+  const list = useRef<FlatList<string>>(null);
+  const open = at !== null && urls.length > 0;
+
+  useEffect(() => {
+    if (!open) return;
+    // Opening on the picture he tapped, not on the first one.
+    const id = setTimeout(() => list.current?.scrollToIndex({ index: Math.min(at ?? 0, urls.length - 1), animated: false }), 0);
+    return () => clearTimeout(id);
+  }, [open, at, urls.length]);
+
+  return (
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.94)" }}>
+        <FlatList
+          ref={list}
+          data={urls}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={(url, index) => `${index}-${url}`}
+          getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+          onMomentumScrollEnd={(event) => onChange(Math.round(event.nativeEvent.contentOffset.x / width))}
+          renderItem={({ item }) => (
+            <Pressable onPress={onClose} accessibilityLabel="close image" style={{ width, alignItems: "center", justifyContent: "center" }}>
+              <AuthImage url={item} width={width} maxHeight={Math.round(height * 0.8)} radius={0} />
+            </Pressable>
+          )}
+        />
+        {urls.length > 1 ? (
+          <View pointerEvents="none" style={{ position: "absolute", top: 52, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: "rgba(0,0,0,0.55)" }}>
+            <Txt v="caption" color="on-primary" ltr>{Math.min((at ?? 0) + 1, urls.length)} / {urls.length}</Txt>
+          </View>
+        ) : null}
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t("common.close")} style={{ position: "absolute", top: 44, end: 16, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" }}>
+          <Icon name="x" size={20} color="on-primary" />
+        </Pressable>
+      </View>
     </Modal>
   );
 }

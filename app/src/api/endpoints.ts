@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 
+import { preparePhoto } from "../lib/media";
 import { api } from "./client";
 import type {
   ApplyMerchant, Attachment, AuthTokens, ChangesPage, Chat, ChatHistory, ChatsList, ClosePost, Compare, Following,
@@ -51,8 +52,19 @@ export const merchants = {
   me: () => api<MyMerchant>("/merchants/me"),
   apply: (body: ApplyMerchant) => api<{ merchant: MyMerchant["merchant"] }>("/merchants/apply", { method: "POST", body }),
   update: (body: Partial<ApplyMerchant>) => api<{ merchant: MyMerchant["merchant"]; sentBackToReview: boolean }>("/merchants/me", { method: "PATCH", body }),
-  upload: async (kind: "registry-photo" | "national-id" | "logo", img: PickedImage) =>
-    api<{ merchant: MyMerchant["merchant"] }>(`/merchants/me/${kind}`, { method: "POST", form: await imageForm(img) }),
+  /**
+   * The registry, ID and logo photos go the same way as chat photos: shrunk, then sent as base64
+   * JSON. Multipart from a phone dies as a "network error" for some picked files (see uploadChatFile).
+   */
+  upload: async (kind: "registry-photo" | "national-id" | "logo", picked: PickedImage) => {
+    const img = await preparePhoto(picked);
+    return img.base64
+      ? api<{ merchant: MyMerchant["merchant"] }>(`/merchants/me/${kind}`, {
+          method: "POST",
+          body: { data: img.base64, mimeType: img.type, name: img.name },
+        })
+      : api<{ merchant: MyMerchant["merchant"] }>(`/merchants/me/${kind}`, { method: "POST", form: await imageForm(img) });
+  },
   counters: () => api<Counters>("/merchants/me/counters"),
   settings: (body: { language?: "ar" | "en"; notifications?: Partial<NotificationSettings> }) =>
     api<{ merchant: MyMerchant["merchant"] }>("/merchants/me/settings", { method: "PATCH", body }),
@@ -93,10 +105,12 @@ export const group = {
   info: () => api<GroupInfo>("/groups/merchant"),
   history: (before?: string) => api<GroupHistory>("/groups/merchant/messages", { query: { limit: 30, before } }),
   send: (body: string, attachments?: string[]) => api<{ message: unknown }>("/groups/merchant/messages", { method: "POST", body: { body, attachments } }),
+  /** My own room message, removed for everyone in the room. */
+  deleteMessage: (id: string) => api<{ deleted: boolean }>(`/groups/merchant/messages/${id}`, { method: "DELETE" }),
 };
 
 export const market = {
-  list: (q: { type?: "sale" | "wanted" | "all"; brand?: string; q?: string; page?: number; limit?: number }) => api<PostsPage>("/market/posts", { query: q }),
+  list: (q: { type?: "sale" | "wanted" | "all"; status?: "open" | "closed" | "all"; brand?: string; q?: string; page?: number; limit?: number }) => api<PostsPage>("/market/posts", { query: q }),
   mine: (q: { page?: number; limit?: number } = {}) => api<MyPostsPage>("/market/posts/mine", { query: q }),
   get: (id: string) => api<{ post: MarketPost }>(`/market/posts/${id}`),
   create: (body: NewPost) => api<{ post: MarketPost }>("/market/posts", { method: "POST", body }),
@@ -105,11 +119,25 @@ export const market = {
   close: (id: string, body: ClosePost) => api<{ post: MarketPost }>(`/market/posts/${id}/close`, { method: "POST", body }),
 };
 
+export const contacts = {
+  /** Hashes only: the server matches them and answers with accounts, never names or numbers. */
+  match: (hashes: string[]) => api<{ count: number; contacts: { userId: string; hash: string; shopName: string | null }[] }>("/contacts/match", { method: "POST", body: { hashes } }),
+  /** One thread per pair; the same chat comes back if these two already talk. */
+  chat: (userId: string) => api<{ chat: Chat; created: boolean }>(`/contacts/${userId}/chat`, { method: "POST", body: {} }),
+};
+
 export const chats = {
   list: () => api<ChatsList>("/chats"),
   get: (id: string) => api<{ chat: Chat }>(`/chats/${id}`),
   history: (id: string, before?: string) => api<ChatHistory>(`/chats/${id}/messages`, { query: { limit: 40, before } }),
   read: (id: string) => api(`/chats/${id}/read`, { method: "POST" }),
+  /** Off my list only: the other person keeps their copy, and a new message brings it back. */
+  hide: (id: string) => api<{ chatId: string; hidden: boolean }>(`/chats/${id}`, { method: "DELETE" }),
+  pin: (id: string, value = true) => api<{ chatId: string; pinned: boolean }>(`/chats/${id}/pin`, { method: "PATCH", body: { value } }),
+  mute: (id: string, value = true) => api<{ chatId: string; muted: boolean }>(`/chats/${id}/mute`, { method: "PATCH", body: { value } }),
+  /** His own message, removed for every party. */
+  deleteMessage: (chatId: string, messageId: string, forEveryone = true) =>
+    api<{ deleted: boolean }>(`/chats/${chatId}/messages/${messageId}`, { method: "DELETE", body: { forEveryone } }),
 };
 
 /**

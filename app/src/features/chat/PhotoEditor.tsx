@@ -306,9 +306,16 @@ export function PhotoEditor({ photo, onCancel, onDone }: { photo: PickedImage | 
             </View>
           ) : (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <Pressable onPress={startCrop} style={{ height: 44, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.12)", flexDirection: "row", alignItems: "center", gap: 6 }} accessibilityLabel={t("editor.crop")}>
-                <Icon name="image" size={18} color="on-primary" />
-                <Txt v="label" weight={600} color="on-primary">{t("editor.crop")}</Txt>
+              {/* Filled, bordered and taller than the chips beside it: this is the one control
+                  that changes what the photo will be, so it has to look pressable. */}
+              <Pressable
+                onPress={startCrop}
+                style={{ height: 48, paddingHorizontal: 18, borderRadius: radius.pill, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors["on-accent"], flexDirection: "row", alignItems: "center", gap: 8, ...shadow.pop }}
+                accessibilityRole="button"
+                accessibilityLabel={t("editor.crop")}
+              >
+                <Icon name="image" size={20} color="on-accent" />
+                <Txt v="label" weight={700} color="on-accent">{t("editor.crop")}</Txt>
               </Pressable>
               <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
                 {PEN.map((c) => (

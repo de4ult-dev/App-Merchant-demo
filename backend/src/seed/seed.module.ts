@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { SeedService } from './seed.service';
 import { DemoSeedService } from './demo/demo-seed.service';
 import { EnsureSuperAdmin } from './ensure-super-admin';
+import { EnsureMobileHashes } from './ensure-mobile-hashes';
 import { RequestsModule } from '../requests/requests.module';
 import { ChatsModule } from '../chats/chats.module';
 import { User, UserSchema } from '../schemas/user.schema';
@@ -53,7 +54,7 @@ import { GroupMessage, GroupMessageSchema } from '../groups/group-message.schema
       { name: GroupMessage.name, schema: GroupMessageSchema },
     ]),
   ],
-  providers: [SeedService, DemoSeedService, EnsureSuperAdmin],
-  exports: [SeedService, DemoSeedService, EnsureSuperAdmin],
+  providers: [EnsureMobileHashes, SeedService, DemoSeedService, EnsureSuperAdmin],
+  exports: [SeedService, DemoSeedService, EnsureSuperAdmin, EnsureMobileHashes],
 })
 export class SeedModule {}

@@ -71,7 +71,7 @@ export function ShopForm({ existing, onDone }: { existing?: Merchant; onDone: ()
     const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
-    set({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg" });
+    set({ uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", width: a.width, height: a.height });
   }
 
   const submit = handleSubmit(async (v) => {

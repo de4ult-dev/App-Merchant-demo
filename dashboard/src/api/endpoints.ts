@@ -1,0 +1,73 @@
+import { api } from "./client";
+import { deviceId } from "./tokens";
+import type {
+  AdminAccount, Announcement, AnnouncementInput, Merchant, MerchantPage, MerchantStatus, Permission, PhoneModel, PhoneModelInput,
+  PhoneModelPage, PriceBoard, PriceChange, Session, Stats, SupportMessage, SupportThread, User,
+} from "./types";
+
+export const auth = {
+  requestOtp: (mobile: string) => api<{ sent: boolean }>("/auth/otp/request", { method: "POST", body: { mobile }, auth: false }),
+  verifyOtp: (mobile: string, code: string) =>
+    api<Session>("/auth/otp/verify", {
+      method: "POST",
+      auth: false,
+      body: { mobile, code, device: { deviceId: deviceId(), platform: "web", label: "Dashboard" } },
+    }),
+  me: () => api<{ user: User }>("/auth/me"),
+  logout: (refreshToken: string | null) => api("/auth/logout", { method: "POST", body: refreshToken ? { refreshToken } : {} }),
+};
+
+export const merchants = {
+  list: (q: { status: MerchantStatus | "all"; page: number; limit: number; q?: string }) => api<MerchantPage>("/admin/merchants", { query: q }),
+  get: (id: string) => api<{ merchant: Merchant }>(`/admin/merchants/${id}`),
+  approve: (id: string) => api<{ merchant: Merchant; alreadyApproved: boolean }>(`/admin/merchants/${id}/approve`, { method: "POST" }),
+  reject: (id: string, reason: string) => api<{ merchant: Merchant }>(`/admin/merchants/${id}/reject`, { method: "POST", body: { reason } }),
+  suspend: (id: string, reason: string) => api<{ merchant: Merchant }>(`/admin/merchants/${id}/suspend`, { method: "POST", body: { reason } }),
+  reinstate: (id: string) => api<{ merchant: Merchant }>(`/admin/merchants/${id}/reinstate`, { method: "POST" }),
+};
+
+export const support = {
+  threads: () => api<{ count: number; threads: SupportThread[] }>("/admin/support"),
+  thread: (userId: string) => api<{ count: number; messages: SupportMessage[] }>(`/admin/support/${userId}`),
+  reply: (userId: string, body: string) => api<{ message: SupportMessage }>(`/admin/support/${userId}/reply`, { method: "POST", body: { body } }),
+};
+
+export const stats = { get: () => api<Stats>("/admin/stats") };
+
+export const catalog = {
+  list: (q: { q?: string; brand?: string; page: number; limit: number }) => api<PhoneModelPage>("/admin/phone-models", { query: q }),
+  /** There is no brands endpoint; the first 50 models (sorted by brand) give the list. */
+  brands: () =>
+    api<PhoneModelPage>("/admin/phone-models", { query: { page: 1, limit: 50 } }).then((d) => [...new Set(d.phoneModels.map((m) => m.brand))].sort()),
+  create: (body: PhoneModelInput) => api<{ phoneModel: PhoneModel }>("/admin/phone-models", { method: "POST", body }),
+  update: (id: string, body: Partial<PhoneModelInput>) => api<{ phoneModel: PhoneModel }>(`/admin/phone-models/${id}`, { method: "PATCH", body }),
+  remove: (id: string) => api(`/admin/phone-models/${id}`, { method: "DELETE" }),
+};
+
+export const pricing = {
+  board: (q: { q?: string; brand?: string; page: number; limit: number; unpriced?: boolean }) =>
+    api<PriceBoard>("/admin/prices", { query: { ...q, unpriced: q.unpriced ? "true" : undefined } }),
+  history: (id: string) => api<{ count: number; changes: PriceChange[] }>(`/admin/prices/${id}/history`),
+  set: (id: string, body: { sellingPrice: number; colour?: string | null; storageGb?: number | null; note?: string | null }) =>
+    api(`/admin/prices/${id}`, { method: "PUT", body: { ...body, colour: body.colour || undefined, storageGb: body.storageGb ?? undefined } }),
+  remove: (id: string, v: { colour?: string | null; storageGb?: number | null }) =>
+    api(`/admin/prices/${id}`, { method: "DELETE", query: { colour: v.colour ?? undefined, storageGb: v.storageGb ?? undefined } }),
+};
+
+export const news = {
+  list: (q: { status: "all" | "draft" | "published"; page: number; limit: number }) =>
+    api<{ count: number; total: number; page: number; limit: number; announcements: Announcement[] }>("/admin/announcements", { query: q }),
+  create: (body: AnnouncementInput) => api<{ announcement: Announcement }>("/admin/announcements", { method: "POST", body }),
+  update: (id: string, body: Partial<AnnouncementInput>) => api<{ announcement: Announcement }>(`/admin/announcements/${id}`, { method: "PATCH", body }),
+  publish: (id: string) => api<{ announcement: Announcement }>(`/admin/announcements/${id}/publish`, { method: "POST" }),
+  remove: (id: string) => api(`/admin/announcements/${id}`, { method: "DELETE" }),
+  cover: (data: string, mimeType: string, name: string) =>
+    api<{ key: string; url: string }>("/admin/announcements/cover", { method: "POST", body: { data, mimeType, name } }),
+};
+
+export const admins = {
+  list: () => api<{ count: number; admins: AdminAccount[] }>("/admin/admins"),
+  create: (body: { mobile: string; name?: string; permissions: Permission[] }) => api<{ admin: AdminAccount }>("/admin/admins", { method: "POST", body }),
+  setPermissions: (id: string, permissions: Permission[]) =>
+    api<{ admin: AdminAccount }>(`/admin/admins/${id}/permissions`, { method: "PATCH", body: { permissions } }),
+};

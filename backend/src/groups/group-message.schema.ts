@@ -24,6 +24,18 @@ export class GroupMessage {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'GroupMessage', default: null })
   replyTo: Types.ObjectId | null;
 
+  /** Removed by its sender: gone for everyone in the room, with a marker left in its place. */
+  @Prop({ type: Boolean, default: false })
+  deletedForEveryone: boolean;
+
+  @Prop({ type: Date, default: null })
+  deletedAt: Date | null;
+
+  /** Who has hidden this message from their own view of the room. Someone else's message can
+   *  only ever be hidden for the person doing it; it stays for everyone else. */
+  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'User' }], default: [] })
+  deletedFor: Types.ObjectId[];
+
   createdAt?: Date;
 }
 

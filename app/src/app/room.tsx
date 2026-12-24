@@ -4,8 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
 import { back, push, replace } from "../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { markRoomSeen } from "../features/market/seen";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, apiHost, errorTag } from "../api/client";
@@ -13,14 +14,15 @@ import { group, legal, market, PickedImage, uploads } from "../api/endpoints";
 import { preparePhoto, readBase64 } from "../lib/media";
 import type { GroupMessage, MarketPost } from "../api/types";
 import { PhotoEditor } from "../features/chat/PhotoEditor";
-import { Bubble, Composer, DayDivider, makeQuote } from "../features/chat/ui";
+import { useKeyboardLift,  Bubble, Composer, DayDivider, makeQuote } from "../features/chat/ui";
 import { ComingSoon } from "../features/ComingSoon";
 import { openPostChat, useShareQueue } from "../features/market/actions";
-import { RoomPostCard } from "../features/market/PostCard";
+import { RoomOfferCard } from "../features/market/PostCard";
 import { isToday, isYesterday, money } from "../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../realtime/socket";
 import { useAuth } from "../state/auth";
 import { colors, radius, shadow } from "../theme";
+import { v2 } from "../theme/v2";
 import { ChevronForward, Icon, IconName } from "../ui/Icon";
 import { AuthImage } from "../ui/AuthImage";
 import { IconButton } from "../ui/kit";
@@ -45,14 +47,15 @@ export default function MarketRoom() {
 }
 
 function Room() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const rtl = i18n.language === "ar";
   const insets = useSafeAreaInsets();
   const me = useAuth((s) => s.user);
   const myName = useAuth((s) => s.merchant?.merchant.displayName) ?? me?.name ?? "";
 
   const info = useQuery({ queryKey: ["group", "info"], queryFn: group.info, refetchInterval: 60_000 });
   const openCount = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }) });
-  const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", limit: 30 }), refetchInterval: 30_000 });
+  const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", status: "all", limit: 30 }), refetchInterval: 30_000 });
   const rules = useQuery({ queryKey: ["legal", "market-rules"], queryFn: legal.marketRules });
 
   const [messages, setMessages] = useState<(GroupMessage & { pending?: boolean; clientId?: string })[]>([]);
@@ -62,14 +65,22 @@ function Room() {
   const [reply, setReply] = useState<{ id?: string; name: string; text: string } | null>(null);
   const [menuFor, setMenuFor] = useState<Item | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  // When a tap on the attach sheet opens a screen, the sheet must be gone at once: its slide would
+  // otherwise play on top of the screen that is coming in, and the tap reads as a pause.
+  const [attachInstant, setAttachInstant] = useState(false);
   const [attachment, setAttachment] = useState<PickedImage | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState<string | null>(null);
+  /** What the room is showing: everything, the offers only, or one kind of offer. */
+  const [filter, setFilter] = useState<"all" | "sale" | "wanted">("all");
   /** A photo on the editor's table, before it becomes the attachment. */
   const [editing, setEditing] = useState<PickedImage | null>(null);
 
   // First visit: the market rules (screen 29) must be accepted before writing.
+  // Opening the room is what makes the offers in it seen.
+  useEffect(() => { void markRoomSeen(); }, []);
+
   useEffect(() => {
     if (rules.data && !rules.data.accepted) push("/rules");
   }, [rules.data]);
@@ -105,6 +116,19 @@ function Room() {
 
   // Realtime: join the room, receive messages and typing.
   useRoom("group:join", "group:leave", {});
+  /** My own message in the room, gone for everyone once I confirm. */
+  async function deleteRoomMessage(id: string) {
+    const mine = messages.some((m) => m.id === id && m.sender?.id === me?.id);
+    try {
+      await group.deleteMessage(id);
+      // His own message leaves a marker for the room; someone else's just leaves his view.
+      setMessages((cur) => (mine ? cur.map((m) => (m.id === id ? { ...m, body: "", attachments: [], deleted: true } : m)) : cur.filter((m) => m.id !== id)));
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : "NETWORK";
+      setSendError(`${t("chat.deleteFailed")} (${code})`);
+    }
+  }
+
   useSocketEvent<{ message: GroupMessage }>("group:message", ({ message }) => {
     setMessages((cur) => {
       if (cur.some((m) => m.id === message.id)) return cur;
@@ -113,6 +137,10 @@ function Room() {
       const withoutPending = mine ? cur.filter((m) => !(m.pending && m.body === message.body)) : cur;
       return [...withoutPending, message];
     });
+  });
+  // A message deleted by its sender, while the room is open on my phone.
+  useSocketEvent<{ messageId: string }>("group:message:deleted", ({ messageId }) => {
+    setMessages((cur) => cur.map((m) => (m.id === messageId ? { ...m, body: "", attachments: [], deleted: true } : m)));
   });
   useSocketEvent<{ userId: string; name: string }>("group:typing", ({ name }) => {
     setTyping(name || t("market.merchant"));
@@ -131,6 +159,8 @@ function Room() {
 
   async function send(text: string) {
     const img = attachment;
+    // A message belongs to the room, not to a filter: sending one shows the room again.
+    setFilter("all");
     setReply(null);
     setSendError(null);
     setBusy(true);
@@ -228,9 +258,13 @@ function Room() {
 
   // One timeline: messages and posts by time, with day dividers. Newest last.
   const items = useMemo(() => {
+    // The chips read the same timeline: «كلّه» is everything, «العروض بس» takes the messages out,
+    // and the other two keep one kind of offer. Nothing is re-fetched - the room is one stream.
+    const type = filter === "all" ? null : filter;
+    const shownPosts = (posts.data?.posts ?? []).filter((p) => !type || p.type === type);
     const all: Item[] = [
-      ...messages.map((m) => ({ kind: "msg" as const, at: m.createdAt, key: `m-${m.id}`, msg: m })),
-      ...(posts.data?.posts ?? []).map((p) => ({ kind: "post" as const, at: p.createdAt, key: `p-${p.id}`, post: p })),
+      ...(filter === "all" ? messages.map((m) => ({ kind: "msg" as const, at: m.createdAt, key: `m-${m.id}`, msg: m })) : []),
+      ...shownPosts.map((p) => ({ kind: "post" as const, at: p.createdAt, key: `p-${p.id}`, post: p })),
     ].sort((a, b) => a.at.localeCompare(b.at));
     const out: Item[] = [];
     let lastDay = "";
@@ -243,12 +277,30 @@ function Room() {
       out.push(it);
     }
     return out.reverse(); // the list is inverted
-  }, [messages, posts.data, t]);
+  }, [messages, posts.data, t, filter]);
 
   const g = info.data?.group;
+  /** «43 تاجر فاتحين دلوقتي»: the count the room itself reports, and whoever is typing over it. */
+  // The count is spoken in the reader's own grammar: one trader, two traders, eleven traders.
+  const online = g?.onlineCount ?? 0;
+  const subtitle = typing ? `${typing} ${t("chat.typing")}` : t("market.roomOnline", { count: online, n: online.toLocaleString("en-US") });
+  const chips: { key: "all" | "sale" | "wanted"; label: string }[] = [
+    { key: "all", label: t("market.roomAll") },
+    { key: "sale", label: t("market.roomSale") },
+    { key: "wanted", label: t("market.roomWanted") },
+  ];
   const canGoBack = () => router.canGoBack();
   // Tapping a quote in the room goes to the message it answers, and flashes it.
+  const kbLift = useKeyboardLift();
   const listRef = useRef<FlatList<Item>>(null);
+  // The list is inverted, so the newest message is offset 0: when the keyboard opens the timeline
+  // goes back down to it instead of sitting behind the composer.
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    });
+    return () => show.remove();
+  }, []);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -273,35 +325,59 @@ function Room() {
     [items],
   );
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      {/* RoomHeader */}
-      <View style={{ backgroundColor: colors.primary, paddingTop: insets.top + 4, paddingBottom: 8, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Pressable
-          onPress={() => (canGoBack() ? back() : replace("/messages"))}
-          accessibilityLabel={t("common.back")}
-          style={{ width: 32, height: 40, alignItems: "center", justifyContent: "center" }}
-        >
-          <Icon name="back" color="on-primary" />
-        </Pressable>
-        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="bag" size={20} color="on-accent" />
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
+      {/* RoomHeader: white, the room's name with how many merchants are in it right now, and the
+          way into the offers search. The chips under it read the timeline; the frame draws no
+          overflow menu, so the rules keep the entry the first-visit push gives them until he picks
+          where they live. */}
+      <View style={{ backgroundColor: v2.color.card, paddingTop: insets.top + 4, borderBottomWidth: 1, borderBottomColor: v2.color.border }}>
+        <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 }}>
+          {(rtl
+            ? [
+                <Pressable key="search" onPress={() => push({ pathname: "/offers", params: { focus: "1" } })} accessibilityRole="button" accessibilityLabel={t("offers.title")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="search" size={21} tint={v2.color.ink} />
+                </Pressable>,
+                <Pressable key="who" onPress={() => push("/rules")} accessibilityRole="button" accessibilityLabel={t("rules.title")} style={{ flex: 1, minWidth: 0, alignItems: "flex-end" }}>
+                  <Txt v="title" numberOfLines={1} style={{ color: v2.color.ink, fontSize: 20, lineHeight: 26 }}>{t("market.roomTitle")}</Txt>
+                  <Txt v="caption" numberOfLines={1} style={{ color: v2.color.muted, fontSize: 12, lineHeight: 17 }}>{subtitle}</Txt>
+                </Pressable>,
+                <Pressable key="back" onPress={() => (canGoBack() ? back() : replace("/messages"))} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="back" size={22} tint={v2.color.ink} />
+                </Pressable>,
+              ]
+            : [
+                <Pressable key="back" onPress={() => (canGoBack() ? back() : replace("/messages"))} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="back" size={22} tint={v2.color.ink} />
+                </Pressable>,
+                <Pressable key="who" onPress={() => push("/rules")} accessibilityRole="button" accessibilityLabel={t("rules.title")} style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>
+                  <Txt v="title" numberOfLines={1} style={{ color: v2.color.ink, fontSize: 20, lineHeight: 26 }}>{t("market.roomTitle")}</Txt>
+                  <Txt v="caption" numberOfLines={1} style={{ color: v2.color.muted, fontSize: 12, lineHeight: 17 }}>{subtitle}</Txt>
+                </Pressable>,
+                <Pressable key="search" onPress={() => push({ pathname: "/offers", params: { focus: "1" } })} accessibilityRole="button" accessibilityLabel={t("offers.title")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="search" size={21} tint={v2.color.ink} />
+                </Pressable>,
+              ])}
         </View>
-        <View style={{ flex: 1 }}>
-          <Txt v="title" color="on-primary">{t("market.room")}</Txt>
-          <Txt v="caption" color="on-primary-muted">{typing ? `${typing} ${t("chat.typing")}` : g ? t("market.members", { n: g.memberCount.toLocaleString("en-US"), o: g.onlineCount }) : " "}</Txt>
+        {/* Pinned left-to-right with the order written per language: the row reads the same in
+            every state, and only the fill moves when he picks another chip. */}
+        <View style={{ direction: "ltr", flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10, justifyContent: rtl ? "flex-end" : "flex-start" }}>
+          {(rtl ? [...chips].reverse() : chips).map((c) => {
+            const on = filter === c.key;
+            return (
+              <Pressable
+                key={c.key}
+                onPress={() => setFilter(c.key)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={c.label}
+                style={{ height: 32, paddingHorizontal: 14, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: on ? v2.color.primary : v2.color.sunken }}
+              >
+                <Txt v="caption" weight={on ? 700 : 600} style={{ color: on ? v2.color.card : v2.color.ink, fontSize: 13, lineHeight: 18 }}>{c.label}</Txt>
+              </Pressable>
+            );
+          })}
         </View>
-        <IconButton name="search" color="on-primary" label="search" onPress={() => push({ pathname: "/offers", params: { focus: "1" } })} />
-        <IconButton name="more" color="on-primary" label="rules" onPress={() => push("/rules")} />
       </View>
-      {/* PinnedBar */}
-      <Pressable onPress={() => push("/offers")} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-        <Icon name="pin" size={18} color="accent" />
-        <View style={{ flex: 1 }}>
-          <Txt v="label" weight={600}>{t("market.pinned")} ({openCount.data?.total ?? "…"})</Txt>
-          <Txt v="caption" color="ink-muted">{t("market.pinnedSub")}</Txt>
-        </View>
-        <ChevronForward />
-      </Pressable>
 
       <FlatList
         ref={listRef}
@@ -320,12 +396,17 @@ function Room() {
           if (item.kind === "day") return <DayDivider label={item.label} />;
           if (item.kind === "post") {
             return (
-              <View style={{ paddingHorizontal: 12, marginVertical: 4, alignItems: item.post.isMine ? "flex-end" : "flex-start" }}>
-                <View style={{ width: "86%", gap: 2 }}>
-                  {!item.post.isMine ? <Txt v="caption" weight={600} color="primary">{item.post.seller?.displayName ?? t("market.merchant")}</Txt> : null}
-                  <RoomPostCard
+              <View style={{ paddingHorizontal: 10, marginVertical: 4, alignItems: item.post.isMine ? "flex-end" : "flex-start" }}>
+                <View style={{ width: 300, maxWidth: "100%" }}>
+                  <RoomOfferCard
                     post={item.post}
-                    onReply={() => openPostChat(item.post.id)}
+                    onPrivate={() => openPostChat(item.post.id)}
+                    onReply={() => {
+                      // Answering an offer is the way back to the whole room: the quote rides with
+                      // the message, so the words are read in the room they belong to.
+                      setFilter("all");
+                      setReply({ name: item.post.seller?.displayName ?? t("market.merchant"), text: `${item.post.brand} ${item.post.model}` });
+                    }}
                     onClose={() => push({ pathname: "/close/[id]", params: { id: item.post.id } })}
                     onLongPress={() => setMenuFor(item)}
                   />
@@ -334,9 +415,17 @@ function Room() {
             );
           }
           const m = item.msg;
+          if (m.deleted) {
+            return (
+              <View style={{ alignItems: "center", paddingVertical: 6 }}>
+                <Txt v="caption" color="ink-subtle">{t("chat.deleted")}</Txt>
+              </View>
+            );
+          }
           return (
             <Bubble
               mine={m.sender?.id === me?.id}
+              invert
               showName
               senderId={m.sender?.id}
               senderName={m.sender?.name ?? t("market.merchant")}
@@ -362,11 +451,16 @@ function Room() {
       />
 
       <Composer
+        variant="room"
         placeholder={t("market.composer")}
         onSend={send}
-        onAttach={() => setAttachOpen(true)}
+        onPlus={() => { setAttachInstant(false); setAttachOpen(true); }}
         onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
-        onTyping={() => getTypingEmit()}
+        onTyping={() => {
+          // The moment he writes, the offers-only view steps aside for the room he is writing in.
+          setFilter("all");
+          getTypingEmit();
+        }}
         reply={reply}
         onCancelReply={() => setReply(null)}
         attachment={attachment}
@@ -384,9 +478,11 @@ function Room() {
       />
 
       <AttachSheet
+        instant={attachInstant}
         open={attachOpen}
         onClose={() => setAttachOpen(false)}
         onPick={(what) => {
+          if (what === "sale" || what === "wanted") setAttachInstant(true);
           setAttachOpen(false);
           if (what === "sale" || what === "wanted") push({ pathname: "/post/new", params: { type: what } });
           else if (what === "phone") push({ pathname: "/search", params: { pick: "share" } });
@@ -398,6 +494,7 @@ function Room() {
         myId={me?.id}
         onClose={() => setMenuFor(null)}
         onReply={(name, text) => setReply({ name, text })}
+        onDelete={(id) => { void deleteRoomMessage(id); }}
       />
     </KeyboardAvoidingView>
   );
@@ -409,7 +506,7 @@ function getTypingEmit() {
 
 // ---------------------------------------------------------------- Screen 21 · Attach sheet
 type AttachChoice = "sale" | "wanted" | "phone" | "photo" | "camera";
-function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (c: AttachChoice) => void }) {
+function AttachSheet({ open, instant, onClose, onPick }: { open: boolean; instant?: boolean; onClose: () => void; onPick: (c: AttachChoice) => void }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const items: { c: AttachChoice; icon: IconName; label: string; tone: "sale" | "wanted" | "n" }[] = [
@@ -420,7 +517,7 @@ function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose: () => 
     { c: "camera", icon: "camera", label: t("attach.camera"), tone: "n" },
   ];
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent animationType={instant ? "none" : "slide"} onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={onClose} />
       <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 16, paddingBottom: insets.bottom + 16, gap: 16, ...shadow.sheet }}>
         <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
@@ -441,7 +538,7 @@ function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose: () => 
 }
 
 // ---------------------------------------------------------------- Screen 22 · Long-press menu
-function MessageMenu({ item, myId, onClose, onReply }: { item: Item | null; myId?: string; onClose: () => void; onReply: (name: string, text: string) => void }) {
+function MessageMenu({ item, myId, onClose, onReply, onDelete }: { item: Item | null; myId?: string; onClose: () => void; onReply: (name: string, text: string) => void; onDelete: (id: string) => void }) {
   const { t } = useTranslation();
   if (!item || item.kind === "day") return null;
   const post = item.kind === "post" ? item.post : null;
@@ -454,6 +551,7 @@ function MessageMenu({ item, myId, onClose, onReply }: { item: Item | null; myId
     { icon: "reply", label: t("menu.reply"), run: () => onReply(name, text), show: true },
     { icon: "chat", label: t("menu.replyPrivately"), run: () => post && openPostChat(post.id), show: !!post && !mine && post.status === "open" },
     { icon: "copy", label: t("menu.copy"), run: () => Clipboard.setStringAsync(text), show: !!text },
+    { icon: "x", label: mine ? t("menu.delete") : t("menu.hide"), run: () => msg && onDelete(msg.id), show: !!msg },
     { icon: "x", label: t("menu.close"), run: () => post && push({ pathname: "/close/[id]", params: { id: post.id } }), show: !!post && mine && post.status === "open" },
   ];
   return (

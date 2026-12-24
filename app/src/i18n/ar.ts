@@ -1,5 +1,6 @@
 const ar = {
   common: {
+    close: "اقفل",
     back: "رجوع", retry: "حاول تاني", errorTitle: "حصلت مشكلة", empty: "مفيش حاجة هنا لسه",
     network: "مش قادرين نوصل للسيرفر. اتأكد إن النت شغال وإن الـ backend شغال على اللابتوب.",
     currency: "ج.م", soon: "الجزء ده جاي في المرحلة الجاية", today: "النهارده", yesterday: "امبارح", optional: "اختياري", closeSheet: "اقفل", cancel: "إلغاء",
@@ -38,7 +39,7 @@ const ar = {
   },
   prices: {
     title: "أسعار النهارده", updated: "آخر تحديث {{t}}", search: "دوّر على موبايل، مثلاً A55",
-    changed: "اتغيّر", up: "زاد", down: "نقص", all: "الكل", models: "موديل", from: "من", noPrice: "لسه مالوش سعر",
+    changed: "اتغيّر", up: "زاد", down: "نقص", all: "كل الموبيلات", followedSection: "بيتابعها", allSection: "كل الموبيلات", models: "موديل", from: "من", noPrice: "لسه مالوش سعر",
   },
   phone: {
     title: "تفاصيل الموبايل", lowest: "أقل سعر النهارده", range: "من {{lo}} لـ {{hi}}", distributors: "{{n}} موزّع",
@@ -54,6 +55,16 @@ const ar = {
   },
   changes: { title: "اتغيّر النهارده", sub: "{{n}} سعر من الصبح", biggest: "الأكبر تغيير الأول", was: "كان {{p}} · {{t}}", none: "مفيش أسعار اتغيرت النهارده لسه" },
   notifications: { title: "الإشعارات", markAll: "علّم الكل مقروء", all: "الكل", prices: "الأسعار", messages: "الرسايل", offers: "العروض", news: "الأخبار", none: "مفيش إشعارات" },
+  devSounds: {
+    title: "جرّب أصوات الإشعارات",
+    body: "هيطلعلك إشعار بصوت المتابَعات، وبعده بثانية إشعار بالصوت التاني.",
+    followedTitle: "ده صوت المتابَعات",
+    followedBody: "بيوصل لأسعار الموديلات اللي بتتابعها، والطلبات بتاعتك، والمحادثات المثبتة.",
+    otherTitle: "وده الصوت التاني",
+    otherBody: "بيوصل لباقي الإشعارات: أخبار، تعليقات، ورسايل مش مثبتة.",
+    denied: "الإشعارات مش مسموحة",
+    deniedBody: "من إعدادات الموبايل اسمح للتطبيق بالإشعارات، وبعدين جرّب تاني.",
+  },
   account: {
     title: "حسابي", shop: "بيانات المحل", logout: "تسجيل الخروج", language: "اللغة", arabic: "العربية", english: "English", status: "حالة الحساب",
     activeOffers: "عروض شغالة", following: "بتتابعها", chats: "شات", activity: "نشاطي", myOffers: "عروضي في السوق",
@@ -61,9 +72,14 @@ const ar = {
     notifications: "الإشعارات", privacy: "الخصوصية", numberHidden: "رقمي مخفي", help: "مساعدة", rules: "قواعد السوق", contact: "كلّمنا",
     memberSince: "عضو من {{d}}", verifiedRegistry: "سجل تجاري موثّق", verifiedId: "بطاقة موثّقة", privacyNote: "رقم موبايلك مش بيظهر لأي تاجر. الكلام كله بيتم جوه الشات.",
     logoutConfirm: "متأكد إنك عايز تخرج؟",
+    verifiedBadge: "تاجر موثق", myOffersShort: "عروضي", openCount: "{{n}} مفتوحة",
+    followedShort: "الموبايلات اللي بتابعها", support: "الدعم",
   },
   market: {
-    room: "السوق العام", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
+    soldStamp: "اتباع", markSold: "علّم إن العرض اتباع",
+    roomTitle: "الروم", roomOnline: "{{n}} تاجر فاتحين دلوقتي",
+    roomOnline_one: "تاجر واحد فاتح دلوقتي", roomOnline_two: "تاجرين فاتحين دلوقتي",
+    roomOnline_few: "{{n}} تجار فاتحين دلوقتي", roomOnline_many: "{{n}} تاجر فاتحين دلوقتي", roomOnline_other: "{{n}} تاجر فاتحين دلوقتي", roomAll: "الشات", roomSale: "عروض البيع", roomWanted: "عروض الشراء", postOffer: "نزّل عرض", privateChat: "كلّمه خاص", replyInRoom: "رد في الروم", todayPrice: "سعر النهارده",     room: "الروم", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
     composer: "اكتب رسالة للسوق…", replyPrivately: "رد على انفراد", close: "اقفل العرض", mine: "عرضك",
     sold: "اتباع", closed: "اتقفل", merchant: "تاجر", today: "النهارده", older: "رسايل أقدم", replyingTo: "رد على {{name}}",
     each: "للقطعة", upTo: "حتى", pcs: "{{n}} قطعة", locked: "السوق للتجار الموثّقين بس",
@@ -71,6 +87,7 @@ const ar = {
   postType: { sale: "بيع", wanted: "مطلوب" },
   condition: { new: "زيرو", used: "مستعمل" },
   newPost: {
+    sheetTitle: "عرض جديد", buy: "شرا", sell: "بيع", model: "الموديل", todayHint: "سعر النهارده {{p}} ج.م", below: "أقل من سعر النهارده بـ {{d}} ج.م", publishToday: "نزّل العرض في اليوم",
     titleSale: "عرض بيع جديد", titleWanted: "طلب جديد", titleEdit: "عدّل العرض", type: "نوع العرض", phone: "الموبايل", pickPhone: "اختار الموبايل",
     storage: "المساحة", colour: "اللون", condition: "الحالة", quantity: "الكمية", price: "السعر للقطعة", priceWanted: "أقصى سعر للقطعة",
     notes: "ملاحظات", notesPh: "مثلاً: فاتورة من الشركة، ضمان سنة", publish: "انشر في السوق", save: "احفظ التعديل", required: "مطلوب",
@@ -78,14 +95,25 @@ const ar = {
   },
   offers: { title: "العروض المفتوحة", sub: "السوق العام · {{n}} عرض", all: "الكل", contact: "كلّمه", post: "اعرض", allBrands: "كل الماركات", none: "مفيش عروض مفتوحة دلوقتي", ago: "من {{t}}", forModel: "عروض {{m}}", noneModel: "مفيش عروض على الموديل ده دلوقتي", askModel: "اطلبه في السوق", seeAll: "كل العروض", searchPh: "دوّر على موديل أو ماركة أو كلمة في العرض", searchClear: "امسح البحث" },
   attach: { sale: "عرض بيع", wanted: "طلب", phone: "موبايل من الأسعار", photo: "صورة", camera: "كاميرا", hint: "العروض والطلبات بتظهر في «العروض المفتوحة» كمان" },
-  menu: { reply: "رد", replyPrivately: "رد على انفراد", copy: "انسخ", close: "اقفل العرض", copied: "اتنسخ" },
+  menu: {
+    hide: "شيلها من عندي",
+    delete: "امسح الرسالة", reply: "رد", replyPrivately: "رد على انفراد", copy: "انسخ", close: "اقفل العرض", copied: "اتنسخ" },
   close: {
     title: "اقفل العرض", what: "إيه اللي حصل؟", sold: "اتباع", notSold: "مش هبيعه", howMany: "اتباع كام قطعة؟", of: "من {{n}}",
     partialHint: "لو بعت جزء، الباقي يفضل معروض في السوق", toWhom: "اتباع لمين؟", thisChat: "الشات ده",
     appMerchant: "تاجر تاني على التطبيق", outside: "برّه التطبيق", cta: "اقفل العرض",
   },
-  chats: { emptyTitle: "مفيش رسايل لسه", emptyBody: "لما تكلم تاجر على عرض في السوق، المحادثة هتظهر هنا. الكلام كله جوه الشات ورقمك مخفي.", emptyCta: "اتفرج على السوق", tipTitle: "عايز تكلم حد؟", tipBody: "افتح السوق، اختار العرض اللي يعجبك، واضغط «رد على انفراد».", tipCta: "افتح السوق", title: "الرسايل", all: "الكل", unread: "مش مقروءة", none: "مفيش محادثات لسه. ابدأ من «رد على انفراد» على أي عرض في السوق.", photo: "صورة", voice: "رسالة صوتية", file: "ملف", marketRow: "السوق العام", marketSub: "{{n}} عضو · {{o}} عرض مفتوح", marketHint: "آخر رسايل السوق" },
-  chat: { about: "بخصوص", yourOffer: "عرضك", hidden: "رقمك مخفي · اتفقوا جوه الشات", ph: "اكتب رسالة…", typing: "بيكتب…", closeOffer: "اقفل",
+  contacts: {"title": "جهات الاتصال", "allow": "اربط جهات الاتصال", "allowBody": "هنشوف مين من أرقامك على التطبيق، والأرقام نفسها مش بتتسجل على السيرفر.", "denied": "جهات الاتصال مش مسموحة", "deniedBody": "افتح إعدادات الموبايل واسمح للتطبيق بجهات الاتصال، وبعدها اضغط «اربط» تاني.", "syncing": "بندوّر في جهات الاتصال…", "none": "مفيش حد من أرقامك على التطبيق لسه.", "webOnly": "جهات الاتصال بتشتغل على الموبايل بس.", "failed": "مش عارفين نقرا جهات الاتصال، جرّب تاني.", "searchPh": "دوّر على حد في جهات الاتصال", "searchNone": "مفيش حد بالاسم ده في جهات الاتصال.", "newTitle": "محادثة جديدة", "newHint": "اكتب أول رسالة، والمحادثة هتظهر في الرسايل بعدها.", "newSend": "ابعت", "newFailed": "الرسالة ما اتبعتتش، جرّب تاني", "noneBody": "اسمح لنا نقرا جهات الاتصال، وهتلاقي هنا كل اللي عندك على التطبيق"},
+  chats: {
+   header: "المحادثات", heading: "محادثاتك", enterRoom: "ادخل الروم", badgeSale: "بيع", badgeWanted: "شرا", newForYou: "{{n}} عروض جديدة على موديلاتك", newForYou_one: "عرض جديد على موديلاتك", newForYou_two: "عرضين جداد على موديلاتك", newForYou_few: "{{n}} عروض جديدة على موديلاتك", newForYou_many: "{{n}} عرض جديد على موديلاتك", newForMe: "عروض جديدة على موديلاتك", newForYou_other: "{{n}} عرض جديد على موديلاتك",
+    actionFailed: "الإجراء ده مش شغال، جرّب تاني",
+    mute: "اكتم الإشعارات", unmute: "رجّع الإشعارات", pin: "ثبّت المحادثة", unpin: "شيل التثبيت",
+    deleteTitle: "امسح المحادثة؟", deleteBody: "هتتشال من عندك بس. {{name}} هيفضل عنده المحادثة، ولو بعتلك تاني هترجع.", delete: "امسح", emptyTitle: "مفيش رسايل لسه", emptyBody: "لما تكلم تاجر على عرض في السوق، المحادثة هتظهر هنا. الكلام كله جوه الشات ورقمك مخفي.", emptyCta: "اتفرج على السوق", title: "الرسايل", all: "الكل", unread: "مش مقروءة", none: "مفيش محادثات لسه. ابدأ من «رد على انفراد» على أي عرض في السوق.", photo: "صورة", voice: "رسالة صوتية", file: "ملف", marketRow: "الروم", marketSub: "{{n}} عضو · {{o}} عرض مفتوح", marketHint: "آخر رسايل السوق" },
+  chat: {
+    menu: "خيارات المحادثة", cardMine: "بخصوص عرضك", cardTheirs: "بخصوص العرض", piecesOne: "قطعة واحدة", piecesTwo: "قطعتين", pieces: "{{count}} قطع",
+    follow: "اتبع", following: "متابَع", followFailed: "المتابعة مش شغالة، جرّب تاني", verified: "تاجر موثّق", merchantRole: "تاجر", emoji: "الرموز", add: "إضافة",
+    hideTitle: "تشيل الرسالة دي من عندك؟", hideBody: "هتتشال من عندك بس، والطرف التاني هيفضل شايفها زي ما هي.",
+    deleteTitle: "امسح الرسالة؟", deleteBody: "هتتمسح عند الطرف التاني كمان، ومش هينفع ترجعها.", delete: "امسح", deleteFailed: "الرسالة ماتمسحتش، جرّب تاني", deleted: "الرسالة دي اتمسحت", about: "بخصوص", yourOffer: "عرضك", hidden: "رقمك مخفي · اتفقوا جوه الشات", ph: "اكتب رسالة…", typing: "بيكتب…", closeOffer: "اقفل",
     holdToRecord: "اضغط مطوّل تسجّل صوتك", recording: "بتسجل…", slideToCancel: "اسحب برّه عشان تلغي", releaseToCancel: "سيب عشان تلغي", permissionMic: "محتاجين إذن الميكروفون من إعدادات الموبايل", recordFailed: "التسجيل مش شغال، جرّب تاني", voicePlayFailed: "الملف الصوتي مش راضي يشتغل", recordingEmpty: "التسجيل مفيش فيه بيانات، جرّب تسجل تاني", voiceFailed: "الرسالة الصوتية ما اتبعتتش، جرّب تاني", imageReady: "الصورة هتتبعت مع الرسالة", removeImage: "شيل الصورة", imageFailed: "الصورة ما اتبعتتش، جرّب تاني", imageTooBig: "الصورة كبيرة أوي، جرّب صورة أصغر", permission: "محتاجين إذن الصور أو الكاميرا من إعدادات الموبايل", sendFailed: "الرسالة ما اتبعتتش، جرّب تاني", sending: "بيتبعت…", jumpToReply: "روح للرسالة الأصلية", editImage: "عدّل" },
   editor: {
     title: "عدّل الصورة", cancel: "إلغاء", done: "تم", crop: "قص", applyCrop: "قص الصورة", cancelCrop: "إلغاء القص",

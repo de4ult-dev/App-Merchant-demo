@@ -124,6 +124,14 @@ export class DistributorService {
    * number. It is the price the distributor sells at, not a wholesale price.
    */
   async setSellingPrice(user: AuthUser, phoneModelId: string, dto: SetSellingPriceDto) {
+    return this.writePrice(user.id, user.id, phoneModelId, dto);
+  }
+
+  /**
+   * Writes one price for a source (a distributor, or the platform's own price list) and keeps the
+   * history. The actor is who pressed save: the distributor itself, or the admin pricing for the platform.
+   */
+  private async writePrice(sourceId: string, actorId: string, phoneModelId: string, dto: SetSellingPriceDto) {
     const model = await this.catalog.getOne(phoneModelId).catch(() => null);
     if (!model) throw notFound('PHONE_MODEL_NOT_FOUND', 'مفيش موديل بالرقم ده');
 
@@ -135,7 +143,7 @@ export class DistributorService {
 
     const before = await this.prices
       .findOne({
-        distributor: user.id,
+        distributor: sourceId,
         phoneModel: new Types.ObjectId(phoneModelId),
         colour,
         storageGb,
@@ -144,14 +152,14 @@ export class DistributorService {
 
     const updated = await this.prices.findOneAndUpdate(
       {
-        distributor: user.id,
+        distributor: sourceId,
         phoneModel: new Types.ObjectId(phoneModelId),
         colour,
         storageGb,
       },
       {
         $setOnInsert: {
-          distributor: user.id,
+          distributor: sourceId,
           phoneModel: new Types.ObjectId(phoneModelId),
           ...variantKey,
         },
@@ -159,7 +167,7 @@ export class DistributorService {
           sellingPrice: dto.sellingPrice,
           currency: dto.currency ?? 'EGP',
           note: dto.note ?? null,
-          updatedBy: new Types.ObjectId(user.id),
+          updatedBy: new Types.ObjectId(actorId),
         },
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },
@@ -170,14 +178,14 @@ export class DistributorService {
     if (previousPrice === null || previousPrice !== dto.sellingPrice) {
       await this.snapshots.create({
         phoneModel: new Types.ObjectId(phoneModelId),
-        distributor: new Types.ObjectId(user.id),
+        distributor: new Types.ObjectId(sourceId),
         colour,
         storageGb,
         price: dto.sellingPrice,
         previousPrice,
         currency: updated.currency,
         recordedAt: new Date(),
-        changedBy: new Types.ObjectId(user.id),
+        changedBy: new Types.ObjectId(actorId),
       });
 
       await this.notifications.priceMoved({
@@ -185,7 +193,7 @@ export class DistributorService {
         price: dto.sellingPrice,
         previousPrice,
         currency: updated.currency,
-        exceptUserId: user.id,
+        exceptUserId: actorId,
       });
     }
 
@@ -217,6 +225,255 @@ export class DistributorService {
       throw notFound('SELLING_PRICE_NOT_FOUND', 'You have no selling price for this phone model');
     }
     return { deleted: true, phoneModelId };
+  }
+
+  // --- the platform's own price list (admins with the prices permission) ---
+
+  /** Not a phone number, so nobody can ever sign in to it. */
+  static readonly PLATFORM_SOURCE_MOBILE = 'platform-prices';
+  private platformSourceCache: string | null = null;
+
+  /**
+   * The platform's prices are kept under one source account, "سوق موبايل", whatever admin enters
+   * them: the app then shows one price per model, not one per admin. Created the first time it's needed.
+   */
+  async platformSourceId(): Promise<string> {
+    if (this.platformSourceCache) return this.platformSourceCache;
+    const name = 'سوق موبايل';
+    const source = await this.users
+      .findOneAndUpdate(
+        { mobile: DistributorService.PLATFORM_SOURCE_MOBILE },
+        {
+          $setOnInsert: {
+            mobile: DistributorService.PLATFORM_SOURCE_MOBILE,
+            role: 'distributor',
+            name,
+            companyName: name,
+            permissions: [],
+          },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      )
+      .lean();
+    this.platformSourceCache = String(source!._id);
+    return this.platformSourceCache;
+  }
+
+  async adminSetPrice(admin: AuthUser, phoneModelId: string, dto: SetSellingPriceDto) {
+    const result = await this.writePrice(await this.platformSourceId(), admin.id, phoneModelId, dto);
+    return { price: result.distributorPrice };
+  }
+
+  /**
+   * The platform's own prices, keyed the way a post names its phone: by model, and by the exact
+   * variant where the platform priced that variant. A trader's number is never in here - the price
+   * a phone carries is the platform's, which is the rule the price board already follows.
+   */
+  async platformPriceTable(
+    modelIds: string[],
+  ): Promise<{ byVariant: Map<string, number>; byModel: Map<string, number> }> {
+    const byVariant = new Map<string, number>();
+    const byModel = new Map<string, number>();
+    const ids = [...new Set(modelIds.filter(Boolean))];
+    if (!ids.length) return { byVariant, byModel };
+
+    const platformId = new Types.ObjectId(await this.platformSourceId());
+    const rows = (await this.prices
+      .find({ distributor: platformId, phoneModel: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+      .select('phoneModel colour storageGb sellingPrice')
+      .lean()) as any[];
+
+    for (const row of rows) {
+      const price = row.sellingPrice;
+      if (typeof price !== 'number') continue;
+      const model = String(row.phoneModel);
+      byVariant.set(`${model}|${row.colour ?? ''}|${row.storageGb ?? ''}`, price);
+      const best = byModel.get(model);
+      if (best === undefined || price < best) byModel.set(model, price);
+    }
+    return { byVariant, byModel };
+  }
+
+  async adminRemovePrice(phoneModelId: string, query: { colour?: string; storageGb?: number } = {}) {
+    const removed = await this.prices.findOneAndDelete({
+      distributor: await this.platformSourceId(),
+      phoneModel: phoneModelId,
+      colour: query.colour ? String(query.colour).trim() : null,
+      storageGb: query.storageGb ?? null,
+    });
+    if (!removed) throw notFound('SELLING_PRICE_NOT_FOUND', 'No platform price for this phone model or variant');
+    return { deleted: true, phoneModelId };
+  }
+
+  /**
+   * The pricing board: catalog models (searchable, by brand) with the platform's price for the model
+   * and for each variant, the price before the last change, when it changed and which admin changed it.
+   */
+  async adminPriceBoard(query: { q?: string; brand?: string; page?: number; limit?: number; unpriced?: boolean }) {
+    const source = await this.platformSourceId();
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    let models: any;
+    if (query.unpriced) {
+      // "No platform price yet" is a property of the whole result, not of one page, so the
+      // catalog is walked (capped) and the filtered list is paged here.
+      const all = await this.catalog.search({ q: query.q, brand: query.brand, page: 1, limit: 500 } as any);
+      const allIds = all.phoneModels.map((m: any) => new Types.ObjectId(m.id));
+      const pricedRows = allIds.length
+        ? await this.prices.find({ distributor: source, phoneModel: { $in: allIds } }).select('phoneModel').lean()
+        : [];
+      const pricedIds = new Set(pricedRows.map((row: any) => String(row.phoneModel)));
+      const open = all.phoneModels.filter((m: any) => !pricedIds.has(String(m.id)));
+      const from = (page - 1) * limit;
+      models = {
+        count: open.slice(from, from + limit).length,
+        total: open.length,
+        page,
+        limit,
+        phoneModels: open.slice(from, from + limit),
+      };
+    } else {
+      models = await this.catalog.search({ q: query.q, brand: query.brand, page, limit } as any);
+    }
+    const ids = models.phoneModels.map((m: any) => new Types.ObjectId(m.id));
+
+    const [rows, lastMoves, marketRows, storageMarketRows] = await Promise.all([
+      this.prices
+        .find({ distributor: source, phoneModel: { $in: ids } })
+        .populate('updatedBy', 'name mobile')
+        .lean(),
+      this.snapshots.aggregate([
+        { $match: { distributor: new Types.ObjectId(source), phoneModel: { $in: ids } } },
+        { $sort: { recordedAt: -1 } },
+        {
+          $group: {
+            _id: { phoneModel: '$phoneModel', colour: '$colour', storageGb: '$storageGb' },
+            previousPrice: { $first: '$previousPrice' },
+            changedAt: { $first: '$recordedAt' },
+          },
+        },
+      ]),
+      // What the rest of the market already charges for the model, so an admin entering a
+      // platform price can see it. The platform source is left out so the column never
+      // reports the board's own number back to it.
+      ids.length
+        ? this.prices.aggregate([
+            { $match: { phoneModel: { $in: ids }, distributor: { $ne: new Types.ObjectId(source) } } },
+            {
+              $group: {
+                _id: '$phoneModel',
+                lowest: { $min: '$sellingPrice' },
+                highest: { $max: '$sellingPrice' },
+                currency: { $first: '$currency' },
+                who: { $addToSet: '$distributor' },
+              },
+            },
+            { $project: { lowest: 1, highest: 1, currency: 1, distributors: { $size: '$who' } } },
+          ])
+        : Promise.resolve([]),
+      // The same reference per storage version: a 256GB and a 1TB of one model are not the same
+      // market, and an admin pricing one of them needs the number for that one.
+      ids.length
+        ? this.prices.aggregate([
+            {
+              $match: {
+                phoneModel: { $in: ids },
+                distributor: { $ne: new Types.ObjectId(source) },
+                storageGb: { $ne: null },
+              },
+            },
+            {
+              $group: {
+                _id: { phoneModel: '$phoneModel', storageGb: '$storageGb' },
+                lowest: { $min: '$sellingPrice' },
+                highest: { $max: '$sellingPrice' },
+                who: { $addToSet: '$distributor' },
+              },
+            },
+            {
+              $project: {
+                lowest: 1,
+                highest: 1,
+                distributors: { $size: '$who' },
+              },
+            },
+          ])
+        : Promise.resolve([]),
+    ]);
+    const marketOf = new Map(marketRows.map((row: any) => [String(row._id), row]));
+    const storageMarketOf = new Map<string, any[]>();
+    for (const row of storageMarketRows as any[]) {
+      const k = String(row._id.phoneModel);
+      const list = storageMarketOf.get(k) ?? [];
+      list.push({ storageGb: row._id.storageGb, lowest: row.lowest ?? null, highest: row.highest ?? null, distributors: row.distributors ?? 0 });
+      storageMarketOf.set(k, list);
+    }
+
+    const key = (m: unknown, c: unknown, g: unknown) => `${String(m)}|${c ?? ''}|${g ?? ''}`;
+    const moves = new Map(lastMoves.map((x: any) => [key(x._id.phoneModel, x._id.colour, x._id.storageGb), x]));
+    const byModel = new Map<string, any[]>();
+    for (const row of rows as any[]) {
+      const k = String(row.phoneModel);
+      const move = moves.get(key(row.phoneModel, row.colour, row.storageGb));
+      const list = byModel.get(k) ?? [];
+      list.push({
+        colour: row.colour ?? null,
+        storageGb: row.storageGb ?? null,
+        sellingPrice: row.sellingPrice,
+        previousPrice: move?.previousPrice ?? null,
+        currency: row.currency,
+        note: row.note ?? null,
+        updatedAt: row.updatedAt,
+        updatedBy: row.updatedBy ? { id: String(row.updatedBy._id), name: row.updatedBy.name ?? null, mobile: row.updatedBy.mobile ?? null } : null,
+      });
+      byModel.set(k, list);
+    }
+
+    return {
+      count: models.count,
+      total: models.total,
+      page: models.page,
+      limit: models.limit,
+      models: models.phoneModels.map((m: any) => ({
+        phoneModel: m,
+        market: marketOf.has(String(m.id))
+          ? {
+              lowest: marketOf.get(String(m.id)).lowest ?? null,
+              highest: marketOf.get(String(m.id)).highest ?? null,
+              distributors: marketOf.get(String(m.id)).distributors ?? 0,
+              currency: marketOf.get(String(m.id)).currency ?? null,
+            }
+          : null,
+        storageMarket: (storageMarketOf.get(String(m.id)) ?? []).sort(
+          (a, b) => (a.storageGb ?? 0) - (b.storageGb ?? 0),
+        ),
+        prices: (byModel.get(m.id) ?? []).sort(
+          (a, b) => (a.storageGb ?? 0) - (b.storageGb ?? 0) || String(a.colour ?? '').localeCompare(String(b.colour ?? '')),
+        ),
+      })),
+    };
+  }
+
+  /** Every change to the platform's price for one model, newest first, with who made it. */
+  async adminPriceHistory(phoneModelId: string, limit = 50) {
+    const rows = await this.snapshots
+      .find({ distributor: await this.platformSourceId(), phoneModel: phoneModelId })
+      .sort({ recordedAt: -1 })
+      .limit(Math.min(Math.max(limit, 1), 200))
+      .populate('changedBy', 'name mobile')
+      .lean();
+    return {
+      count: rows.length,
+      changes: rows.map((row: any) => ({
+        colour: row.colour ?? null,
+        storageGb: row.storageGb ?? null,
+        price: row.price,
+        previousPrice: row.previousPrice ?? null,
+        currency: row.currency,
+        recordedAt: row.recordedAt,
+        changedBy: row.changedBy ? { id: String(row.changedBy._id), name: row.changedBy.name ?? null, mobile: row.changedBy.mobile ?? null } : null,
+      })),
+    };
   }
 
   /** The admin view of the selling prices the distributors have entered. */
@@ -332,26 +589,14 @@ export class DistributorService {
     });
     const ids = search.phoneModels.map((model: any) => new Types.ObjectId(model.id));
 
-    const grouped = ids.length
+    // His rule: the price the page shows is the admin's price for that variant, and the traders'
+    // price only while the admin has not entered one for it. So the platform's own rows are read
+    // apart from the traders': where a platform row exists for a variant it is the price shown,
+    // and where it does not, the traders' lowest stands in until an admin saves one.
+    const platformId = new Types.ObjectId(await this.platformSourceId());
+    const traderRows = ids.length
       ? await this.prices.aggregate([
-          { $match: { phoneModel: { $in: ids } } },
-          {
-            $group: {
-              _id: '$phoneModel',
-              lowestSellingPrice: { $min: '$sellingPrice' },
-              highestSellingPrice: { $max: '$sellingPrice' },
-              distributorCount: { $sum: 1 },
-              currency: { $first: '$currency' },
-              updatedAt: { $max: '$updatedAt' },
-            },
-          },
-        ])
-      : [];
-    const byModel = new Map(grouped.map((row) => [String(row._id), row]));
-
-    const variantGroups = ids.length
-      ? await this.prices.aggregate([
-          { $match: { phoneModel: { $in: ids } } },
+          { $match: { phoneModel: { $in: ids }, distributor: { $ne: platformId } } },
           {
             $group: {
               _id: { phoneModel: '$phoneModel', colour: '$colour', storageGb: '$storageGb' },
@@ -364,12 +609,96 @@ export class DistributorService {
           },
         ])
       : [];
+    const adminRows = ids.length
+      ? await this.prices.aggregate([
+          { $match: { phoneModel: { $in: ids }, distributor: platformId } },
+          {
+            $group: {
+              _id: { phoneModel: '$phoneModel', colour: '$colour', storageGb: '$storageGb' },
+              sellingPrice: { $min: '$sellingPrice' },
+              currency: { $first: '$currency' },
+              updatedAt: { $max: '$updatedAt' },
+            },
+          },
+        ])
+      : [];
+
+    const variantKey = (m: unknown, c: unknown, g: unknown) => `${String(m)}|${c ?? ''}|${g ?? ''}`;
+    const adminByKey = new Map<string, any>(
+      (adminRows as any[]).map((row) => [variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb), row]),
+    );
+
+    // His rule: the price page shows admin prices only. A trader's number is never a phone's
+    // price there, so the traders' aggregates are kept apart as a reference and never fill a row.
+    const adminMoves = ids.length
+      ? await this.snapshots.aggregate([
+          { $match: { distributor: platformId, phoneModel: { $in: ids } } },
+          { $sort: { recordedAt: -1 } },
+          {
+            $group: {
+              _id: { phoneModel: '$phoneModel', colour: '$colour', storageGb: '$storageGb' },
+              previousPrice: { $first: '$previousPrice' },
+              changedAt: { $first: '$recordedAt' },
+            },
+          },
+        ])
+      : [];
+    const moveByKey = new Map<string, any>(
+      (adminMoves as any[]).map((row) => [variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb), row]),
+    );
+
+    const variantGroups: any[] = [...adminByKey.entries()].map(([key, admin]) => {
+      const move = moveByKey.get(key);
+      return {
+        _id: admin._id,
+        lowestSellingPrice: admin.sellingPrice,
+        highestSellingPrice: admin.sellingPrice,
+        distributorCount: 1,
+        currency: admin.currency,
+        updatedAt: admin.updatedAt,
+        previousPrice: move?.previousPrice ?? null,
+        changedAt: move?.changedAt ?? null,
+        source: 'admin',
+      };
+    });
+    adminByKey.clear();
+
+    // What the traders charge, kept for the reference the admin board uses, never for a row.
+    const traderByKey = new Map<string, any>();
+    for (const row of traderRows as any[]) {
+      traderByKey.set(variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb), row);
+    }
+
     const variantsByModel = new Map<string, any[]>();
     for (const row of variantGroups as any[]) {
       const key = String(row._id.phoneModel);
       const list = variantsByModel.get(key) ?? [];
       list.push(row);
       variantsByModel.set(key, list);
+    }
+
+    // The headline range follows the same rule as the lines under it: once the admin has priced
+    // any storage of a model, the model's number comes from admin prices only. A traders' number
+    // for a storage the admin has not priced yet must not become the model's headline.
+    const byModel = new Map<string, any>();
+    for (const [modelId, list] of variantsByModel) {
+      const admin = list.filter((row) => row.source === 'admin');
+      const priced = admin;
+      const shown = priced.map((row) => row.lowestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
+      if (!shown.length) continue;
+      const highs = priced.map((row) => row.highestSellingPrice).filter((price) => price !== null && price !== undefined) as number[];
+      const latest = list
+        .filter((row) => row.changedAt)
+        .sort((a, b) => new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime())[0];
+      byModel.set(modelId, {
+        lowestSellingPrice: Math.min(...shown),
+        highestSellingPrice: highs.length ? Math.max(...highs, ...shown) : Math.max(...shown),
+        distributorCount: 1,
+        currency: list.find((row) => row.currency)?.currency ?? null,
+        updatedAt: list.map((row) => row.updatedAt).filter(Boolean).sort().pop() ?? null,
+        previousPrice: latest?.previousPrice ?? null,
+        changedAt: latest?.changedAt ?? null,
+      });
     }
 
     return {
@@ -382,11 +711,24 @@ export class DistributorService {
         return {
           phoneModel: { id: model.id, brand: model.brand, model: model.model, colours: model.colours ?? [] },
           variants: this.variantSummary(model, variantsByModel.get(model.id) ?? []),
+          // Null when the admin has not priced this model: the app shows it as unpriced rather
+          // than borrowing a trader's number.
           lowestSellingPrice: group ? group.lowestSellingPrice : null,
           highestSellingPrice: group ? group.highestSellingPrice : null,
           distributorCount: group ? group.distributorCount : 0,
           currency: group ? group.currency : null,
           updatedAt: group ? group.updatedAt : null,
+          priced: Boolean(group),
+          previousPrice: group?.previousPrice ?? null,
+          changedAt: group?.changedAt ?? null,
+          // The traders' range, for a screen that wants it as a reference only: never a row's price.
+          market: (() => {
+            const traders = (traderRows as any[]).filter((row) => String(row._id.phoneModel) === String(model.id));
+            if (!traders.length) return null;
+            const lows = traders.map((row) => row.lowestSellingPrice).filter((price) => price !== null);
+            const highs = traders.map((row) => row.highestSellingPrice).filter((price) => price !== null);
+            return { lowest: lows.length ? Math.min(...lows) : null, highest: highs.length ? Math.max(...highs) : null, distributors: Math.max(...traders.map((row) => row.distributorCount ?? 0)) };
+          })(),
         };
       }),
     };
@@ -402,12 +744,43 @@ export class DistributorService {
       .populate('distributor', 'name companyName')
       .lean();
 
+    // The same precedence the price list follows: the admin's price is the price shown for the
+    // variants it covers, and the traders' cheapest only stands in for the rest. This page used to
+    // read the cheapest row of everyone, so a trader could undercut the admin on his own model.
+    const platformId = String(await this.platformSourceId());
+    const shown = new Map<string, any>();
+    for (const row of rows as any[]) {
+      const key = `${row.colour ?? ''}|${row.storageGb ?? ''}`;
+      const isAdmin = String(row.distributor?._id ?? row.distributor) === platformId;
+      const current = shown.get(key);
+      if (!current) {
+        shown.set(key, { colour: row.colour ?? null, storageGb: row.storageGb ?? null, price: row.sellingPrice, admin: isAdmin });
+      } else if (isAdmin) {
+        shown.set(key, { ...current, price: row.sellingPrice, admin: true });
+      }
+    }
+    const pricedRows = [...shown.values()].map((row) => ({
+      colour: row.colour,
+      storageGb: row.storageGb,
+      lowestSellingPrice: row.price,
+      highestSellingPrice: row.price,
+      distributorCount: rows.length,
+      currency: (rows[0] as any)?.currency ?? null,
+      updatedAt: (rows[0] as any)?.updatedAt ?? null,
+    }));
+    // Same rule as the list: a model the admin has priced speaks with admin prices only.
+    const adminPriced = [...shown.values()].filter((row) => row.admin).map((row) => row.price);
+    const shownPrices = adminPriced.length
+      ? adminPriced
+      : pricedRows.map((row) => row.lowestSellingPrice).filter((price) => typeof price === 'number');
+
     return {
       phoneModel: (model as any).phoneModel,
-      variants: this.variantSummary((model as any).phoneModel, rows as any[]),
+      variants: this.variantSummary((model as any).phoneModel, pricedRows as any[]),
       distributorCount: rows.length,
-      lowestSellingPrice: rows.length ? rows[0].sellingPrice : null,
-      highestSellingPrice: rows.length ? rows[rows.length - 1].sellingPrice : null,
+      lowestSellingPrice: shownPrices.length ? Math.min(...shownPrices) : null,
+      highestSellingPrice: shownPrices.length ? Math.max(...shownPrices) : null,
+      pricedBy: adminPriced.length ? 'admin' : 'traders',
       offers: rows.map((row) => ({
         distributor: {
           companyName: (row.distributor as any)?.companyName ?? null,
@@ -545,13 +918,34 @@ export class DistributorService {
   }
 
   /** The three counters and the stamp on the price page header. */
+  /**
+   * The three counters and the stamp on the price page header.
+   *
+   * They count the price changes written today, not the models whose market low moved. The low is
+   * the cheapest price across every distributor, so an admin entering a platform price above the
+   * cheapest one changed a real price and left the header untouched - which is exactly what he
+   * saw. Every change is recorded in price_history when it is written, so counting those rows is
+   * both simpler and true: a drop is a drop whoever made it and wherever it sits in the range.
+   */
   async summary() {
-    const moves = await this.movesSince(this.startOfDay(new Date()));
+    const since = this.startOfDay(new Date());
+    // Every change written today, oldest first, so the last row per model is its latest move.
+    const rows = await this.snapshots
+      .find({ recordedAt: { $gte: since } })
+      .sort({ recordedAt: 1 })
+      .select('phoneModel price previousPrice recordedAt')
+      .lean();
+    const latest = new Map<string, any>();
+    for (const row of rows as any[]) latest.set(String(row.phoneModel), row);
+    const moves = [...latest.values()];
     const last = await this.prices.findOne().sort({ updatedAt: -1 }).lean();
     return {
+      // How many phones had a price change today - the same set screen 18 lists - so a change the
+      // admin makes always shows up here, even when it does not become the market low.
       changedToday: moves.length,
-      up: moves.filter((move) => move.direction === 'up').length,
-      down: moves.filter((move) => move.direction === 'down').length,
+      up: moves.filter((row) => row.previousPrice != null && row.price > row.previousPrice).length,
+      down: moves.filter((row) => row.previousPrice != null && row.price < row.previousPrice).length,
+      changesToday: rows.length,
       lastUpdatedAt: last ? (last as any).updatedAt : null,
     };
   }
@@ -607,13 +1001,28 @@ export class DistributorService {
     const rows = await this.prices
       .find({ phoneModel: { $in: phoneModelIds.map((id) => new Types.ObjectId(id)) } })
       .lean();
-    const lows = new Map<string, { low: number; currency: string }>();
+    const platformId = String(await this.platformSourceId());
+    // Same rule as the price page: the admin's price stands for the variants it covers, and the
+    // traders' lowest is only the stand-in for the ones it does not.
+    const admin = new Map<string, number>();
+    const traders = new Map<string, number>();
+    const currencyOf = new Map<string, string>();
     for (const row of rows as any[]) {
       const key = String(row.phoneModel);
-      const current = lows.get(key);
-      if (!current || row.sellingPrice < current.low) {
-        lows.set(key, { low: row.sellingPrice, currency: row.currency });
+      const price = row.sellingPrice as number;
+      if (String(row.distributor) === platformId) {
+        const current = admin.get(key);
+        if (current === undefined || price < current) admin.set(key, price);
+      } else {
+        const current = traders.get(key);
+        if (current === undefined || price < current) traders.set(key, price);
       }
+      currencyOf.set(key, row.currency ?? currencyOf.get(key) ?? 'EGP');
+    }
+    const lows = new Map<string, { low: number; currency: string }>();
+    for (const [key, value] of admin) lows.set(key, { low: value, currency: currencyOf.get(key) ?? 'EGP' });
+    for (const [key, value] of traders) {
+      if (!lows.has(key)) lows.set(key, { low: value, currency: currencyOf.get(key) ?? 'EGP' });
     }
     return lows;
   }

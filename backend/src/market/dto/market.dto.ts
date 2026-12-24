@@ -26,15 +26,18 @@ export class CreatePostDto {
   @IsMongoId()
   phoneModelId?: string;
 
-  @ApiProperty({ example: 'Samsung' })
+  /** Ignored: the brand and model are read from the catalog model the post names. */
+  @ApiPropertyOptional({ example: 'Samsung', description: 'Ignored - taken from the catalog model' })
+  @IsOptional()
   @IsString()
   @Length(2, 60)
-  brand: string;
+  brand?: string;
 
-  @ApiProperty({ example: 'Galaxy A55' })
+  @ApiPropertyOptional({ example: 'Galaxy A55', description: 'Ignored - taken from the catalog model' })
+  @IsOptional()
   @IsString()
   @Length(1, 80)
-  model: string;
+  model?: string;
 
   @ApiPropertyOptional({ example: '8/256' })
   @IsOptional()
@@ -131,6 +134,11 @@ export class PostsQueryDto {
   @IsString()
   @MaxLength(60)
   brand?: string;
+
+  @ApiPropertyOptional({ enum: ['open', 'closed', 'all'], default: 'open', description: 'Which posts to return. The feed is open posts only unless a caller asks for closed ones too.' })
+  @IsOptional()
+  @IsIn(['open', 'closed', 'all'])
+  status?: string;
 
   @ApiPropertyOptional({ example: 'A55', description: 'Matches brand and model' })
   @IsOptional()

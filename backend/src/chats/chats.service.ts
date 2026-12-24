@@ -13,7 +13,7 @@ import { KEY_SHAPE } from '../storage/file-key';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
 
 /** The gateway registers itself here, so REST sends reach the socket room without a circular import. */
-type MessagePublisher = (chatId: string, payload: { message: unknown }) => void;
+type MessagePublisher = (chatId: string, payload: { message?: unknown; messageDeleted?: unknown; read?: unknown; delivered?: unknown }) => void;
 
 @Injectable()
 export class ChatsService {
@@ -57,6 +57,11 @@ export class ChatsService {
     this.publisher = publisher;
   }
 
+  /** Another producer (support) putting a message into a chat room, so it lands like a chat message. */
+  publish(chatId: string, payload: { message?: unknown }): void {
+    this.publisher?.(chatId, payload);
+  }
+
   async getForUser(chatId: string, userId: string) {
     const chat = await this.chats.findById(chatId);
     if (!chat) throw notFound('CHAT_NOT_FOUND', 'No chat with this id');
@@ -76,15 +81,19 @@ export class ChatsService {
 
   async listForUser(userId: string) {
     const chats = await this.chats
-      .find({ participants: userId })
+      .find({ participants: userId, hiddenFor: { $ne: userId } })
       .sort({ lastMessageAt: -1, createdAt: -1 })
       .limit(100)
       .populate('participants', 'name role')
       .populate('request')
       .populate('post', 'brand model price currency status')
       .lean();
-    const unread = await this.unreadByChat(userId, chats.map((chat) => String((chat as any)._id)));
-    const serialized = chats.map((chat) =>
+    // Pinned threads first, then the rest by activity. Done here so every client agrees.
+    const pinned = (chats as any[]).filter((chat) => (chat.pinnedBy ?? []).some((id: any) => String(id) === String(userId)));
+    const rest = (chats as any[]).filter((chat) => !pinned.includes(chat));
+    const ordered = [...pinned, ...rest];
+    const unread = await this.unreadByChat(userId, ordered.map((chat) => String(chat._id)));
+    const serialized = ordered.map((chat) =>
       serializeChat(chat, {
         viewerId: userId,
         unreadCount: unread.get(String((chat as any)._id)) ?? 0,
@@ -121,7 +130,13 @@ export class ChatsService {
     const markByChat = new Map((marks as any[]).map((mark) => [String(mark.chat), mark.lastReadAt]));
 
     const rows = await this.messages.aggregate([
-      { $match: { chat: { $in: ids }, sender: { $ne: new Types.ObjectId(userId) } } },
+      {
+        $match: {
+          chat: { $in: ids },
+          sender: { $ne: new Types.ObjectId(userId) },
+          deletedFor: { $ne: new Types.ObjectId(userId) },
+        },
+      },
       { $group: { _id: '$chat', lastAt: { $max: '$createdAt' } } },
     ]);
     const lastByChat = new Map((rows as any[]).map((row) => [String(row._id), row.lastAt]));
@@ -133,6 +148,7 @@ export class ChatsService {
       const filter: Record<string, unknown> = {
         chat: chatId,
         sender: { $ne: new Types.ObjectId(userId) },
+        deletedFor: { $ne: new Types.ObjectId(userId) },
       };
       if (mark) {
         if (!(new Date(last) > new Date(mark))) continue;
@@ -147,17 +163,48 @@ export class ChatsService {
   /** Screen 06: opening a chat clears its badge. */
   async markRead(userId: string, chatId: string) {
     await this.getForUser(chatId, userId);
+    const at = new Date();
     await this.reads.updateOne(
       { chat: new Types.ObjectId(chatId), user: new Types.ObjectId(userId) },
-      { $set: { lastReadAt: new Date() }, $setOnInsert: { chat: chatId, user: userId } },
+      { $set: { lastReadAt: at }, $setOnInsert: { chat: chatId, user: userId } },
       { upsert: true },
     );
+
+    // Read means read everywhere: the other side's messages are stamped so his ticks turn blue,
+    // and the alerts this chat left in the badge are cleared.
+    await this.messages.updateMany(
+      { chat: new Types.ObjectId(chatId), sender: { $ne: new Types.ObjectId(userId) }, readAt: null },
+      { $set: { readAt: at, deliveredAt: at } },
+    );
+    await this.notifications.markChatRead(userId, chatId);
+
+    // The sender hears about it while he is looking at the thread.
+    this.publisher?.(String(chatId), { read: { chatId: String(chatId), by: String(userId), at } });
     return { chatId, unreadCount: 0 };
+  }
+
+  /**
+   * The other side has the thread open, so his messages reached a device. This is called when the
+   * recipient joins the chat's room, and never when the server merely stored a message: stored is
+   * sent, and sent is one tick.
+   */
+  async markDelivered(userId: string, chatId: string) {
+    const at = new Date();
+    const result = await this.messages.updateMany(
+      { chat: new Types.ObjectId(chatId), sender: { $ne: new Types.ObjectId(userId) }, deliveredAt: null },
+      { $set: { deliveredAt: at } },
+    );
+    if ((result.modifiedCount ?? 0) > 0) {
+      this.publisher?.(String(chatId), { delivered: { chatId: String(chatId), by: String(userId), at } });
+    }
+    return { chatId, delivered: result.modifiedCount ?? 0 };
   }
 
   async history(userId: string, chatId: string, query: { limit: number; before?: string }) {
     const chat = await this.getForUser(chatId, userId);
-    const filter: Record<string, unknown> = { chat: chat._id };
+    // What he removed for himself is simply not his thread any more; what was removed for
+    // both stays in place as a marker, so the conversation still reads in order.
+    const filter: Record<string, unknown> = { chat: chat._id, deletedFor: { $ne: userId } };
 
     if (query.before) {
       const cursor = await this.messages.findOne({ _id: query.before, chat: chat._id }).lean();
@@ -233,6 +280,8 @@ export class ChatsService {
       replyTo,
     });
 
+    // Writing in a chat he had taken off his list puts it back, for him and for the other side.
+    chat.hiddenFor = [];
     chat.lastMessageAt = (message as any).createdAt ?? new Date();
     // A marker, not a sentence: the app turns it into the reader's own language.
     const firstAttachment = attachments[0];
@@ -258,11 +307,13 @@ export class ChatsService {
     const other = (chat.participants ?? []).find(
       (participant: any) => String(participant) !== String(senderId),
     );
-    if (other) {
+    const muted = (chat.mutedBy ?? []).some((id: any) => String(id) === String(other));
+    if (other && !muted) {
       await this.notifications.chatReply({
         recipientId: String(other),
         chatId: String(chat._id),
         preview: text || 'بعتهالك صورة',
+        pinned: (chat.pinnedBy ?? []).some((id: any) => String(id) === String(other)),
       });
     }
     return { chat, message, payload };
@@ -272,6 +323,119 @@ export class ChatsService {
    * The pre-deal chat: opening a market post's "كلّمه" gives one thread per person per
    * post, so tapping twice lands in the same conversation. No request, no offer yet.
    */
+  /**
+   * Take a chat off his own list. His side only: the other person keeps their copy, their
+   * unread badge and their history untouched. It comes back to both of them if anyone writes
+   * in it again, which is what makes this safe to offer without a "restore" screen.
+   */
+  async hideForUser(userId: string, chatId: string) {
+    const chat = await this.getForUser(chatId, userId);
+    await this.chats.updateOne({ _id: chat._id }, { $addToSet: { hiddenFor: new Types.ObjectId(userId) } });
+    // His own badge for it must not keep counting a chat he no longer sees.
+    await this.markRead(userId, chatId);
+    return { chatId: String(chat._id), hidden: true };
+  }
+
+  /** Pin a chat to the top of his list, or unpin it. His side only. */
+  async setPinned(userId: string, chatId: string, pinned: boolean) {
+    const chat = await this.getForUser(chatId, userId);
+    await this.chats.updateOne(
+      { _id: chat._id },
+      pinned ? { $addToSet: { pinnedBy: new Types.ObjectId(userId) } } : { $pull: { pinnedBy: new Types.ObjectId(userId) } },
+    );
+    return { chatId: String(chat._id), pinned };
+  }
+
+  /** Mute a chat: the message still arrives, but no alert is written for it. His side only. */
+  async setMuted(userId: string, chatId: string, muted: boolean) {
+    const chat = await this.getForUser(chatId, userId);
+    await this.chats.updateOne(
+      { _id: chat._id },
+      muted ? { $addToSet: { mutedBy: new Types.ObjectId(userId) } } : { $pull: { mutedBy: new Types.ObjectId(userId) } },
+    );
+    return { chatId: String(chat._id), muted };
+  }
+
+  /**
+   * Delete one of his own messages.
+   *
+   * `forEveryone` is the one switch the two possible answers share: false removes it from his
+   * copy only, true clears it for both and leaves a marker in the thread. Only the sender may
+   * delete, and only a message that is still there.
+   */
+  async deleteMessage(
+    userId: string,
+    chatId: string,
+    messageId: string,
+    options: { forEveryone?: boolean } = {},
+  ) {
+    const chat = await this.getForUser(chatId, userId);
+    const message = await this.messages.findOne({ _id: messageId, chat: chat._id });
+    if (!message) throw notFound('MESSAGE_NOT_FOUND', 'No message with this id in this chat');
+    // His own message goes for both sides. Someone else's is only ever hidden from his own
+    // view: their copy is theirs, and this does not reach into it.
+    const mine = String(message.sender) === String(userId);
+    const forEveryone = mine && options.forEveryone !== false;
+    const removedKeys: string[] = [];
+    if (!mine) {
+      if (!message.deletedFor.some((id) => String(id) === String(userId))) {
+        message.deletedFor.push(new Types.ObjectId(userId));
+      }
+    } else if (forEveryone) {
+      // The files go with the message: nobody can read them any more, so keeping the bytes
+      // would be a copy of something that was deleted.
+      removedKeys.push(...(message.attachments ?? []).map((attachment) => attachment.key));
+      message.deletedForEveryone = true;
+      message.deletedAt = new Date();
+      message.body = '';
+      message.attachments = [];
+    } else {
+      if (!message.deletedFor.some((id) => String(id) === String(userId))) {
+        message.deletedFor.push(new Types.ObjectId(userId));
+      }
+    }
+    await message.save();
+
+    // The list preview must not keep reading out a message that is gone.
+    // The list line must not keep reading out a message that is gone.
+    await this.refreshPreview(chat._id);
+    // Only after the row is saved: a failed save must not leave a message pointing at nothing.
+    for (const key of removedKeys) {
+      await this.storage.remove(key).catch(() => undefined);
+    }
+
+    const payload = {
+      chatId: String(chat._id),
+      messageId: String(message._id),
+      forEveryone,
+      by: String(userId),
+    };
+    // A hide of someone else's message is his own business; only a delete that changes the
+    // other side's thread is sent to the room.
+    if (forEveryone) this.publisher?.(String(chat._id), { messageDeleted: payload });
+    return { deleted: true, ...payload };
+  }
+
+  /** Recompute the list line from the newest message the two of them can still see. */
+  private async refreshPreview(chatId: Types.ObjectId) {
+    const chat = await this.chats.findById(chatId);
+    if (!chat) return;
+    const latest = await this.messages
+      .findOne({ chat: chatId, deletedForEveryone: false })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
+    chat.lastMessageAt = latest ? (latest as any).createdAt ?? null : null;
+    const first = (latest as any)?.attachments?.[0];
+    chat.lastMessagePreview = latest
+      ? (latest as any).body
+        ? String((latest as any).body).slice(0, 140)
+        : first && String(first.mimeType).startsWith('audio/')
+          ? '[voice]'
+          : '[image]'
+      : null;
+    await chat.save();
+  }
+
   async openForPost(userId: string, post: any) {
     const ownerId = String(post.merchant?._id ?? post.merchant);
     if (ownerId === String(userId)) {
@@ -302,6 +466,29 @@ export class ChatsService {
       .populate('participants', 'name role')
       .populate('post', 'brand model price currency status')
       .lean();
+    return { chat: serializeChat(chat, { viewerId: userId }), created: true };
+  }
+
+  /**
+   * A chat with one person, with no post and no request behind it: the contacts case.
+   * One thread per pair, so opening the same contact twice lands in the same conversation.
+   * Both sides are checked to be approved merchants by the caller.
+   */
+  async openWith(userId: string, otherId: string) {
+    if (String(userId) === String(otherId)) {
+      throw badRequest('CANNOT_CHAT_WITH_YOURSELF', 'ده حسابك إنت، مش هتكلم نفسك');
+    }
+    const existing = await this.chats
+      .findOne({ participants: { $all: [userId, otherId], $size: 2 } })
+      .sort({ lastMessageAt: -1 });
+    if (existing) {
+      const chat = await this.chats.findById(existing._id).populate('participants', 'name role').lean();
+      return { chat: serializeChat(chat, { viewerId: userId }), created: false };
+    }
+    const created = await this.chats.create({
+      participants: [new Types.ObjectId(userId), new Types.ObjectId(otherId)],
+    });
+    const chat = await this.chats.findById(created._id).populate('participants', 'name role').lean();
     return { chat: serializeChat(chat, { viewerId: userId }), created: true };
   }
 

@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { FeedService } from './feed.service';
@@ -11,13 +13,32 @@ import {
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
+import { AppConfig } from '../config/app-config';
+import { Base64UploadBody, decodeBase64Upload } from '../storage/base64-upload';
+import { UploadedImage } from '../storage/image';
 
 @ApiTags('Admin · announcements')
 @ApiBearerAuth()
 @Controller('admin/announcements')
 @Permissions('announcements')
 export class AdminAnnouncementsController {
-  constructor(private readonly feed: FeedService) {}
+  constructor(
+    private readonly feed: FeedService,
+    private readonly config: AppConfig,
+  ) {}
+
+  @Post('cover')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @ApiOperation({
+    summary: 'Upload a cover image for an announcement',
+    description:
+      'Multipart "file" or JSON {data (base64), mimeType, name}. Stored as WebP under cover/; send the returned ' +
+      'key as coverKey when writing or editing the announcement. Readable by any signed-in account.',
+  })
+  cover(@CurrentUser() user: AuthUser, @UploadedFile() file?: UploadedImage, @Body() body?: Base64UploadBody) {
+    const input = file ?? decodeBase64Upload(body, this.config.storage.maxUploadBytes);
+    return this.feed.uploadCover(user.id, input.buffer, input.mimetype);
+  }
 
   @Post()
   @ApiOperation({

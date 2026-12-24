@@ -27,6 +27,8 @@ const CATEGORY_OF: Record<NotificationType, NotificationCategory> = {
   mention: 'mentions',
   support_reply: 'messages',
   daily_digest: 'prices',
+  // A market post about something he follows sits with the price alerts: same switch, same chip.
+  market_post: 'prices',
 };
 
 export function serializeNotification(notification: any) {
@@ -37,6 +39,7 @@ export function serializeNotification(notification: any) {
     title: notification.title,
     body: notification.body ?? '',
     data: notification.data ?? {},
+    followed: Boolean(notification.followed),
     read: Boolean(notification.readAt),
     readAt: notification.readAt ?? null,
     createdAt: notification.createdAt,
@@ -96,9 +99,16 @@ export class NotificationsService {
     title: string;
     body?: string;
     data?: Record<string, unknown>;
+    /** Overrides the type's default: a message only counts as followed in a pinned chat. */
+    followed?: boolean;
   }) {
     const recipient = String(input.recipient);
     const category = CATEGORY_OF[input.type];
+    // A price alert only exists for something he follows, and an offer on a request only exists
+    // for the person who posted it; everything else is decided by the caller.
+    const byType =
+      input.type === 'price_change' || input.type === 'offer_on_request' || input.type === 'market_post';
+    const followed = input.followed ?? byType;
     const created = await this.notifications.create({
       recipient: new Types.ObjectId(recipient),
       type: input.type,
@@ -106,6 +116,7 @@ export class NotificationsService {
       title: input.title.slice(0, 200),
       body: (input.body ?? '').slice(0, 500),
       data: input.data ?? {},
+      followed,
       readAt: null,
     });
 
@@ -117,6 +128,18 @@ export class NotificationsService {
   }
 
   /** The same notification for several people, one row each. */
+  /**
+   * The chat was opened: its alerts are read. Without this the tab badge kept counting messages
+   * he had already seen, because the badge counts unread notification rows, not unread messages.
+   */
+  async markChatRead(recipientId: string, chatId: string) {
+    const result = await this.notifications.updateMany(
+      { recipient: new Types.ObjectId(recipientId), type: 'chat_reply', 'data.chatId': chatId, readAt: null },
+      { $set: { readAt: new Date() } },
+    );
+    return result.modifiedCount ?? 0;
+  }
+
   async notifyMany(
     recipients: (string | Types.ObjectId)[],
     input: { type: NotificationType; title: string; body?: string; data?: Record<string, unknown> },
@@ -229,9 +252,11 @@ export class NotificationsService {
   }
 
   /**
-   * A distributor moved a price down: tell the merchants who follow that model or its
-   * brand, honouring each model's own threshold and its paused switch. A rise is not
-   * an alert the design asks for, so it stays quiet.
+   * A price appeared or moved: tell the merchants who follow that model or its brand, honouring
+   * each model's own threshold and its paused switch. Every real change alerts - up and down -
+   * because a merchant buying stock needs to know both ways; only re-saving the same number is
+   * not a change and stays quiet. The copy says which way it went: «نزل», «زاد», or «بقى» for the
+   * first price a source ever gives a model, which used to be dropped on the floor entirely.
    */
   async priceMoved(input: {
     phoneModelId: string;
@@ -240,8 +265,11 @@ export class NotificationsService {
     currency?: string;
     exceptUserId?: string;
   }) {
-    if (input.previousPrice === null || input.price >= input.previousPrice) return [];
-    const drop = input.previousPrice - input.price;
+    const first = input.previousPrice === null;
+    const change = first ? 0 : input.price - (input.previousPrice as number);
+    if (!first && change === 0) return [];
+    // A threshold is "tell me when it moves at least this much", so a rise counts like a fall.
+    const move = Math.abs(change);
 
     const model = await this.catalog.findById(input.phoneModelId).lean();
     if (!model) return [];
@@ -257,24 +285,33 @@ export class NotificationsService {
     const recipients = new Set<string>();
     for (const follow of modelFollows as any[]) {
       const threshold = follow.alertThreshold ?? null;
-      if (threshold === null || drop >= threshold) recipients.add(String(follow.merchant));
+      if (threshold === null || move >= threshold) recipients.add(String(follow.merchant));
     }
     for (const follow of brandFollows as any[]) recipients.add(String(follow.merchant));
     if (input.exceptUserId) recipients.delete(String(input.exceptUserId));
     if (!recipients.size) return [];
 
     const currency = input.currency ?? 'EGP';
+    const what = `${modelDoc.brand} ${modelDoc.modelName}`;
     return this.notifyMany([...recipients], {
       type: 'price_change',
-      title: `سعر ${modelDoc.brand} ${modelDoc.modelName} نزل ${drop} ج.م`,
-      body: `بقى ${input.price} ${currency} بدل ${input.previousPrice} ${currency} في السوق`,
+      title: first
+        ? `سعر ${what} بقى ${input.price} ج.م`
+        : change < 0
+          ? `سعر ${what} نزل ${move} ج.م`
+          : `سعر ${what} زاد ${move} ج.م`,
+      body: first
+        ? `أول سعر بينزل للسوق: ${input.price} ${currency}`
+        : `بقى ${input.price} ${currency} بدل ${input.previousPrice} ${currency} في السوق`,
       data: {
         phoneModelId: input.phoneModelId,
         brand: modelDoc.brand,
         model: modelDoc.modelName,
         price: input.price,
         previousPrice: input.previousPrice,
-        delta: -drop,
+        delta: change,
+        direction: first ? 'first' : change < 0 ? 'down' : 'up',
+        firstPrice: first,
       },
     });
   }
@@ -341,13 +378,15 @@ export class NotificationsService {
   }
 
   /** A message in a deal chat. */
-  async chatReply(input: { recipientId: string; chatId: string; preview: string }) {
+  async chatReply(input: { recipientId: string; chatId: string; preview: string; pinned?: boolean }) {
     return this.notify({
       recipient: input.recipientId,
       type: 'chat_reply',
       title: 'وصلتك رسالة جديدة',
       body: input.preview.slice(0, 120),
       data: { chatId: input.chatId },
+      // A pinned chat is the one he chose to keep on top, so its messages get his sound.
+      followed: input.pinned === true,
     });
   }
 }

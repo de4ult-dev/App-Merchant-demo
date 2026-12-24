@@ -1,6 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 
+import { mobileHashOf } from '../common/mobile-hash';
+
 import {
   ADMIN_PERMISSIONS,
   AdminPermission,
@@ -18,6 +20,14 @@ export class User {
   /** The login identity. Stored normalised as +<country><number>. */
   @Prop({ type: String, required: true, unique: true, trim: true, maxlength: 20 })
   mobile: string;
+
+  /**
+   * The number hashed with the app's contacts pepper (common/mobile-hash.ts). It is what a
+   * phone's contact list is matched against, so the server never has to compare numbers it
+   * was not given. Recomputed whenever the number changes.
+   */
+  @Prop({ type: String, default: null, index: true })
+  mobileHash: string | null;
 
   @Prop({ type: String, trim: true, lowercase: true, maxlength: 160, default: null })
   email: string | null;
@@ -38,3 +48,10 @@ export class User {
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
+
+UserSchema.pre('save', function (next) {
+  if (this.isModified('mobile') || !this.mobileHash) {
+    this.mobileHash = mobileHashOf(this.mobile);
+  }
+  next();
+});

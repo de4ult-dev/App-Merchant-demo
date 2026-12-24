@@ -6,6 +6,7 @@ import { AppModule } from './app.module';
 import { AppConfig } from './config/app-config';
 import { configureApp } from './bootstrap';
 import { EnsureSuperAdmin } from './seed/ensure-super-admin';
+import { EnsureMobileHashes } from './seed/ensure-mobile-hashes';
 
 async function bootstrap() {
   // A photo can also arrive as base64 JSON (a phone that cannot build a multipart body), and base64
@@ -17,6 +18,7 @@ async function bootstrap() {
   configureApp(app, config);
 
   await app.get(EnsureSuperAdmin).run();
+  await app.get(EnsureMobileHashes).run();
   await app.listen(config.port);
 
   const logger = new Logger('Server');

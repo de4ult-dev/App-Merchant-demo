@@ -12,7 +12,7 @@ export interface DemoAdmin {
 }
 
 export const DEMO_ADMINS: DemoAdmin[] = [
-  { mobile: '+201500000001', name: 'سلمى عبد الرحمن', permissions: ['merchant_reviews', 'support'] },
+  { mobile: '+201500000001', name: 'سلمى عبد الرحمن', permissions: ['merchant_reviews'] },
   { mobile: '+201500000002', name: 'حسام الشاذلي', permissions: ['prices'] },
 ];
 
