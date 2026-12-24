@@ -79,7 +79,7 @@ const ar = {
     soldStamp: "اتباع", markSold: "علّم إن العرض اتباع",
     roomTitle: "الروم", roomOnline: "{{n}} تاجر فاتحين دلوقتي",
     roomOnline_one: "تاجر واحد فاتح دلوقتي", roomOnline_two: "تاجرين فاتحين دلوقتي",
-    roomOnline_few: "{{n}} تجار فاتحين دلوقتي", roomOnline_many: "{{n}} تاجر فاتحين دلوقتي", roomOnline_other: "{{n}} تاجر فاتحين دلوقتي", roomAll: "كل العروض", roomSale: "عروض البيع", roomWanted: "عروض الشراء", postOffer: "نزّل عرض", privateChat: "كلّمه خاص", replyInRoom: "رد في الروم", todayPrice: "سعر النهارده",     room: "الروم", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
+    roomOnline_few: "{{n}} تجار فاتحين دلوقتي", roomOnline_many: "{{n}} تاجر فاتحين دلوقتي", roomOnline_other: "{{n}} تاجر فاتحين دلوقتي", roomAll: "الشات", roomSale: "عروض البيع", roomWanted: "عروض الشراء", postOffer: "نزّل عرض", privateChat: "كلّمه خاص", replyInRoom: "رد في الروم", todayPrice: "سعر النهارده",     room: "الروم", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
     composer: "اكتب رسالة للسوق…", replyPrivately: "رد على انفراد", close: "اقفل العرض", mine: "عرضك",
     sold: "اتباع", closed: "اتقفل", merchant: "تاجر", today: "النهارده", older: "رسايل أقدم", replyingTo: "رد على {{name}}",
     each: "للقطعة", upTo: "حتى", pcs: "{{n}} قطعة", locked: "السوق للتجار الموثّقين بس",

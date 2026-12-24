@@ -80,7 +80,7 @@ const en: Strings = {
   market: {
     soldStamp: "Sold", markSold: "Mark this offer as sold",
     roomTitle: "Room", roomOnline: "{{n}} merchants open now",
-    roomOnline_one: "1 merchant open now", roomOnline_two: "{{n}} merchants open now", roomOnline_few: "{{n}} merchants open now", roomOnline_many: "{{n}} merchants open now", roomOnline_other: "{{n}} merchants open now", roomAll: "All offers", roomSale: "For sale", roomWanted: "Wanted", postOffer: "Post an offer", privateChat: "Message", replyInRoom: "Reply in room", todayPrice: "Today's price",     room: "Room", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
+    roomOnline_one: "1 merchant open now", roomOnline_two: "{{n}} merchants open now", roomOnline_few: "{{n}} merchants open now", roomOnline_many: "{{n}} merchants open now", roomOnline_other: "{{n}} merchants open now", roomAll: "Chat", roomSale: "For sale", roomWanted: "Wanted", postOffer: "Post an offer", privateChat: "Message", replyInRoom: "Reply in room", todayPrice: "Today's price",     room: "Room", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
     composer: "Write to the market…", replyPrivately: "Reply privately", close: "Close offer", mine: "Your offer",
     sold: "Sold", closed: "Closed", merchant: "Merchant", today: "Today", older: "Older messages", replyingTo: "Replying to {{name}}",
     each: "each", upTo: "up to", pcs: "{{n}} pcs", locked: "The market is for verified merchants only",
