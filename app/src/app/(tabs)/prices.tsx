@@ -120,16 +120,17 @@ export default function Prices() {
         )}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row", direction: rtl ? "rtl" : "ltr" }}>
-        <Chip label={t("prices.all")} on={!brand} onPress={() => setBrand(undefined)} />
-        {(brands.data ?? []).map((b) => <Chip key={b} label={b} on={brand === b} onPress={() => setBrand(b)} />)}
-      </ScrollView>
-
-      {/* Each counter filters the list in place; tapping the one that is already on clears it. */}
-      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", gap: 8 }}>
-        <Counter label={t("prices.changed")} value={moves.changed} on={move === "changed"} onPress={() => setMove(move === "changed" ? "all" : "changed")} rtl={rtl} />
-        <Counter label={t("prices.up")} value={moves.up} tone="up" on={move === "up"} onPress={() => setMove(move === "up" ? "all" : "up")} rtl={rtl} />
-        <Counter label={t("prices.down")} value={moves.down} tone="down" on={move === "down"} onPress={() => setMove(move === "down" ? "all" : "down")} rtl={rtl} />
+      {/* The day's two moves open the row as icon-only counters, then the chips: «اتغيّر» narrows to
+          everything that moved, «كل الموبيلات» and the brands do what they always did. */}
+      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", gap: 8 }}>
+        <ArrowCount name="arrow-up" value={moves.up} tone="up" on={move === "up"} onPress={() => setMove(move === "up" ? "all" : "up")} />
+        <ArrowCount name="arrow-down" value={moves.down} tone="down" on={move === "down"} onPress={() => setMove(move === "down" ? "all" : "down")} />
+        <View style={{ width: 1, height: 18, backgroundColor: v2.color.primaryTile }} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, flexDirection: "row", direction: rtl ? "rtl" : "ltr" }}>
+          <Chip label={t("prices.all")} on={!brand} onPress={() => setBrand(undefined)} />
+          <Chip label={t("prices.changed")} on={move === "changed"} onPress={() => setMove(move === "changed" ? "all" : "changed")} />
+          {(brands.data ?? []).map((b) => <Chip key={b} label={b} on={brand === b} onPress={() => setBrand(b)} />)}
+        </ScrollView>
       </View>
     </View>
   );
@@ -265,28 +266,25 @@ function PriceCard({ row, lang, followed, delta }: { row: MarketPrice; lang: "ar
   );
 }
 
-/** One of the three counters: a tile on the header, white while it is the active filter. */
-function Counter({ label, value, tone, on, onPress, rtl }: { label: string; value: number; tone?: "up" | "down"; on: boolean; onPress: () => void; rtl: boolean }) {
-  const ink = on
-    ? tone === "up" ? v2.color.danger : tone === "down" ? v2.color.downInk : v2.color.ink
-    : tone === "up" ? v2.color.accent : tone === "down" ? v2.color.badgeInk : v2.color.card;
+/** One of the day's two moves: a drawn arrow and its count, no words. White while it is the filter. */
+function ArrowCount({ name, value, tone, on, onPress }: { name: "arrow-up" | "arrow-down"; value: number; tone: "up" | "down"; on: boolean; onPress: () => void }) {
+  const ink = tone === "up" ? v2.color.accent : v2.color.badgeInk;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       style={{
-        flex: 1,
-        height: 40,
-        borderRadius: v2.radius.input,
-        alignItems: "center",
+        height: 34,
+        paddingHorizontal: 10,
         justifyContent: "center",
+        borderRadius: v2.radius.pill,
         backgroundColor: on ? v2.color.card : v2.color.primaryTile,
       }}
     >
-      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "baseline", gap: 6 }}>
-        <Txt v="caption" weight={500} style={{ color: on ? v2.color.muted : v2.color.card }}>{label}</Txt>
-        <Txt v="caption" weight={600} ltr style={{ color: ink }}>{String(value)}</Txt>
+      <View style={{ flexDirection: "row", direction: "ltr", alignItems: "center", gap: 3 }}>
+        <Icon name={name} size={13} tint={ink} strokeWidth={2.8} />
+        <Txt v="caption" weight={600} ltr style={{ color: ink, fontSize: 12, lineHeight: 18 }}>{String(value)}</Txt>
       </View>
     </Pressable>
   );
