@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { push, replace, back } from "../../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
@@ -14,7 +14,7 @@ import { contactNameFor, loadContactMap } from "../../features/contacts/store";
 import type { ChatMessage, ClosePost } from "../../api/types";
 import { PhotoEditor } from "../../features/chat/PhotoEditor";
 import { SoldButton } from "../../features/market/PostCard";
-import { Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
+import { useKeyboardLift,  Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
 import { isToday, isYesterday, money } from "../../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/socket";
 import { useAuth } from "../../state/auth";
@@ -405,7 +405,16 @@ export default function ChatScreen() {
   };
 
   // Tapping a quote goes to the message it answers, and flashes it so the eye finds it.
+  const kbLift = useKeyboardLift();
   const listRef = useRef<FlatList<Row>>(null);
+  // The list is inverted, so the newest message is offset 0: when the keyboard opens the timeline
+  // goes back down to it instead of sitting behind the composer.
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    });
+    return () => show.remove();
+  }, []);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -431,7 +440,7 @@ export default function ChatScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: v2.color.sunken }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: v2.color.sunken , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
       <View style={{ backgroundColor: v2.color.card, paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: v2.color.border }}>
         <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60 }}>
           {(rtl

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
 import { back, push, replace } from "../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
@@ -13,7 +13,7 @@ import { group, legal, market, PickedImage, uploads } from "../api/endpoints";
 import { preparePhoto, readBase64 } from "../lib/media";
 import type { GroupMessage, MarketPost } from "../api/types";
 import { PhotoEditor } from "../features/chat/PhotoEditor";
-import { Bubble, Composer, DayDivider, makeQuote } from "../features/chat/ui";
+import { useKeyboardLift,  Bubble, Composer, DayDivider, makeQuote } from "../features/chat/ui";
 import { ComingSoon } from "../features/ComingSoon";
 import { openPostChat, useShareQueue } from "../features/market/actions";
 import { RoomOfferCard } from "../features/market/PostCard";
@@ -284,7 +284,16 @@ function Room() {
   ];
   const canGoBack = () => router.canGoBack();
   // Tapping a quote in the room goes to the message it answers, and flashes it.
+  const kbLift = useKeyboardLift();
   const listRef = useRef<FlatList<Item>>(null);
+  // The list is inverted, so the newest message is offset 0: when the keyboard opens the timeline
+  // goes back down to it instead of sitting behind the composer.
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    });
+    return () => show.remove();
+  }, []);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -309,7 +318,7 @@ function Room() {
     [items],
   );
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
       {/* RoomHeader: white, the room's name with how many merchants are in it right now, and the
           way into the offers search. The chips under it read the timeline; the frame draws no
           overflow menu, so the rules keep the entry the first-visit push gives them until he picks
@@ -436,10 +445,9 @@ function Room() {
 
       <Composer
         variant="room"
-        actionLabel={t("market.postOffer")}
         placeholder={t("market.composer")}
         onSend={send}
-        onAttach={() => setAttachOpen(true)}
+        onPlus={() => setAttachOpen(true)}
         onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
         onTyping={() => {
           // The moment he writes, the offers-only view steps aside for the room he is writing in.

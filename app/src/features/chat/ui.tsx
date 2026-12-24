@@ -1,7 +1,7 @@
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { Image } from "expo-image";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, TextInput, View } from "react-native";
+import { ActivityIndicator, Animated, Dimensions, Keyboard, Modal, PanResponder, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react-native";
@@ -436,20 +436,48 @@ export function VoiceNote({ url, mine, onLongPress }: { url: string; mine: boole
 const EMOJIS = ["\u{1F44D}", "\u{1F64F}", "\u2705", "\u{1F525}", "\u{1F60A}", "\u{1F60D}", "\u{1F91D}", "\u{1F4E6}", "\u{1F4B0}", "\u2764\uFE0F"];
 
 /** WhatsApp-like composer: attach, text, send. A reply shows above it. */
+/**
+ * The lift the composer needs when the phone does not resize the window for the keyboard.
+ *
+ * A build set to adjustResize shrinks the window itself, and then this stays at zero so the two do
+ * not fight and the composer does not rise twice. A build that pans, or does nothing - which is the
+ * APK he is holding today, because the native setting only lands in a new build - leaves the
+ * composer behind the keyboard, and this moves it up by the keyboard's own height instead.
+ */
+export function useKeyboardLift() {
+  const [lift, setLift] = useState(0);
+  const base = useRef(Platform.OS === "web" ? 0 : Dimensions.get("window").height);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      // Did the window already give up the keyboard's height? Then the native resize is working.
+      const now = Dimensions.get("window").height;
+      const shrunk = base.current - now > e.endCoordinates.height * 0.6;
+      setLift(shrunk ? 0 : e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      base.current = Dimensions.get("window").height;
+      setLift(0);
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return lift;
+}
+
 export function Composer({
   placeholder, onSend, onAttach, onCamera, onTyping, reply, onCancelReply, disabled, above,
   attachment, onClearAttachment, onEditAttachment, error, busy, onVoice, onError,
-  variant = "chat", actionLabel,
+  variant = "chat", onPlus,
 }: {
   placeholder: string;
   /** "room" is the market room's shape: the mic, the words, and one amber action on the far side. */
   variant?: "chat" | "room";
-  /** The word on that action, in the room. */
-  actionLabel?: string;
   onSend: (text: string) => void;
   onAttach?: () => void;
   /** Takes a photo with the camera and sends it without a trip through the gallery. */
   onCamera?: () => void;
+  /** A screen with its own sheet behind the «+» (the room lists posting an offer there too). */
+  onPlus?: () => void;
   onTyping?: () => void;
   reply?: { name: string; text: string } | null;
   onCancelReply?: () => void;
@@ -473,6 +501,8 @@ export function Composer({
   const [text, setText] = useState("");
   /** The small emoji row behind the smile in the composer. */
   const [emoji, setEmoji] = useState(false);
+  /** The «+» sheet, for a screen that has no sheet of its own. */
+  const [plus, setPlus] = useState(false);
   const lastTyping = useRef(0);
   const canSend = !!text.trim() || !!attachment;
 
@@ -558,6 +588,49 @@ export function Composer({
       {busy ? <ActivityIndicator color={v2.color.card} /> : <Icon name="send" size={20} tint={v2.color.card} />}
     </Pressable>
   );
+  // The smile sits at the reading edge in both languages, and one «+» now holds what the paperclip
+  // and the camera used to: the frame draws a single button there. A screen with its own sheet (the
+  // room, which also posts an offer from it) hands the button its handler through onPlus.
+  const smileBtn = (
+    <Pressable onPress={() => setEmoji((v) => !v)} disabled={disabled} accessibilityLabel={t("chat.emoji")} style={{ width: 36, height: 44, alignItems: "center", justifyContent: "center" }}>
+      <Icon name="smile" size={23} tint={emoji ? v2.color.primary : v2.color.subtle} />
+    </Pressable>
+  );
+  const plusBtn = onPlus || onAttach || onCamera ? (
+    <Pressable
+      onPress={() => { if (onPlus) onPlus(); else setPlus(true); }}
+      disabled={disabled || busy}
+      accessibilityRole="button"
+      accessibilityLabel={t("chat.add")}
+      style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}
+    >
+      <Icon name="plus" size={26} tint={v2.color.subtle} strokeWidth={2.2} />
+    </Pressable>
+  ) : null;
+  const plusSheet = (
+    <Modal visible={plus} transparent animationType="slide" onRequestClose={() => setPlus(false)}>
+      <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={() => setPlus(false)} />
+      <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 16, paddingBottom: Math.max(insets.bottom, 16) + 16, gap: 4, ...shadow.sheet }}>
+        <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
+        {onCamera ? (
+          <Pressable onPress={() => { setPlus(false); onCamera(); }} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 }}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: v2.color.sunken }}>
+              <Icon name="camera" size={20} tint={v2.color.ink} />
+            </View>
+            <Txt v="body">{t("attach.camera")}</Txt>
+          </Pressable>
+        ) : null}
+        {onAttach ? (
+          <Pressable onPress={() => { setPlus(false); onAttach(); }} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 }}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: v2.color.sunken }}>
+              <Icon name="image" size={20} tint={v2.color.ink} />
+            </View>
+            <Txt v="body">{t("attach.photo")}</Txt>
+          </Pressable>
+        ) : null}
+      </View>
+    </Modal>
+  );
   return (
     <View style={{ backgroundColor: variant === "room" ? v2.color.card : v2.color.sunken, paddingBottom: Math.max(insets.bottom, 8), paddingTop: 6 }}>
       {above}
@@ -613,14 +686,11 @@ export function Composer({
       {/* The composer is the same shape in both languages, exactly as the frame draws it: the
           smile and the words on one side, the two ways to add a picture on the other, and the
           voice button outside the box. Pinned left-to-right so no renderer mirrors it twice. */}
-      <View style={{ direction: "ltr", flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 8 }}>
-        {variant === "room" ? disc : null}
-        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", backgroundColor: variant === "room" ? v2.color.sunken : v2.color.card, borderRadius: v2.radius.pill, paddingHorizontal: 6, minHeight: 44 }}>
-          {variant === "chat" ? (
-            <Pressable onPress={() => setEmoji((v) => !v)} disabled={disabled} accessibilityLabel={t("chat.emoji")} style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="smile" size={20} tint={emoji ? v2.color.primary : v2.color.subtle} />
-            </Pressable>
-          ) : null}
+      <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60 }}>
+        {rtl ? disc : null}
+        <View style={{ direction: "ltr", flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", backgroundColor: variant === "room" ? v2.color.sunken : v2.color.card, borderRadius: v2.radius.pill, paddingHorizontal: 6, minHeight: 44 }}>
+          {rtl ? plusBtn : null}
+          {rtl ? null : smileBtn}
           <TextInput
             value={text}
             editable={!disabled}
@@ -635,35 +705,18 @@ export function Composer({
             placeholderTextColor={v2.color.subtle}
             multiline
             style={[
-              { flex: 1, minHeight: 44, maxHeight: 120, paddingVertical: 11, paddingHorizontal: 4, fontFamily: fontFamily[400], fontSize: 15, color: v2.color.ink, textAlign: rtl ? "right" : "left" },
+              // One line box for both languages, and padding that centres it in the 44-point pill:
+              // the icons and the words then share one axis instead of each centring on its own box.
+              { flex: 1, height: 44, minHeight: 44, maxHeight: 44, paddingVertical: 12, paddingHorizontal: 4, fontFamily: fontFamily[400], fontSize: 15, lineHeight: 20, textAlignVertical: "center", color: v2.color.ink, textAlign: rtl ? "right" : "left" },
               Platform.OS === "web" && ({ outlineStyle: "none" } as object),
             ]}
           />
-          {onAttach && variant === "chat" ? (
-            <Pressable onPress={onAttach} disabled={disabled} accessibilityLabel="attach" style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="paperclip" size={20} tint={v2.color.subtle} />
-            </Pressable>
-          ) : null}
-          {onCamera && variant === "chat" ? (
-            <Pressable onPress={onCamera} disabled={disabled || busy} accessibilityLabel={t("chat.camera")} style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="camera" size={20} tint={v2.color.subtle} />
-            </Pressable>
-          ) : null}
+          {rtl ? smileBtn : null}
+          {rtl ? null : plusBtn}
         </View>
-        {variant === "room" && onAttach ? (
-          <Pressable
-            onPress={onAttach}
-            disabled={disabled || busy}
-            accessibilityRole="button"
-            accessibilityLabel={actionLabel}
-            style={{ height: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, borderRadius: v2.radius.pill, backgroundColor: v2.color.accent }}
-          >
-            <Icon name="plus" size={18} tint={v2.color.onAccent} />
-            <Txt v="label" weight={700} style={{ color: v2.color.onAccent, fontSize: 14, lineHeight: 20 }}>{actionLabel}</Txt>
-          </Pressable>
-        ) : null}
-        {variant === "chat" ? disc : null}
+        {rtl ? null : disc}
       </View>
+      {plusSheet}
     </View>
   );
 }
