@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { back } from "../../lib/nav";
-import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { useEffect, useRef, useState, type ElementRef } from "react";
+import { Keyboard, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -27,6 +27,30 @@ import { Txt } from "../../ui/Txt";
 export default function NewPost() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  // The keyboard, in JS: this build has no resize of its own, so the sheet lifts by the height the
+  // keyboard reports. When the native resize does arrive, the window is already shorter and the
+  // lift shrinks to nothing, so the two never add up.
+  const { height: winH } = useWindowDimensions();
+  const [kb, setKb] = useState(0);
+  const tallest = useRef(winH);
+  if (winH > tallest.current) tallest.current = winH;
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (ev) => setKb(ev.endCoordinates?.height ?? 0));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKb(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  const shrunk = Math.max(0, tallest.current - winH);
+  const lift = kb > 0 ? Math.max(0, kb - shrunk) : 0;
+  const cap = kb > 0 ? Math.max(240, winH - lift - insets.top - 8) : Math.round(winH * 0.92);
+  // The field he is typing in is brought into view by the body itself, not by a wrapper that has
+  // no height to give.
+  const body = useRef<ElementRef<typeof ScrollView>>(null);
+  const yOf = useRef<Record<string, number>>({});
+  const reveal = (key: string) => {
+    const y = yOf.current[key];
+    if (y === undefined) return;
+    setTimeout(() => body.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }), 320);
+  };
   const lang = useLang();
   const rtl = lang === "ar";
   const qc = useQueryClient();
@@ -110,9 +134,11 @@ export default function NewPost() {
   );
 
   return (
-    <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(15,27,45,0.35)" }}>
+    <View style={{ flex: 1, justifyContent: "flex-end", paddingBottom: lift, backgroundColor: "rgba(15,27,45,0.35)" }}>
       <Pressable onPress={back} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 120 }} accessibilityLabel={t("common.cancel")} />
-      <View style={{ backgroundColor: v2.color.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: "92%", overflow: "hidden" }}>
+      <View style={{ backgroundColor: v2.color.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: cap, overflow: "hidden" }}>
+        {/* The head keeps its own surface: the body scrolls under it and nothing shows through. */}
+        <View style={{ backgroundColor: v2.color.card, zIndex: 1, paddingBottom: 6 }}>
         <View style={{ alignItems: "center", paddingTop: 8 }}>
           <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: v2.color.border }} />
         </View>
@@ -135,9 +161,9 @@ export default function NewPost() {
                 </Pressable>,
               ])}
         </View>
+        </View>
 
-        <KeyboardAvoidingView style={{ flexShrink: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={body} style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
             {/* بيع / شرا: the two halves of one control, the active one raised */}
             {!e ? (
               <View style={{ direction: "ltr", flexDirection: "row", backgroundColor: v2.color.sunken, borderRadius: 14, padding: 4 }}>
@@ -162,7 +188,7 @@ export default function NewPost() {
             ) : null}
 
             {/* الموديل: a field with today's price under it */}
-            <View style={{ gap: 6 }}>
+            <View style={{ gap: 6 }} onLayout={(ev) => { yOf.current.model = ev.nativeEvent.layout.y; }}>
               {label(t("newPost.model"))}
               <Pressable
                 onPress={() => { if (!e) { setPicking(true); setSearch(""); } }}
@@ -194,7 +220,7 @@ export default function NewPost() {
               ) : null}
               {picking && !model && !e ? (
                 <View style={{ gap: 8, marginTop: 4 }}>
-                  <TextField label="" value={search} onChangeText={setSearch} placeholder={t("search.ph")} autoFocus />
+                  <TextField label="" value={search} onChangeText={setSearch} placeholder={t("search.ph")} autoFocus onFocus={() => reveal("model")} />
                   {(results.data?.phoneModels ?? []).map((m) => (
                     <Pressable
                       key={m.id}
@@ -243,7 +269,7 @@ export default function NewPost() {
             </View>
 
             {/* الكمية and السعر للقطعة on one row, the stepper reading + 5 − as the frame draws it */}
-            <View style={{ direction: "ltr", flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
+            <View style={{ direction: "ltr", flexDirection: "row", alignItems: "flex-end", gap: 12 }} onLayout={(ev) => { yOf.current.price = ev.nativeEvent.layout.y; }}>
               <View style={{ flex: 1, gap: 6 }}>
                 <View style={{ alignItems: rtl ? "flex-end" : "flex-start" }}>{label(t("newPost.quantity"))}</View>
                 <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", height: 52, borderRadius: 14, borderWidth: 1.5, borderColor: v2.color.border, backgroundColor: v2.color.card, paddingHorizontal: 4 }}>
@@ -268,6 +294,7 @@ export default function NewPost() {
                       const digits = v.replace(/[^\d]/g, "").replace(/^0+(?=\d)/, "");
                       setPrice(digits ? money(Number(digits)) : "");
                     }}
+                    onFocus={() => reveal("price")}
                     keyboardType="number-pad"
                     placeholder="0"
                     placeholderTextColor={v2.color.subtle}
@@ -284,7 +311,9 @@ export default function NewPost() {
               </View>
             ) : null}
 
-            <TextField label={t("newPost.notes")} hint={t("common.optional")} value={notes} onChangeText={setNotes} placeholder={t("newPost.notesPh")} />
+            <View onLayout={(ev) => { yOf.current.notes = ev.nativeEvent.layout.y; }}>
+              <TextField label={t("newPost.notes")} hint={t("common.optional")} value={notes} onChangeText={setNotes} placeholder={t("newPost.notesPh")} onFocus={() => reveal("notes")} />
+            </View>
             {error ? <Txt v="body-sm" style={{ color: v2.color.danger }}>{error}</Txt> : null}
           </ScrollView>
 
@@ -303,7 +332,6 @@ export default function NewPost() {
             </Pressable>
             {touched && !valid ? <Txt v="caption" style={{ color: v2.color.danger, marginTop: 6, textAlign: "center" }}>{t("newPost.required")}</Txt> : null}
           </View>
-        </KeyboardAvoidingView>
       </View>
     </View>
   );
