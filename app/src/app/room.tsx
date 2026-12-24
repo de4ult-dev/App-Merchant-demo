@@ -6,6 +6,7 @@ import { back, push, replace } from "../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { markRoomSeen } from "../features/market/seen";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, apiHost, errorTag } from "../api/client";
@@ -77,6 +78,9 @@ function Room() {
   const [editing, setEditing] = useState<PickedImage | null>(null);
 
   // First visit: the market rules (screen 29) must be accepted before writing.
+  // Opening the room is what makes the offers in it seen.
+  useEffect(() => { void markRoomSeen(); }, []);
+
   useEffect(() => {
     if (rules.data && !rules.data.accepted) push("/rules");
   }, [rules.data]);

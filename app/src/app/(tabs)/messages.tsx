@@ -2,19 +2,22 @@ import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { push } from "../../lib/nav";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, FlatList, Modal, Pressable, RefreshControl, View } from "react-native";
+import { Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { chats, group, market } from "../../api/endpoints";
-import type { Chat } from "../../api/types";
+import { chats, following, group, market } from "../../api/endpoints";
+import type { Chat, MarketPost } from "../../api/types";
 import { senderColour } from "../../features/chat/ui";
 import { SoldTag } from "../../features/market/PostCard";
 import { contactNameFor, loadContactMap } from "../../features/contacts/store";
+import { readRoomSeenAt } from "../../features/market/seen";
 import { ComingSoon } from "../../features/ComingSoon";
-import { ago, clock, isToday } from "../../lib/format";
+import { ago, clock, isToday, money } from "../../lib/format";
 import { useAuth } from "../../state/auth";
 import { useLang } from "../../state/settings";
 import { colors, radius, shadow } from "../../theme";
+import { v2 } from "../../theme/v2";
 import { AppBar, Button, Chip, Screen, StateView } from "../../ui/kit";
 import { ChevronForward, Icon } from "../../ui/Icon";
 import { Txt } from "../../ui/Txt";
@@ -30,6 +33,7 @@ export default function MessagesTab() {
 function ChatList() {
   const { t } = useTranslation();
   const lang = useLang();
+  const rtl = lang === "ar";
   useEffect(() => { void loadContactMap(); }, []);
   const [unreadOnly, setUnreadOnly] = useState(false);
   /** The chat whose actions are showing, and the sheet is icons only. */
@@ -39,6 +43,23 @@ function ChatList() {
   // many offers are open right now.
   const room = useQuery({ queryKey: ["group", "info"], queryFn: group.info, refetchInterval: 60_000 });
   const openOffers = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }), refetchInterval: 60_000 });
+  // The preview inside the room card is the room's own data: the newest offers on the board, and
+  // how many of the open ones are on the models he follows.
+  const board = useQuery({ queryKey: ["market", "board-open"], queryFn: () => market.list({ type: "all", status: "open", limit: 50 }), refetchInterval: 60_000 });
+  const followed = useQuery({ queryKey: ["following"], queryFn: following.list, refetchInterval: 120_000 });
+  const myModels = new Set((followed.data?.models ?? []).map((m) => m.phoneModel.id));
+  // «New» is what he has not looked at: everything posted since he last had the room open.
+  const [seenAt, setSeenAt] = useState(0);
+  useFocusEffect(useCallback(() => { void readRoomSeenAt().then(setSeenAt); }, []));
+  const open = board.data?.posts ?? [];
+  const unseen = open.filter((post) => new Date(post.createdAt).getTime() > seenAt);
+  const mine = unseen.filter((post) => post.phoneModelId && myModels.has(post.phoneModelId));
+  // His models first, then the rest of what he has not seen; when there is nothing unseen at all,
+  // the newest offers on the board, so the strip is never an empty band.
+  const strip = mine.length ? [...mine, ...unseen.filter((post) => !mine.includes(post))] : unseen;
+  const shown = (strip.length ? strip : open).slice(0, 12);
+  const forMe = mine.length;
+  const insets = useSafeAreaInsets();
   // `q` is a new object every render; keying the callback on `refetch` keeps the
   // effect from re-running itself into a refetch loop.
   const { refetch: refetchChats } = q;
@@ -65,12 +86,30 @@ function ChatList() {
     .filter((c) => !unreadOnly || c.unreadCount > 0);
 
   return (
-    <Screen bg="surface">
-      <AppBar title={t("chats.title")} onBack={false} />
-      {/* The marketplace thread, pinned above the private chats and drawn as what it is: the
-          room every merchant is in, not a conversation with one person. */}
-      <MarketplaceRow members={room.data?.group.memberCount} offers={openOffers.data?.total} />
-      <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
+    <Screen bg="surface" top={false}>
+      {/* The head runs from under the status bar down past the room card, so the room reads as
+          something that lives above his conversations rather than another row in them. */}
+      <View style={{ backgroundColor: v2.color.primary, paddingTop: insets.top + 8, paddingBottom: 20 }}>
+        <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", paddingHorizontal: 18, height: 44 }}>
+          <Pressable onPress={() => push("/contacts")} accessibilityRole="button" accessibilityLabel={t("contacts.title")} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="search" size={22} color="on-primary" />
+          </Pressable>
+          <View style={{ flex: 1 }} />
+          <Txt v="title" weight={700} color="on-primary" style={{ fontSize: 21 }}>{t("chats.header")}</Txt>
+        </View>
+        <RoomPreview
+          online={room.data?.group.onlineCount}
+          offers={shown}
+          forMe={forMe}
+          onOpen={() => push("/room")}
+        />
+      </View>
+      {/* The page turns white under the head, and his conversations carry on from there. */}
+      <View style={{ flex: 1, backgroundColor: v2.color.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, marginTop: -16, paddingTop: 16 }}>
+      {/* The heading leads the row in whichever direction the language reads: right in Arabic, so
+          it cannot end up behind the chips. */}
+      <View style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 10 }}>
+        <Txt v="label" weight={700} style={{ flex: 1, color: v2.color.ink, fontSize: 17, textAlign: rtl ? "right" : "left" }}>{t("chats.heading")}</Txt>
         <Chip label={t("chats.all")} on={!unreadOnly} onPress={() => setUnreadOnly(false)} />
         <Chip label={t("chats.unread")} on={unreadOnly} count={q.data?.unreadTotal || undefined} onPress={() => setUnreadOnly(true)} />
       </View>
@@ -81,6 +120,7 @@ function ChatList() {
         ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : <NoChats />}
         renderItem={({ item }) => <Row chat={item} lang={lang} onLongPress={() => setSheetFor(item)} />}
       />
+      </View>
       <ChatActions
         chat={sheetFor}
         onClose={() => setSheetFor(null)}
@@ -108,38 +148,92 @@ function ChatList() {
 }
 
 /**
- * The market room as the first conversation in the list: a filled card in the app's own colour
- * with the marketplace mark, so it cannot be mistaken for a thread with one merchant.
+ * The room, previewed from outside: who is in it now, the offers on the board as a strip he can
+ * swipe, and how many of the open ones are on the models he follows. Everything on it is read,
+ * never invented - the room itself is the only place anything is posted.
  */
-function MarketplaceRow({ members, offers }: { members?: number; offers?: number }) {
+const TICKET_W = 156;
+const NOTCH = 16;
+
+function RoomPreview({ online, offers, forMe, onOpen }: { online?: number; offers: MarketPost[]; forMe: number; onOpen: () => void }) {
   const { t } = useTranslation();
+  const lang = useLang();
+  const rtl = lang === "ar";
   return (
-    <Pressable onPress={() => push("/room")} accessibilityRole="button" accessibilityLabel={t("chats.marketRow")} style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-          padding: 14,
-          borderRadius: radius.lg,
-          backgroundColor: colors.primary,
-          ...shadow.card,
-        }}
-      >
-        <View style={{ width: 48, height: 48, flexShrink: 0, borderRadius: 24, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="bag" size={22} color="on-accent" />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Txt v="label" weight={700} color="on-primary" numberOfLines={1}>{t("chats.marketRow")}</Txt>
-          <Txt v="caption" color="on-primary-muted" numberOfLines={1}>
-            {members !== undefined && offers !== undefined ? t("chats.marketSub", { n: members.toLocaleString("en-US"), o: offers.toLocaleString("en-US") }) : t("chats.marketHint")}
-          </Txt>
-        </View>
-        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" }}>
-          <ChevronForward size={14} color="on-primary" />
-        </View>
+    <View style={{ marginHorizontal: 16, marginTop: 12, borderRadius: 22, backgroundColor: CARD_BG, paddingVertical: 14, overflow: "hidden" }}>
+      {/* «الروم» at the reading edge and who is inside, on one line. */}
+      <View style={{ direction: "ltr", flexDirection: "row", alignItems: "baseline", gap: 10, paddingHorizontal: 14 }}>
+        <Txt v="caption" weight={600} color="on-primary-muted" numberOfLines={1} style={{ flexShrink: 1, fontSize: 12.5 }}>
+          {t("market.roomOnline", { n: online ?? 0, count: online ?? 0 })}
+        </Txt>
+        <View style={{ flex: 1 }} />
+        <Txt v="label" weight={700} color="on-primary" style={{ fontSize: 17 }}>{t("market.roomTitle")}</Txt>
       </View>
-    </Pressable>
+
+      {/* The strip runs the width of the card and past both its edges, so a swipe always shows him
+          there is more rather than a card that stops at the border. */}
+      {offers.length ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginTop: 12 }}
+          contentContainerStyle={{ paddingHorizontal: 14, gap: 10 }}
+        >
+          {offers.map((post) => <TicketCard key={post.id} post={post} rtl={rtl} />)}
+        </ScrollView>
+      ) : null}
+
+      <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, marginTop: 12 }}>
+        <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={t("chats.enterRoom")} style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 6, height: 42, paddingHorizontal: 16, borderRadius: 14, backgroundColor: v2.color.card }}>
+          {rtl ? <ChevronForward size={14} color="ink" /> : null}
+          <Txt v="label" weight={700} style={{ color: v2.color.ink, fontSize: 14 }}>{t("chats.enterRoom")}</Txt>
+          {rtl ? null : <ChevronForward size={14} color="ink" />}
+        </Pressable>
+        <View style={{ flex: 1, minWidth: 6 }} />
+        {forMe > 0 ? (
+          <View style={{ direction: "ltr", flexDirection: "row", alignItems: "baseline", gap: 4, flexShrink: 1, justifyContent: "flex-end" }}>
+            {rtl ? null : <Txt v="label" weight={700} style={{ color: v2.color.accent, fontSize: 14 }}>{forMe}</Txt>}
+            <Txt v="caption" weight={600} color="on-primary" numberOfLines={2} style={{ flexShrink: 1, fontSize: 12.5, textAlign: rtl ? "right" : "left" }}>{t("chats.newForMe")}</Txt>
+            {rtl ? <Txt v="label" weight={700} style={{ color: v2.color.accent, fontSize: 14 }}>{forMe}</Txt> : null}
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** The card's own colour, so the perforation can be cut with the same paint instead of a guess. */
+const CARD_BG = "#2c476c";
+
+/**
+ * One offer as a ticket: the white body with its badge, the model and what it holds, and the price
+ * on the amber strip below, with the two notches the frame cuts where the white meets the amber.
+ */
+function TicketCard({ post, rtl }: { post: MarketPost; rtl: boolean }) {
+  const { t } = useTranslation();
+  const sale = post.type === "sale";
+  const pieces = post.quantity === 1 ? t("chat.piecesOne") : t("chat.pieces", { count: post.quantity });
+  const specs = [post.quantity ? pieces : null, post.storage].filter(Boolean).join(" ");
+  return (
+    <View style={{ width: TICKET_W, borderRadius: 16, backgroundColor: v2.color.card, overflow: "hidden", alignSelf: "stretch" }}>
+      <View style={{ flex: 1, paddingTop: 10, paddingBottom: 12, paddingHorizontal: 10, gap: 3, minHeight: 100 }}>
+        <View style={{ alignItems: rtl ? "flex-end" : "flex-start" }}>
+          <View style={{ paddingHorizontal: 9, height: 22, borderRadius: 8, backgroundColor: sale ? "#dff2e6" : "#e6e9f7", alignItems: "center", justifyContent: "center" }}>
+            <Txt v="caption" weight={700} style={{ color: sale ? "#1f7a43" : "#4a4f9c", fontSize: 11.5 }}>{sale ? t("chats.badgeSale") : t("chats.badgeWanted")}</Txt>
+          </View>
+        </View>
+        <Txt v="label" weight={700} ltr numberOfLines={2} style={{ color: v2.color.ink, fontSize: 13, marginTop: 2, textAlign: "center" }}>{post.brand} {post.model}</Txt>
+        <Txt v="caption" numberOfLines={1} style={{ color: v2.color.muted, fontSize: 11.5, textAlign: "center" }}>{specs}</Txt>
+      </View>
+      <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: v2.color.accent, height: 42 }}>
+        <Txt v="label" weight={700} ltr style={{ color: v2.color.onAccent, fontSize: 17 }}>{money(post.price)}</Txt>
+        <Txt v="caption" weight={600} style={{ color: v2.color.onAccent, fontSize: 11 }}>{t("common.currency")}</Txt>
+      </View>
+      {/* The perforation: two circles of the card's colour, half outside each edge, clipped by the
+          card itself so what is left is a notch exactly where the white meets the amber. */}
+      <View pointerEvents="none" style={{ position: "absolute", left: -NOTCH / 2, bottom: 42 - NOTCH / 2, width: NOTCH, height: NOTCH, borderRadius: NOTCH / 2, backgroundColor: CARD_BG }} />
+      <View pointerEvents="none" style={{ position: "absolute", right: -NOTCH / 2, bottom: 42 - NOTCH / 2, width: NOTCH, height: NOTCH, borderRadius: NOTCH / 2, backgroundColor: CARD_BG }} />
+    </View>
   );
 }
 
@@ -208,7 +302,6 @@ function Row({ chat, lang, onLongPress }: { chat: Chat; lang: "ar" | "en"; onLon
             {/* A pinned or muted chat says so on the row, quietly, before the time. */}
             {chat.pinned ? <Icon name="pin" size={13} color="ink-muted" /> : null}
             {chat.muted ? <Icon name="bell-off" size={13} color="ink-muted" /> : null}
-            {at ? <Txt v="caption" color={unread ? "primary" : "ink-muted"} weight={unread ? 600 : 400} ltr>{isToday(at) ? clock(at) : ago(at, lang)}</Txt> : null}
           </View>
           {post ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
@@ -219,12 +312,16 @@ function Row({ chat, lang, onLongPress }: { chat: Chat; lang: "ar" | "en"; onLon
           ) : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
             <Txt v="body-sm" color="ink-muted" style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>{previewText(chat.lastMessage?.preview, t)}</Txt>
-            {unread ? (
-              <View style={{ minWidth: 22, height: 22, flexShrink: 0, borderRadius: 11, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }}>
-                <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 12, lineHeight: 16 }}>{String(chat.unreadCount)}</Txt>
-              </View>
-            ) : null}
           </View>
+        </View>
+        {/* The time, and under it how much of the thread he has not read. */}
+        <View style={{ alignItems: "flex-end", gap: 6, flexShrink: 0, paddingTop: 2 }}>
+          {at ? <Txt v="caption" color={unread ? "primary" : "ink-muted"} weight={unread ? 600 : 400} ltr>{isToday(at) ? clock(at) : ago(at, lang)}</Txt> : null}
+          {unread ? (
+            <View style={{ minWidth: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }}>
+              <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 12, lineHeight: 16 }}>{String(chat.unreadCount)}</Txt>
+            </View>
+          ) : null}
         </View>
       </View>
     </Pressable>
