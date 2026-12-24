@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, apiHost, errorTag } from "../../api/client";
-import { chats, market, PickedImage, uploads } from "../../api/endpoints";
+import { chats, following, market, PickedImage, uploads } from "../../api/endpoints";
 import { preparePhoto, readBase64 } from "../../lib/media";
 import { contactNameFor, loadContactMap } from "../../features/contacts/store";
 import type { ChatMessage } from "../../api/types";
@@ -18,6 +18,7 @@ import { isToday, isYesterday, money } from "../../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/socket";
 import { useAuth } from "../../state/auth";
 import { colors, radius } from "../../theme";
+import { v2 } from "../../theme/v2";
 import { Icon } from "../../ui/Icon";
 import { AuthImage } from "../../ui/AuthImage";
 import { StateView } from "../../ui/kit";
@@ -28,11 +29,16 @@ type Row = { kind: "msg"; key: string; msg: ChatMessage } | { kind: "day"; key: 
 /** Screen 07 · Private chat between two merchants, usually about one market post. */
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const me = useAuth((s) => s.user);
   const myName = useAuth((s) => s.merchant?.merchant.displayName) ?? "";
+
+  const rtl = i18n.language === "ar";
+  /** The thread's own menu: the actions that used to sit as a button on the offer strip. */
+  const [menu, setMenu] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const chat = useQuery({ queryKey: ["chats", id], queryFn: () => chats.get(id) });
   const c = chat.data?.chat;
@@ -41,6 +47,32 @@ export default function ChatScreen() {
   const postFull = useQuery({ queryKey: ["market", "post", post?.id], queryFn: () => market.get(post!.id), enabled: !!post?.id });
   const mine = postFull.data?.post.isMine;
   const open = (postFull.data?.post.status ?? post?.status) === "open";
+  // The card follows the phone, not the post: what he follows is a model he gets price moves for,
+  // which is the only thing this app lets anyone follow.
+  const follows = useQuery({ queryKey: ["following"], queryFn: () => following.list() });
+  const modelId = postFull.data?.post.phoneModelId ?? null;
+  const isFollowed = !!modelId && (follows.data?.models ?? []).some((row) => row.phoneModel.id === modelId);
+  const [followBusy, setFollowBusy] = useState(false);
+  // Only the seller of an offer can be checked against the platform's own record. When the offer is
+  // mine the other side is a buyer, and there is nothing public to verify them against, so the
+  // header says "merchant" and no badge.
+  const verified = !mine && postFull.data?.post.seller?.verified === true;
+  /** Pieces on the offer, in the Arabic a merchant says out loud. */
+  const pieces = (n: number) => (n === 1 ? t("chat.piecesOne") : n === 2 ? t("chat.piecesTwo") : t("chat.pieces", { count: n }));
+  const toggleFollow = useCallback(async () => {
+    if (!modelId || followBusy) return;
+    setFollowBusy(true);
+    setActionError(null);
+    try {
+      if (isFollowed) await following.unfollowModel(modelId);
+      else await following.followModel(modelId);
+      await qc.invalidateQueries({ queryKey: ["following"] });
+    } catch {
+      setActionError(t("chat.followFailed"));
+    } finally {
+      setFollowBusy(false);
+    }
+  }, [followBusy, isFollowed, modelId, qc, t]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -331,6 +363,40 @@ export default function ChatScreen() {
 
   const name = contactNameFor(c?.counterpart?.id) ?? c?.counterpart?.name ?? t("market.merchant");
 
+  /** Run one of the thread's own actions, then let the list know. */
+  const act = async (run: () => Promise<unknown>) => {
+    setMenu(false);
+    setActionError(null);
+    try {
+      await run();
+      await qc.invalidateQueries({ queryKey: ["chats"] });
+    } catch {
+      setActionError(t("chats.actionFailed"));
+    }
+  };
+  const confirmHide = () => {
+    setMenu(false);
+    Alert.alert(t("chats.deleteTitle"), t("chats.deleteBody", { name }), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("chats.delete"),
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            try {
+              await chats.hide(id);
+              await qc.invalidateQueries({ queryKey: ["chats"] });
+              if (router.canGoBack()) back();
+              else replace("/messages");
+            } catch {
+              setActionError(t("chats.actionFailed"));
+            }
+          })();
+        },
+      },
+    ]);
+  };
+
   // Tapping a quote goes to the message it answers, and flashes it so the eye finds it.
   const listRef = useRef<FlatList<Row>>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -358,35 +424,173 @@ export default function ChatScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <View style={{ backgroundColor: colors.surface, paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 56 }}>
-          <Pressable onPress={() => (router.canGoBack() ? back() : replace("/messages"))} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="back" />
-          </Pressable>
-          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
-            <Txt v="label" weight={700} color={senderColour(c?.counterpart?.id)}>{name.slice(0, 1)}</Txt>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Txt v="label" weight={600} numberOfLines={1}>{name}</Txt>
-            <Txt v="caption" color={typing ? "success" : "ink-muted"}>{typing ? t("chat.typing") : " "}</Txt>
-          </View>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: v2.color.sunken }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View style={{ backgroundColor: v2.color.card, paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: v2.color.border }}>
+        <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60 }}>
+          {(rtl
+            ? [
+                <Pressable key="menu" onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t("chat.menu")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="more-horizontal" size={22} tint={v2.color.ink} />
+                </Pressable>,
+                <View key="who" style={{ flex: 1, minWidth: 0, alignItems: rtl ? "flex-end" : "flex-start" }}>
+                  <Txt v="label" weight={600} numberOfLines={1} style={{ color: v2.color.ink, fontSize: 16 }}>{name}</Txt>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    {typing ? (
+                      <Txt v="caption" style={{ color: v2.color.downInk, fontSize: 11.5, lineHeight: 16 }}>{t("chat.typing")}</Txt>
+                    ) : verified ? (
+                      <>
+                        <Txt v="caption" style={{ color: v2.color.muted, fontSize: 11.5, lineHeight: 16 }}>{t("chat.verified")}</Txt>
+                        <Icon name="verified" size={13} tint={v2.color.downInk} />
+                      </>
+                    ) : (
+                      <Txt v="caption" style={{ color: v2.color.muted, fontSize: 11.5, lineHeight: 16 }}>{t("chat.merchantRole")}</Txt>
+                    )}
+                  </View>
+                </View>,
+                <View key="avatar" style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: v2.color.primarySoft, alignItems: "center", justifyContent: "center" }}>
+                  <Txt v="label" weight={700} style={{ color: v2.color.primary }}>{name.slice(0, 1)}</Txt>
+                </View>,
+                <Pressable key="back" onPress={() => (router.canGoBack() ? back() : replace("/messages"))} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="back" size={22} tint={v2.color.ink} />
+                </Pressable>,
+              ]
+            : [
+                <Pressable key="back" onPress={() => (router.canGoBack() ? back() : replace("/messages"))} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="back" size={22} tint={v2.color.ink} />
+                </Pressable>,
+                <View key="avatar" style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: v2.color.primarySoft, alignItems: "center", justifyContent: "center" }}>
+                  <Txt v="label" weight={700} style={{ color: v2.color.primary }}>{name.slice(0, 1)}</Txt>
+                </View>,
+                <View key="who" style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>
+                  <Txt v="label" weight={600} numberOfLines={1} style={{ color: v2.color.ink, fontSize: 16 }}>{name}</Txt>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    {typing ? (
+                      <Txt v="caption" style={{ color: v2.color.downInk, fontSize: 11.5, lineHeight: 16 }}>{t("chat.typing")}</Txt>
+                    ) : verified ? (
+                      <>
+                        <Icon name="verified" size={13} tint={v2.color.downInk} />
+                        <Txt v="caption" style={{ color: v2.color.muted, fontSize: 11.5, lineHeight: 16 }}>{t("chat.verified")}</Txt>
+                      </>
+                    ) : (
+                      <Txt v="caption" style={{ color: v2.color.muted, fontSize: 11.5, lineHeight: 16 }}>{t("chat.merchantRole")}</Txt>
+                    )}
+                  </View>
+                </View>,
+                <Pressable key="menu" onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t("chat.menu")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="more-horizontal" size={22} tint={v2.color.ink} />
+                </Pressable>,
+              ])}
         </View>
         {post ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors["primary-soft"] }}>
-            <Icon name="tag" size={16} color="primary" />
-            <Txt v="caption" color="primary" style={{ flex: 1 }} numberOfLines={1}>
-              {mine ? t("chat.yourOffer") : t("chat.about")}: {post.brand} {post.model}{post.price ? ` · ${money(post.price)} ${t("common.currency")}` : ""}
-            </Txt>
-            {mine && open ? (
-              <Pressable onPress={() => push({ pathname: "/close/[id]", params: { id: post.id, chatWith: c?.counterpart?.id ?? "", name } })} style={{ paddingHorizontal: 12, height: 30, borderRadius: radius.pill, backgroundColor: colors.surface, justifyContent: "center" }}>
-                <Txt v="caption" weight={600} color="primary">{t("chat.closeOffer")}</Txt>
-              </Pressable>
-            ) : null}
+          <View style={{ borderTopWidth: 1, borderTopColor: v2.color.border, paddingHorizontal: 12, paddingVertical: 10 }}>
+            <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 10 }}>
+              {(rtl
+                ? [
+                    <Pressable
+                      key="follow"
+                      onPress={() => { void toggleFollow(); }}
+                      disabled={!modelId || followBusy}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isFollowed }}
+                      accessibilityLabel={t(isFollowed ? "chat.following" : "chat.follow")}
+                      style={{
+                        // The flat chip in the frame was the one weak spot on the card: this one keeps
+                        // the mint, adds an edge and an icon, so it reads as the action on the row
+                        // without turning into a heavy solid button.
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
+                        height: 30,
+                        paddingHorizontal: 10,
+                        borderRadius: v2.radius.pill,
+                        backgroundColor: isFollowed ? v2.color.followEdge : v2.color.followSoft,
+                        borderWidth: 1.5,
+                        borderColor: v2.color.followEdge,
+                      }}
+                    >
+                      <Icon name={isFollowed ? "check" : "plus"} size={14} tint={isFollowed ? v2.color.card : v2.color.followInk} />
+                      <Txt v="caption" weight={600} style={{ color: isFollowed ? v2.color.card : v2.color.followInk, fontSize: 12.5, lineHeight: 16 }}>
+                        {t(isFollowed ? "chat.following" : "chat.follow")}
+                      </Txt>
+                    </Pressable>,
+                    <View key="price" style={{ height: 30, paddingHorizontal: 10, borderRadius: 10, backgroundColor: v2.color.priceChip, alignItems: "center", justifyContent: "center" }}>
+                      <Txt v="label" weight={700} ltr style={{ color: v2.color.priceInk, fontSize: 14, lineHeight: 18 }}>{post.price ? money(post.price) : "-"}</Txt>
+                    </View>,
+                    <View key="info" style={{ flex: 1, minWidth: 0, overflow: "hidden", alignItems: "flex-end" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                        <Txt v="caption" weight={700} numberOfLines={1} style={{ flexShrink: 1, color: v2.color.ink, fontSize: 12.5, lineHeight: 18 }}>{t(mine ? "chat.cardMine" : "chat.cardTheirs")}</Txt>
+                        <View style={{ paddingHorizontal: 6, height: 18, borderRadius: 6, backgroundColor: v2.color.accentSoft, alignItems: "center", justifyContent: "center" }}>
+                          <Txt v="caption" weight={700} style={{ color: v2.color.priceInk, fontSize: 10, lineHeight: 14 }}>{t("common.currency")}</Txt>
+                        </View>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                        {rtl && postFull.data?.post.quantity ? (
+                          <Txt v="caption" style={{ flexShrink: 0, color: v2.color.subtle, fontSize: 12, lineHeight: 17 }}>{pieces(postFull.data.post.quantity)}</Txt>
+                        ) : null}
+                        <Txt v="caption" numberOfLines={1} style={{ flexShrink: 1, color: v2.color.muted, fontSize: 12, lineHeight: 17 }}>
+                          {post.brand} {post.model}{postFull.data?.post.storage ? ` · ${postFull.data.post.storage}` : ""}
+                        </Txt>
+                        {!rtl && postFull.data?.post.quantity ? (
+                          <Txt v="caption" style={{ flexShrink: 0, color: v2.color.subtle, fontSize: 12, lineHeight: 17 }}>{pieces(postFull.data.post.quantity)}</Txt>
+                        ) : null}
+                      </View>
+                    </View>,
+                  ]
+                : [
+                    <View key="info" style={{ flex: 1, minWidth: 0, overflow: "hidden", alignItems: "flex-start" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                        <View style={{ paddingHorizontal: 6, height: 18, borderRadius: 6, backgroundColor: v2.color.accentSoft, alignItems: "center", justifyContent: "center" }}>
+                          <Txt v="caption" weight={700} style={{ color: v2.color.priceInk, fontSize: 10, lineHeight: 14 }}>{t("common.currency")}</Txt>
+                        </View>
+                        <Txt v="caption" weight={700} numberOfLines={1} style={{ flexShrink: 1, color: v2.color.ink, fontSize: 12.5, lineHeight: 18 }}>{t(mine ? "chat.cardMine" : "chat.cardTheirs")}</Txt>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                        <Txt v="caption" numberOfLines={1} style={{ flexShrink: 1, color: v2.color.muted, fontSize: 12, lineHeight: 17 }}>
+                          {post.brand} {post.model}{postFull.data?.post.storage ? ` · ${postFull.data.post.storage}` : ""}
+                        </Txt>
+                        {postFull.data?.post.quantity ? (
+                          <Txt v="caption" style={{ flexShrink: 0, color: v2.color.subtle, fontSize: 12, lineHeight: 17 }}>{pieces(postFull.data.post.quantity)}</Txt>
+                        ) : null}
+                      </View>
+                    </View>,
+                    <View key="price" style={{ height: 30, paddingHorizontal: 10, borderRadius: 10, backgroundColor: v2.color.priceChip, alignItems: "center", justifyContent: "center" }}>
+                      <Txt v="label" weight={700} ltr style={{ color: v2.color.priceInk, fontSize: 14, lineHeight: 18 }}>{post.price ? money(post.price) : "-"}</Txt>
+                    </View>,
+                    <Pressable
+                      key="follow"
+                      onPress={() => { void toggleFollow(); }}
+                      disabled={!modelId || followBusy}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isFollowed }}
+                      accessibilityLabel={t(isFollowed ? "chat.following" : "chat.follow")}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
+                        height: 30,
+                        paddingHorizontal: 10,
+                        borderRadius: v2.radius.pill,
+                        backgroundColor: isFollowed ? v2.color.followEdge : v2.color.followSoft,
+                        borderWidth: 1.5,
+                        borderColor: v2.color.followEdge,
+                      }}
+                    >
+                      <Txt v="caption" weight={600} style={{ color: isFollowed ? v2.color.card : v2.color.followInk, fontSize: 12.5, lineHeight: 16 }}>
+                        {t(isFollowed ? "chat.following" : "chat.follow")}
+                      </Txt>
+                      <Icon name={isFollowed ? "check" : "plus"} size={14} tint={isFollowed ? v2.color.card : v2.color.followInk} />
+                    </Pressable>,
+                  ])}
+            </View>
           </View>
         ) : null}
       </View>
-
+      {actionError ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: v2.radius.input, backgroundColor: v2.color.dangerSoft }}>
+          <Icon name="info" size={16} tint={v2.color.danger} />
+          <Txt v="caption" style={{ flex: 1, color: v2.color.danger }}>{actionError}</Txt>
+        </View>
+      ) : null}
       {chat.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => chat.refetch()} /> : null}
       <FlatList
         ref={listRef}
@@ -459,6 +663,37 @@ export default function ChatScreen() {
         onVoice={(file) => { void sendVoice(file); }}
         onError={setSendError}
       />
+      <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(15,27,45,0.32)" }} onPress={() => setMenu(false)}>
+          <View
+            style={{
+              position: "absolute",
+              top: insets.top + 54,
+              [rtl ? "left" : "right"]: 8,
+              width: 232,
+              backgroundColor: v2.color.card,
+              borderRadius: v2.radius.card,
+              paddingVertical: 6,
+              borderWidth: 1,
+              borderColor: v2.color.border,
+            }}
+          >
+            {mine && open ? (
+              <MenuItem
+                icon="tag"
+                label={t("chat.closeOffer")}
+                onPress={() => {
+                  setMenu(false);
+                  push({ pathname: "/close/[id]", params: { id: post!.id, chatWith: c?.counterpart?.id ?? "", name } });
+                }}
+              />
+            ) : null}
+            <MenuItem icon="pin" label={t(c?.pinned ? "chats.unpin" : "chats.pin")} onPress={() => { void act(() => chats.pin(id, !c?.pinned)); }} />
+            <MenuItem icon={c?.muted ? "bell" : "bell-off"} label={t(c?.muted ? "chats.unmute" : "chats.mute")} onPress={() => { void act(() => chats.mute(id, !c?.muted)); }} />
+            <MenuItem icon="x" label={t("chats.delete")} danger onPress={confirmHide} />
+          </View>
+        </Pressable>
+      </Modal>
       <ImageViewer urls={gallery} at={viewerAt} onChange={setViewerAt} onClose={() => setViewerAt(null)} />
       <PhotoEditor
         photo={editing}
@@ -466,6 +701,21 @@ export default function ChatScreen() {
         onDone={(photo) => { setAttachment(photo); setEditing(null); }}
       />
     </KeyboardAvoidingView>
+  );
+}
+
+/** One row of the thread's menu: an icon, a word, and nothing else. */
+function MenuItem({ icon, label, onPress, danger }: { icon: "tag" | "pin" | "bell" | "bell-off" | "x"; label: string; onPress: () => void; danger?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, height: 44, backgroundColor: pressed ? v2.color.sunken : "transparent" })}
+    >
+      <Icon name={icon} size={18} tint={danger ? v2.color.danger : v2.color.ink} />
+      <Txt v="label" style={{ color: danger ? v2.color.danger : v2.color.ink }}>{label}</Txt>
+    </Pressable>
   );
 }
 

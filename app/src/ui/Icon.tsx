@@ -1,7 +1,7 @@
 import {
   ArrowLeft, Bell, BellOff, Camera, Check, ChevronDown, ChevronLeft, CircleHelp, Clock, FileText, GitCompareArrows,
   Globe, Image as ImageIcon, Info, Lock, LogOut, Megaphone, MessageCircle, Newspaper, Search, Share2, ShieldCheck,
-  ShoppingBag, Store, Tag, User, X, BadgeCheck, RefreshCw, Phone, Plus, Settings, SendHorizontal, EllipsisVertical, Smartphone, Copy, Reply, Pin, Minus, Bookmark, Eye, FileSearch, Mic, Play, Pause, Package, Star, ArrowUp, ArrowDown, LucideIcon,
+  ShoppingBag, Store, Tag, User, X, BadgeCheck, RefreshCw, Phone, Plus, Settings, SendHorizontal, EllipsisVertical, Smartphone, Copy, Reply, Pin, Minus, Bookmark, Eye, FileSearch, Mic, Play, Pause, Package, Star, ArrowUp, ArrowDown, Paperclip, Smile, MoreHorizontal, LucideIcon,
 } from "lucide-react-native";
 
 import { colors } from "../theme";
@@ -16,6 +16,7 @@ const ICONS = {
   send: SendHorizontal, mobile: Smartphone, more: EllipsisVertical, copy: Copy, reply: Reply, pin: Pin, minus: Minus,
   bookmark: Bookmark, eye: Eye, "file-search": FileSearch, mic: Mic, play: Play, pause: Pause,
   package: Package, star: Star, "arrow-up": ArrowUp, "arrow-down": ArrowDown,
+  paperclip: Paperclip, smile: Smile, "more-horizontal": MoreHorizontal,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

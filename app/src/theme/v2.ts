@@ -29,6 +29,16 @@ export const v2 = {
     /** A fall in price: the frame's mint pill and its teal text. */
     downSoft: "#e3f4f1",
     downInk: "#0f766e",
+    /** The thread: what the other side sent, and what I sent, read off the chat frame. */
+    bubbleIn: "#e3ebf8",
+    bubbleOut: "#ffffff",
+    /** "Follow" on the offer card: a mint fill with a deeper mint edge, not a flat chip. */
+    followSoft: "#e6f7ee",
+    followEdge: "#0f8a4d",
+    followInk: "#0b6b3d",
+    /** The price on the offer card: the amber chip, with dark ink on it. */
+    priceChip: "#f2a51a",
+    priceInk: "#1f1300",
   },
   /** Flat surfaces: cards 16, inputs 12, chips and buttons a pill. No shadows anywhere. */
   radius: { card: 16, input: 12, pill: 999 },

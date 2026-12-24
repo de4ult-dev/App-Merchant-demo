@@ -12,6 +12,7 @@ import type { Attachment, ReplyTo } from "../../api/types";
 import { clock } from "../../lib/format";
 import { useIsRTL } from "../../state/settings";
 import { colors, radius, shadow } from "../../theme";
+import { v2 } from "../../theme/v2";
 import { fontFamily } from "../../theme/type";
 import { AuthImage } from "../../ui/AuthImage";
 import { Icon } from "../../ui/Icon";
@@ -72,6 +73,7 @@ export function Bubble({
   highlight?: boolean;
 }) {
   const { t } = useTranslation();
+  const rtl = useIsRTL();
   const { quote, text } = splitQuote(body);
   // Swipe to answer: the whole row is the handle, the way a chat app behaves - the empty gutter
   // beside a bubble answers too, not only the bubble itself. The offset is written straight to the
@@ -109,27 +111,35 @@ export function Bubble({
   return (
     <View
       {...pan.panHandlers}
-      style={{ flexDirection: "row", justifyContent: mine ? "flex-end" : "flex-start", paddingHorizontal: 12, marginVertical: 2 }}
+      style={{
+        direction: "ltr",
+        flexDirection: "row",
+        // My messages sit at the reading end: right in English, left in Arabic, which is the side
+        // the frame draws them on. The row is pinned ltr and each side is named, so no renderer
+        // mirrors it a second time.
+        justifyContent: mine ? (rtl ? "flex-start" : "flex-end") : rtl ? "flex-end" : "flex-start",
+        paddingHorizontal: 12,
+        marginVertical: 3,
+      }}
     >
-      <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, justifyContent: "center", opacity: replyHint, [mine ? "right" : "left"]: 10 }}>
-        <Icon name="reply" size={18} color="primary" />
+      <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, justifyContent: "center", opacity: replyHint, [mine === rtl ? "right" : "left"]: 10 }}>
+        <Icon name="reply" size={18} tint={v2.color.primary} />
       </Animated.View>
       <Animated.View style={{ maxWidth: "82%", transform: [{ translateX: shift }] }}>
       <Pressable
         onLongPress={onLongPress}
         delayLongPress={350}
         style={{
-          backgroundColor: colors[mine ? "bubble-out" : "bubble-in"],
-          borderRadius: radius.lg,
-          borderTopRightRadius: mine ? 4 : radius.lg,
-          borderTopLeftRadius: mine ? radius.lg : 4,
+          // What the other side sent is the tinted bubble; what I sent is white on the tinted
+          // page, which is how the chat frame reads.
+          backgroundColor: mine ? v2.color.bubbleOut : v2.color.bubbleIn,
+          borderRadius: 16,
           // A photo runs to the edge of the bubble, like a chat app people already know; the text
           // block underneath gets the padding back.
-          paddingHorizontal: images.length ? 0 : 10,
-          paddingVertical: images.length ? 0 : 6,
-          gap: images.length ? 0 : 4,
+          paddingHorizontal: images.length ? 0 : 12,
+          paddingVertical: images.length ? 0 : 9,
+          gap: images.length ? 0 : 5,
           overflow: "hidden",
-          ...shadow.card,
         }}
       >
         {/* The flash after a jump: behind the words, above the bubble, never in the way of a touch. */}
@@ -212,10 +222,12 @@ export function Bubble({
           </Pressable>
         ))}
         {audio.map((a) => (a.url ? <VoiceNote key={a.key} url={a.url} mine={mine} onLongPress={onLongPress} /> : null))}
-        {text ? <Txt v="body" style={{ paddingHorizontal: images.length ? 10 : 0, paddingTop: images.length ? 6 : 0 }}>{text}</Txt> : null}
+        {text ? (
+          <Txt v="body" style={{ color: v2.color.ink, fontSize: 14, lineHeight: 22, paddingHorizontal: images.length ? 12 : 0, paddingTop: images.length ? 8 : 0 }}>{text}</Txt>
+        ) : null}
         {text || !images.length ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", paddingHorizontal: images.length ? 10 : 0, paddingBottom: images.length ? 4 : 0 }}>
-            <Txt v="caption" color="ink-subtle" ltr style={{ fontSize: 11, lineHeight: 14 }}>{clock(at)}</Txt>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: rtl ? "flex-start" : "flex-end", paddingHorizontal: images.length ? 12 : 0, paddingBottom: images.length ? 6 : 0 }}>
+            <Txt v="caption" color="ink-subtle" ltr style={{ color: v2.color.subtle, fontSize: 11, lineHeight: 14 }}>{clock(at)}</Txt>
             {mine ? <Ticks pending={pending} deliveredAt={deliveredAt} readAt={readAt} size={13} /> : null}
           </View>
         ) : null}
@@ -249,9 +261,9 @@ function Ticks({ pending, deliveredAt, readAt, size, on }: { pending?: boolean; 
 
 export function DayDivider({ label }: { label: string }) {
   return (
-    <View style={{ alignItems: "center", marginVertical: 8 }}>
-      <View style={{ backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 2, ...shadow.card }}>
-        <Txt v="caption" color="ink-muted">{label}</Txt>
+    <View style={{ alignItems: "center", marginVertical: 10 }}>
+      <View style={{ backgroundColor: v2.color.card, borderRadius: v2.radius.pill, paddingHorizontal: 14, paddingVertical: 5 }}>
+        <Txt v="caption" color="ink-muted" style={{ color: v2.color.subtle, fontSize: 11.5, lineHeight: 16 }}>{label}</Txt>
       </View>
     </View>
   );
@@ -297,6 +309,7 @@ function dataUrlFor(url: string): Promise<string> {
 /** A voice note: play/pause, a waveform that fills as it plays, and its length. */
 export function VoiceNote({ url, mine, onLongPress }: { url: string; mine: boolean; onLongPress?: () => void }) {
   const { t } = useTranslation();
+  const rtl = useIsRTL();
   const local = /^(file:|content:|blob:|data:)/.test(url);
   // One reachable address for every path this bubble takes - the byte fetch, the web blob and the
   // player's own source - so no new path can skip the loopback rewrite again.
@@ -376,7 +389,7 @@ export function VoiceNote({ url, mine, onLongPress }: { url: string; mine: boole
   const loading = !status?.isLoaded && !problem && !stalled;
   const tint = mine ? colors.primary : colors.primary;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minWidth: 190, paddingVertical: 2 }}>
+    <View style={{ direction: "ltr", flexDirection: rtl ? "row-reverse" : "row", alignItems: "center", gap: 10, minWidth: 200, paddingVertical: 2 }}>
       <Pressable
         onLongPress={onLongPress}
         delayLongPress={350}
@@ -393,29 +406,32 @@ export function VoiceNote({ url, mine, onLongPress }: { url: string; mine: boole
         accessibilityRole="button"
         // The length rides in the label so a check can prove it is not a 0:00 note.
         accessibilityLabel={`${playing ? "pause" : "play"} ${mmss(total)}`}
-        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}
+        style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: v2.color.primary, alignItems: "center", justifyContent: "center" }}
       >
         {loading ? (
           <ActivityIndicator size="small" color={colors["on-primary"]} />
         ) : (
-          <Icon name={playing ? "pause" : "play"} size={16} color="on-primary" filled={!playing} />
+          <Icon name={playing ? "pause" : "play"} size={17} tint={v2.color.card} filled={!playing} />
         )}
       </Pressable>
       <View style={{ flex: 1, gap: 3 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 2, height: 22 }}>
+        <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 2, height: 24 }}>
           {bars.map((h, i) => (
-            <View key={i} style={{ width: 3, height: h, borderRadius: 2, backgroundColor: i / bars.length <= progress ? tint : colors["border-strong"] }} />
+            <View key={i} style={{ width: 2.5, height: h + 2, borderRadius: 2, backgroundColor: i / bars.length <= progress ? v2.color.primary : v2.color.border }} />
           ))}
         </View>
         {fetchError ? (
           <Txt v="caption" color="danger" style={{ fontSize: 11, lineHeight: 14 }}>{t("chat.voicePlayFailed")} ({fetchError})</Txt>
         ) : (
-          <Txt v="caption" color="ink-muted" ltr style={{ fontSize: 11, lineHeight: 14 }}>{mmss(total ? (playing || progress ? status.currentTime : total) : 0)}</Txt>
+          <Txt v="caption" color="ink-muted" ltr style={{ color: v2.color.subtle, fontSize: 11, lineHeight: 14, textAlign: "left" }}>{mmss(total ? (playing || progress ? status.currentTime : total) : 0)}</Txt>
         )}
       </View>
     </View>
   );
 }
+
+/** The emojis the composer offers: the ones a deal in a phone market actually uses. */
+const EMOJIS = ["\u{1F44D}", "\u{1F64F}", "\u2705", "\u{1F525}", "\u{1F60A}", "\u{1F60D}", "\u{1F91D}", "\u{1F4E6}", "\u{1F4B0}", "\u2764\uFE0F"];
 
 /** WhatsApp-like composer: attach, text, send. A reply shows above it. */
 export function Composer({
@@ -448,6 +464,8 @@ export function Composer({
   const insets = useSafeAreaInsets();
   const rtl = useIsRTL();
   const [text, setText] = useState("");
+  /** The small emoji row behind the smile in the composer. */
+  const [emoji, setEmoji] = useState(false);
   const lastTyping = useRef(0);
   const canSend = !!text.trim() || !!attachment;
 
@@ -506,55 +524,65 @@ export function Composer({
     setText("");
   };
   return (
-    <View style={{ backgroundColor: colors["surface-chat"], paddingBottom: Math.max(insets.bottom, 8) }}>
+    <View style={{ backgroundColor: v2.color.sunken, paddingBottom: Math.max(insets.bottom, 8), paddingTop: 6 }}>
       {above}
       {attachment ? (
-        <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 4, padding: 6, backgroundColor: colors.surface, borderRadius: radius.md, gap: 8 }}>
-          <Image source={{ uri: attachment.uri }} style={{ width: 48, height: 48, borderRadius: 8 }} contentFit="cover" />
-          <Txt v="caption" color="ink-muted" style={{ flex: 1 }}>{busy ? t("chat.sending") : t("chat.imageReady")}</Txt>
+        <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 6, padding: 6, backgroundColor: v2.color.card, borderRadius: v2.radius.input, gap: 8 }}>
+          <Image source={{ uri: attachment.uri }} style={{ width: 44, height: 44, borderRadius: 8 }} contentFit="cover" />
+          <Txt v="caption" color="ink-muted" style={{ flex: 1, color: v2.color.muted }}>{busy ? t("chat.sending") : t("chat.imageReady")}</Txt>
           {onEditAttachment ? (
-            <Pressable onPress={onEditAttachment} disabled={busy} hitSlop={8} accessibilityLabel={t("chat.editImage")} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, height: 28, borderRadius: radius.pill, backgroundColor: colors["primary-soft"] }}>
-              <Icon name="image" size={14} color="primary" />
-              <Txt v="caption" weight={600} color="primary">{t("chat.editImage")}</Txt>
+            <Pressable onPress={onEditAttachment} disabled={busy} hitSlop={8} accessibilityLabel={t("chat.editImage")} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, height: 30, borderRadius: v2.radius.pill, backgroundColor: v2.color.primarySoft }}>
+              <Icon name="image" size={14} tint={v2.color.primary} />
+              <Txt v="caption" weight={600} style={{ color: v2.color.primary }}>{t("chat.editImage")}</Txt>
             </Pressable>
           ) : null}
           <Pressable onPress={onClearAttachment} disabled={busy} hitSlop={8} accessibilityLabel={t("chat.removeImage")}>
-            <Icon name="x" size={18} color="ink-muted" />
+            <Icon name="x" size={18} tint={v2.color.muted} />
           </Pressable>
         </View>
       ) : null}
       {error ? (
-        <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 4, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radius.md, backgroundColor: colors["danger-soft"], gap: 8 }}>
-          <Icon name="info" size={16} color="danger" />
-          <Txt v="caption" color="danger" style={{ flex: 1 }}>{error}</Txt>
+        <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: v2.radius.input, backgroundColor: v2.color.dangerSoft, gap: 8 }}>
+          <Icon name="info" size={16} tint={v2.color.danger} />
+          <Txt v="caption" style={{ flex: 1, color: v2.color.danger }}>{error}</Txt>
         </View>
       ) : null}
       {reply ? (
-        <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 4, padding: 8, backgroundColor: colors.surface, borderRadius: radius.md, borderStartWidth: 3, borderStartColor: colors.primary, gap: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 6, padding: 8, backgroundColor: v2.color.card, borderRadius: v2.radius.input, borderStartWidth: 3, borderStartColor: v2.color.primary, gap: 8 }}>
           <View style={{ flex: 1 }}>
-            <Txt v="caption" weight={600} color="primary">{reply.name}</Txt>
-            <Txt v="caption" color="ink-muted" numberOfLines={1}>{reply.text}</Txt>
+            <Txt v="caption" weight={600} style={{ color: v2.color.primary }}>{reply.name}</Txt>
+            <Txt v="caption" numberOfLines={1} style={{ color: v2.color.muted }}>{reply.text}</Txt>
           </View>
-          <Pressable onPress={onCancelReply} hitSlop={8}><Icon name="x" size={18} color="ink-muted" /></Pressable>
+          <Pressable onPress={onCancelReply} hitSlop={8}><Icon name="x" size={18} tint={v2.color.muted} /></Pressable>
         </View>
       ) : null}
       {recording ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 8, marginTop: 6, height: 48, paddingHorizontal: 14, borderRadius: 24, backgroundColor: colors.surface }}>
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger }} />
-          <Txt v="body-sm" weight={600} ltr>{mmss(secs)}</Txt>
-          <Txt v="caption" color={arming ? "danger" : "ink-muted"} style={{ flex: 1 }}>{arming ? t("chat.releaseToCancel") : t("chat.slideToCancel")}</Txt>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 8, marginBottom: 6, height: 44, paddingHorizontal: 14, borderRadius: v2.radius.pill, backgroundColor: v2.color.card }}>
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.danger }} />
+          <Txt v="body-sm" weight={600} ltr style={{ color: v2.color.ink }}>{mmss(secs)}</Txt>
+          <Txt v="caption" style={{ flex: 1, color: arming ? v2.color.danger : v2.color.muted }}>{arming ? t("chat.releaseToCancel") : t("chat.slideToCancel")}</Txt>
           <Pressable onPress={() => { void stopRecording(true); }} hitSlop={8} accessibilityLabel={t("common.cancel")}>
-            <Txt v="caption" weight={600} color="danger">{t("common.cancel")}</Txt>
+            <Txt v="caption" weight={600} style={{ color: v2.color.danger }}>{t("common.cancel")}</Txt>
           </Pressable>
         </View>
       ) : null}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 8, paddingTop: 6 }}>
-        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", backgroundColor: colors.surface, borderRadius: 24, paddingHorizontal: 6, minHeight: 48, ...shadow.card }}>
-          {onAttach ? (
-            <Pressable onPress={onAttach} disabled={disabled} accessibilityLabel="attach" style={{ width: 40, height: 48, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="plus" color="ink-muted" />
+      {emoji ? (
+        <View style={{ direction: "ltr", flexDirection: "row", flexWrap: "wrap", gap: 4, paddingHorizontal: 10, paddingBottom: 6 }}>
+          {EMOJIS.map((e) => (
+            <Pressable key={e} onPress={() => setText((v) => v + e)} accessibilityLabel={e} style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center" }}>
+              <Txt style={{ fontSize: 20, lineHeight: 26 }}>{e}</Txt>
             </Pressable>
-          ) : null}
+          ))}
+        </View>
+      ) : null}
+      {/* The composer is the same shape in both languages, exactly as the frame draws it: the
+          smile and the words on one side, the two ways to add a picture on the other, and the
+          voice button outside the box. Pinned left-to-right so no renderer mirrors it twice. */}
+      <View style={{ direction: "ltr", flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 8 }}>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", backgroundColor: v2.color.card, borderRadius: v2.radius.pill, paddingHorizontal: 6, minHeight: 44 }}>
+          <Pressable onPress={() => setEmoji((v) => !v)} disabled={disabled} accessibilityLabel={t("chat.emoji")} style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="smile" size={20} tint={emoji ? v2.color.primary : v2.color.subtle} />
+          </Pressable>
           <TextInput
             value={text}
             editable={!disabled}
@@ -566,18 +594,21 @@ export function Composer({
               }
             }}
             placeholder={placeholder}
-            placeholderTextColor={colors["ink-subtle"]}
+            placeholderTextColor={v2.color.subtle}
             multiline
             style={[
-              { flex: 1, minHeight: 48, maxHeight: 120, paddingVertical: 12, paddingHorizontal: 6, fontFamily: fontFamily[400], fontSize: 16, color: colors.ink, textAlign: rtl ? "right" : "left" },
+              { flex: 1, minHeight: 44, maxHeight: 120, paddingVertical: 11, paddingHorizontal: 4, fontFamily: fontFamily[400], fontSize: 15, color: v2.color.ink, textAlign: rtl ? "right" : "left" },
               Platform.OS === "web" && ({ outlineStyle: "none" } as object),
             ]}
           />
-          {/* The camera sits on the far side of the box, so the two ways to add a picture are not
-              stacked on the same edge as the text cursor. */}
+          {onAttach ? (
+            <Pressable onPress={onAttach} disabled={disabled} accessibilityLabel="attach" style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="paperclip" size={20} tint={v2.color.subtle} />
+            </Pressable>
+          ) : null}
           {onCamera ? (
-            <Pressable onPress={onCamera} disabled={disabled || busy} accessibilityLabel={t("chat.camera")} style={{ width: 40, height: 48, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="camera" color="ink-muted" />
+            <Pressable onPress={onCamera} disabled={disabled || busy} accessibilityLabel={t("chat.camera")} style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="camera" size={20} tint={v2.color.subtle} />
             </Pressable>
           ) : null}
         </View>
@@ -594,18 +625,18 @@ export function Composer({
             }}
             disabled={disabled || busy}
             accessibilityLabel={t("chat.holdToRecord")}
-            style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: recording ? colors.danger : colors.primary, alignItems: "center", justifyContent: "center" }}
+            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: recording ? v2.color.danger : v2.color.primary, alignItems: "center", justifyContent: "center" }}
           >
-            <Icon name="mic" color="on-primary" />
+            <Icon name="mic" size={20} tint={v2.color.card} />
           </Pressable>
         ) : (
           <Pressable
             onPress={send}
             disabled={disabled || busy || !canSend}
             accessibilityLabel="send"
-            style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: canSend && !busy ? colors.primary : colors["border-strong"], alignItems: "center", justifyContent: "center" }}
+            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: canSend && !busy ? v2.color.primary : v2.color.border, alignItems: "center", justifyContent: "center" }}
           >
-            {busy ? <ActivityIndicator color={colors["on-primary"]} /> : <Icon name="send" color="on-primary" />}
+            {busy ? <ActivityIndicator color={v2.color.card} /> : <Icon name="send" size={20} tint={v2.color.card} />}
           </Pressable>
         )}
       </View>
