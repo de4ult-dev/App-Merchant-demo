@@ -187,7 +187,7 @@ function Row({
         gap: 12,
         paddingHorizontal: 16,
         borderBottomWidth: last ? 0 : 1,
-        borderBottomColor: v2.color.borderStrong,
+        borderBottomColor: v2.color.sunken,
       }}
     >
       <View

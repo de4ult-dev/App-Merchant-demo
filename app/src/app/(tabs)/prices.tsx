@@ -207,7 +207,7 @@ function PriceCard({ row, lang, followed }: { row: MarketPrice; lang: "ar" | "en
         gap: 10,
         paddingHorizontal: 18,
         borderBottomWidth: 1,
-        borderBottomColor: v2.color.borderStrong,
+        borderBottomColor: v2.color.border,
       }}
     >
       {rtl ? priceBlock : nameBlock}
