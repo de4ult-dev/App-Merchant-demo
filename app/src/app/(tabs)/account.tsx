@@ -16,7 +16,6 @@ import { ChevronForward, Icon, IconName } from "../../ui/Icon";
 import { Button } from "../../ui/kit";
 import { Sheet, SheetOption } from "../../ui/Sheet";
 import { Txt } from "../../ui/Txt";
-import { DevSoundsRow } from "../../features/notifications/DevSounds";
 
 /**
  * Screen 09 · Account, to the V2 frame.
@@ -84,9 +83,9 @@ export default function Account() {
           >
             <View
               style={{
-                width: 96,
-                height: 96,
-                borderRadius: 48,
+                width: 112,
+                height: 112,
+                borderRadius: 56,
                 backgroundColor: v2.color.accent,
                 alignItems: "center",
                 justifyContent: "center",
@@ -94,7 +93,7 @@ export default function Account() {
               }}
             >
               {m?.files.logo ? (
-                <Image source={fileSource(m.files.logo)} style={{ width: 96, height: 96 }} contentFit="cover" />
+                <Image source={fileSource(m.files.logo)} style={{ width: 112, height: 112 }} contentFit="cover" />
               ) : (
                 <Txt v="title" weight={600} style={{ color: v2.color.onAccent, fontSize: 36, lineHeight: 44 }}>
                   {(m?.displayName ?? "؟").slice(0, 1).toUpperCase()}
@@ -143,8 +142,6 @@ export default function Account() {
             <Link label={t("account.privacy")} onPress={() => setSheet("privacy")} />
           </View>
 
-          {/* Development builds only: hears both notification sounds without a second phone. */}
-          {__DEV__ ? <DevSoundsRow /> : null}
         </View>
       </ScrollView>
 
