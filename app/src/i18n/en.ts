@@ -74,6 +74,8 @@ const en: Strings = {
     notifications: "Notifications", privacy: "Privacy", numberHidden: "Number hidden", help: "Help", rules: "Market rules", contact: "Contact us",
     memberSince: "Member since {{d}}", verifiedRegistry: "Verified commercial registry", verifiedId: "Verified ID", privacyNote: "Your number is never shown to other merchants. Everything happens inside the chat.",
     logoutConfirm: "Sign out of this phone?",
+    verifiedBadge: "Verified merchant", myOffersShort: "My offers", openCount: "{{n}} open",
+    followedShort: "Phones I follow", support: "Support",
   },
   market: {
     room: "General market", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",

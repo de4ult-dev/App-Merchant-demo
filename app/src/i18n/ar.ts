@@ -72,6 +72,8 @@ const ar = {
     notifications: "الإشعارات", privacy: "الخصوصية", numberHidden: "رقمي مخفي", help: "مساعدة", rules: "قواعد السوق", contact: "كلّمنا",
     memberSince: "عضو من {{d}}", verifiedRegistry: "سجل تجاري موثّق", verifiedId: "بطاقة موثّقة", privacyNote: "رقم موبايلك مش بيظهر لأي تاجر. الكلام كله بيتم جوه الشات.",
     logoutConfirm: "متأكد إنك عايز تخرج؟",
+    verifiedBadge: "تاجر موثق", myOffersShort: "عروضي", openCount: "{{n}} مفتوحة",
+    followedShort: "الموبايلات اللي بتابعها", support: "الدعم",
   },
   market: {
     room: "السوق العام", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
