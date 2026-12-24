@@ -10,6 +10,7 @@ import { ChatsService } from '../chats/chats.service';
 import { PhoneModel, PhoneModelDocument } from '../catalog/phone-model.schema';
 import { BrandFollow, BrandFollowDocument, ModelFollow, ModelFollowDocument } from '../schemas/follow.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { DistributorService } from '../distributor/distributor.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { ClosePostDto, CreatePostDto, PostsQueryDto, UpdatePostDto } from './dto/market.dto';
@@ -37,7 +38,27 @@ export class MarketService {
     @InjectModel(ModelFollow.name) private readonly modelFollows: Model<ModelFollowDocument>,
     @InjectModel(BrandFollow.name) private readonly brandFollows: Model<BrandFollowDocument>,
     private readonly notifications: NotificationsService,
+    private readonly distributor: DistributorService,
   ) {}
+
+  /**
+   * «سعر النهارده» for a page of posts: the platform's price for the variant a post names, falling
+   * back to the model's own price, asked once for the whole page so the room opens in one request.
+   */
+  private async todayPrices(rows: any[]): Promise<Map<string, number | null>> {
+    const out = new Map<string, number | null>();
+    const models = rows.map((row) => (row.phoneModel ? String(row.phoneModel) : '')).filter(Boolean);
+    if (!models.length) return out;
+
+    const table = await this.distributor.platformPriceTable(models);
+    for (const row of rows) {
+      const model = row.phoneModel ? String(row.phoneModel) : '';
+      const gb = row.storage ? Number(String(row.storage).replace(/[^0-9]/g, '')) : null;
+      const exact = model && gb ? table.byVariant.get(`${model}|${row.colour ?? ''}|${gb}`) : undefined;
+      out.set(String(row._id), exact ?? table.byModel.get(model) ?? null);
+    }
+    return out;
+  }
 
   /**
    * The seller as the market shows them: shop name and area from the merchant profile,
@@ -72,7 +93,7 @@ export class MarketService {
     return sellers;
   }
 
-  private serialize(post: any, options: { seller?: any; viewerId?: string; chatCount?: number } = {}) {
+  private serialize(post: any, options: { seller?: any; viewerId?: string; chatCount?: number; todayPrice?: number | null } = {}) {
     const sellerId = String(post.merchant?._id ?? post.merchant);
     return {
       id: String(post._id),
@@ -85,6 +106,8 @@ export class MarketService {
       condition: post.condition ?? null,
       quantity: post.quantity ?? 1,
       price: post.price,
+      /** «سعر النهارده»: what the platform prices this phone at today, null when it has no price. */
+      todayPrice: options.todayPrice ?? null,
       currency: post.currency,
       area: post.area ?? null,
       notes: post.notes ?? null,
@@ -133,7 +156,13 @@ export class MarketService {
     });
 
     await this.tellFollowers(user, created as any, picked as any);
-    return { post: this.serialize(created.toObject(), { viewerId: user.id }) };
+    const createdToday = await this.todayPrices([created as any]);
+    return {
+      post: this.serialize(created.toObject(), {
+        viewerId: user.id,
+        todayPrice: createdToday.get(String((created as any)._id)) ?? null,
+      }),
+    };
   }
 
   /**
@@ -195,6 +224,7 @@ export class MarketService {
     ]);
 
     const sellers = await this.sellersFor((rows as any[]).map((row) => row.merchant));
+    const today = await this.todayPrices(rows as any[]);
 
     return {
       page,
@@ -204,6 +234,7 @@ export class MarketService {
         this.serialize(row, {
           viewerId: user.id,
           seller: sellers.get(String(row.merchant?._id ?? row.merchant)) ?? null,
+          todayPrice: today.get(String(row._id)) ?? null,
         }),
       ),
     };
@@ -234,6 +265,7 @@ export class MarketService {
         ])
       : [];
     const countByPost = new Map(chatCounts.map((row: any) => [String(row._id), row.count]));
+    const today = await this.todayPrices(rows as any[]);
 
     return {
       page,
@@ -244,7 +276,11 @@ export class MarketService {
         closed: await this.posts.countDocuments({ merchant: user.id, status: 'closed' }),
       },
       posts: (rows as any[]).map((row) =>
-        this.serialize(row, { viewerId: user.id, chatCount: countByPost.get(String(row._id)) ?? 0 }),
+        this.serialize(row, {
+          viewerId: user.id,
+          chatCount: countByPost.get(String(row._id)) ?? 0,
+          todayPrice: today.get(String(row._id)) ?? null,
+        }),
       ),
     };
   }
@@ -263,10 +299,12 @@ export class MarketService {
       (post as any).views = ((post as any).views ?? 0) + 1;
     }
     const sellers = await this.sellersFor([(post as any).merchant]);
+    const today = await this.todayPrices([post as any]);
     return {
       post: this.serialize(post, {
         viewerId: user.id,
         seller: sellers.get(String((post as any).merchant?._id ?? (post as any).merchant)) ?? null,
+        todayPrice: today.get(String((post as any)._id)) ?? null,
       }),
     };
   }
@@ -290,7 +328,8 @@ export class MarketService {
     if (dto.notes !== undefined) fields.notes = dto.notes;
 
     const updated = await this.posts.findByIdAndUpdate(id, { $set: fields }, { new: true }).lean();
-    return { post: this.serialize(updated, { viewerId: user.id }) };
+    const today = await this.todayPrices([updated]);
+    return { post: this.serialize(updated, { viewerId: user.id, todayPrice: today.get(String(id)) ?? null }) };
   }
 
   /** "كلّمه": open, or come back to, the thread with the seller of this post. */
@@ -335,6 +374,7 @@ export class MarketService {
       )
       .lean();
 
-    return { post: this.serialize(updated, { viewerId: user.id }) };
+    const today = await this.todayPrices([updated]);
+    return { post: this.serialize(updated, { viewerId: user.id, todayPrice: today.get(String(id)) ?? null }) };
   }
 }

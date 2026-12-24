@@ -264,6 +264,36 @@ export class DistributorService {
     return { price: result.distributorPrice };
   }
 
+  /**
+   * The platform's own prices, keyed the way a post names its phone: by model, and by the exact
+   * variant where the platform priced that variant. A trader's number is never in here - the price
+   * a phone carries is the platform's, which is the rule the price board already follows.
+   */
+  async platformPriceTable(
+    modelIds: string[],
+  ): Promise<{ byVariant: Map<string, number>; byModel: Map<string, number> }> {
+    const byVariant = new Map<string, number>();
+    const byModel = new Map<string, number>();
+    const ids = [...new Set(modelIds.filter(Boolean))];
+    if (!ids.length) return { byVariant, byModel };
+
+    const platformId = new Types.ObjectId(await this.platformSourceId());
+    const rows = (await this.prices
+      .find({ distributor: platformId, phoneModel: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+      .select('phoneModel colour storageGb sellingPrice')
+      .lean()) as any[];
+
+    for (const row of rows) {
+      const price = row.sellingPrice;
+      if (typeof price !== 'number') continue;
+      const model = String(row.phoneModel);
+      byVariant.set(`${model}|${row.colour ?? ''}|${row.storageGb ?? ''}`, price);
+      const best = byModel.get(model);
+      if (best === undefined || price < best) byModel.set(model, price);
+    }
+    return { byVariant, byModel };
+  }
+
   async adminRemovePrice(phoneModelId: string, query: { colour?: string; storageGb?: number } = {}) {
     const removed = await this.prices.findOneAndDelete({
       distributor: await this.platformSourceId(),
