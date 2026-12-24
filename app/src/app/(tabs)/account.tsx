@@ -69,82 +69,66 @@ export default function Account() {
         <View
           style={{
             backgroundColor: v2.color.primary,
-            paddingTop: insets.top + 8,
+            paddingTop: insets.top + 20,
             paddingHorizontal: 18,
-            paddingBottom: 16,
-            gap: 12,
+            paddingBottom: 20,
           }}
         >
-          <Txt v="title" weight={600} color="on-primary" align="start">{t("account.title")}</Txt>
-
-          {/* The card is the way into the shop's own screen: tap it, not a row. */}
+          {/* The whole block is the way into the shop's own screen: the circle, the name, the
+              badge and the address are one button. */}
           <Pressable
             onPress={() => push(approved ? "/shop" : "/review")}
             accessibilityRole="button"
             accessibilityLabel={t("account.shop")}
-            style={{
-              height: 100,
-              backgroundColor: v2.color.primaryTile,
-              borderRadius: v2.radius.input,
-              padding: 16,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 12,
-            }}
+            style={{ alignItems: "center", gap: 10 }}
           >
-            <View style={{ flex: 1, gap: 2 }}>
-              <Txt v="body" weight={600} color="on-primary" numberOfLines={1}>{m?.displayName ?? ""}</Txt>
-              {place ? (
-                <Txt v="caption" color="on-primary-muted" numberOfLines={1}>{place}</Txt>
-              ) : null}
-              {approved ? (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    alignSelf: "flex-start",
-                    gap: 4,
-                    marginTop: 4,
-                    paddingHorizontal: 8,
-                    height: 22,
-                    borderRadius: v2.radius.pill,
-                    backgroundColor: "rgba(255,255,255,0.10)",
-                  }}
-                >
-                  <Icon name="verified" size={13} tint={v2.color.badgeInk} strokeWidth={v2.icon.stroke} />
-                  <Txt v="caption" weight={500} style={{ color: v2.color.badgeInk, fontSize: 12, lineHeight: 18 }}>
-                    {t("account.verifiedBadge")}
-                  </Txt>
-                </View>
-              ) : m ? (
-                <View style={{ alignSelf: "flex-start", marginTop: 4, paddingHorizontal: 10, height: 22, justifyContent: "center", borderRadius: v2.radius.pill, backgroundColor: v2.color.accent }}>
-                  <Txt v="caption" weight={500} style={{ color: v2.color.onAccent, fontSize: 12, lineHeight: 18 }}>{t(`status.${m.status}`)}</Txt>
-                </View>
-              ) : null}
-            </View>
-
-            <View style={{ width: 60, height: 60, borderRadius: v2.radius.input, backgroundColor: v2.color.accent, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+            <View
+              style={{
+                width: 96,
+                height: 96,
+                borderRadius: 48,
+                backgroundColor: v2.color.accent,
+                alignItems: "center",
+                justifyContent: "center",
+                overflow: "hidden",
+              }}
+            >
               {m?.files.logo ? (
-                <Image source={fileSource(m.files.logo)} style={{ width: 60, height: 60 }} contentFit="cover" />
+                <Image source={fileSource(m.files.logo)} style={{ width: 96, height: 96 }} contentFit="cover" />
               ) : (
-                <Txt v="title" weight={600} style={{ color: v2.color.onAccent, fontSize: 24, lineHeight: 32 }}>
+                <Txt v="title" weight={600} style={{ color: v2.color.onAccent, fontSize: 36, lineHeight: 44 }}>
                   {(m?.displayName ?? "؟").slice(0, 1).toUpperCase()}
                 </Txt>
               )}
             </View>
+
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Txt v="body" weight={600} color="on-primary" numberOfLines={1} style={{ maxWidth: 260 }}>{m?.displayName ?? ""}</Txt>
+              {approved ? <Icon name="verified" size={18} tint={v2.color.primarySoft} strokeWidth={v2.icon.stroke} /> : null}
+            </View>
+
+            {place ? (
+              <Txt v="caption" color="on-primary-muted" numberOfLines={1}>{place}</Txt>
+            ) : null}
+
+            {!approved && m ? (
+              <View style={{ paddingHorizontal: 10, height: 22, justifyContent: "center", borderRadius: v2.radius.pill, backgroundColor: v2.color.accent }}>
+                <Txt v="caption" weight={500} style={{ color: v2.color.onAccent, fontSize: 12, lineHeight: 18 }}>{t(`status.${m.status}`)}</Txt>
+              </View>
+            ) : null}
           </Pressable>
         </View>
 
         <View style={{ paddingHorizontal: 18, paddingTop: 15, gap: 15 }}>
           <Group>
-            <Row icon="package" label={t("account.myOffersShort")} value={c ? t("account.openCount", { n: c.rows.postsOpen }) : undefined} onPress={() => push("/my-offers")} />
+            <Row icon="package" label={t("account.myOffersShort")} value={c ? String(c.rows.postsOpen) : undefined} onPress={() => push("/my-offers")} />
             <Row icon="star" label={t("account.followedShort")} value={follows === undefined ? undefined : String(follows)} onPress={() => push("/following")} />
-            <Row icon="bookmark" label={t("account.savedNews")} onPress={() => push("/saved")} last />
+            <Row icon="bookmark" label={t("account.savedNews")} value={c ? String(c.rows.saved) : undefined} onPress={() => push("/saved")} last />
           </Group>
 
           <Group>
             <Row icon="bell" label={t("account.notifications")} onPress={() => push("/notification-settings")} />
-            <Row icon="globe" label={t("account.language")} value={lang === "ar" ? t("account.english") : t("account.arabic")} onPress={() => setSheet("lang")} />
+            <Row icon="globe" label={t("account.language")} value={lang === "ar" ? t("account.arabic") : t("account.english")} onPress={() => setSheet("lang")} />
             <Row icon="help" label={t("account.support")} onPress={() => push("/contact")} last />
           </Group>
 
