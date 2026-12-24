@@ -16,12 +16,16 @@ import { Icon } from "../../ui/Icon";
 import { StateView } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 
+/** Which rows the list shows: everything, everything that moved today, only the risers, only the fallers. */
+type Move = "all" | "changed" | "up" | "down";
+
 /**
  * Screen 01 · Today's prices, to the V2 frame and his rule.
  *
  * Only the admin's prices are phones' prices here: a model the platform has not priced reads as
- * unpriced, and a trader's number never stands in for it. The move under a price comes from the
- * platform's own price history, so it only appears when there is an admin price to compare with.
+ * unpriced, and a trader's number never stands in for it. The move under a price is the admin's own
+ * change recorded today, and the three counters count exactly the rows that carry one, so a counter
+ * and the pills under it can never disagree.
  *
  * The frame groups the list: what he follows first, then everything else, with a grey label over
  * each group. Rows are 70dp inside one white block divided by hairlines, not separate cards.
@@ -29,8 +33,10 @@ import { Txt } from "../../ui/Txt";
 export default function Prices() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language as "ar" | "en";
+  const rtl = lang === "ar";
   const insets = useSafeAreaInsets();
   const [brand, setBrand] = useState<string | undefined>();
+  const [move, setMove] = useState<Move>("all");
   const list = useQuery({ queryKey: ["prices", "list", brand], queryFn: () => prices.list({ brand, limit: 50 }) });
   const summary = useQuery({ queryKey: ["prices", "summary"], queryFn: prices.summary });
   const brands = useBrands();
@@ -42,7 +48,25 @@ export default function Prices() {
     void Promise.all([list.refetch(), summary.refetch(), follows.refetch()]);
   };
 
-  const rows = list.data?.prices ?? [];
+  const deltaOf = (row: MarketPrice) => todayDelta(row);
+
+  // The counters count what the brand chip shows, never what the move filter shows, so tapping one
+  // does not renumber the others out from under him.
+  const allRows = list.data?.prices ?? [];
+  const moves = { changed: 0, up: 0, down: 0 };
+  for (const row of allRows) {
+    const delta = deltaOf(row);
+    if (delta > 0) { moves.up += 1; moves.changed += 1; } else if (delta < 0) { moves.down += 1; moves.changed += 1; }
+  }
+
+  const rows = allRows.filter((row) => {
+    const delta = deltaOf(row);
+    if (move === "changed") return delta !== 0;
+    if (move === "up") return delta > 0;
+    if (move === "down") return delta < 0;
+    return true;
+  });
+
   const followed = rows.filter((row) => followedIds.has(row.phoneModel.id));
   const rest = rows.filter((row) => !followedIds.has(row.phoneModel.id));
   const sections: { key: string; label: string; rows: MarketPrice[] }[] = [];
@@ -83,7 +107,7 @@ export default function Prices() {
           end. The order is written out rather than inherited: a right-to-left ancestor is not
           something this row can rely on. */}
       <View style={{ flexDirection: "row", direction: "ltr", alignItems: "center", gap: 12 }}>
-        {lang === "ar" ? (
+        {rtl ? (
           <>
             {searchButton}
             {titleBlock}
@@ -96,10 +120,17 @@ export default function Prices() {
         )}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row", direction: lang === "ar" ? "rtl" : "ltr" }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row", direction: rtl ? "rtl" : "ltr" }}>
         <Chip label={t("prices.all")} on={!brand} onPress={() => setBrand(undefined)} />
         {(brands.data ?? []).map((b) => <Chip key={b} label={b} on={brand === b} onPress={() => setBrand(b)} />)}
       </ScrollView>
+
+      {/* Each counter filters the list in place; tapping the one that is already on clears it. */}
+      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", gap: 8 }}>
+        <Counter label={t("prices.changed")} value={moves.changed} on={move === "changed"} onPress={() => setMove(move === "changed" ? "all" : "changed")} rtl={rtl} />
+        <Counter label={t("prices.up")} value={moves.up} tone="up" on={move === "up"} onPress={() => setMove(move === "up" ? "all" : "up")} rtl={rtl} />
+        <Counter label={t("prices.down")} value={moves.down} tone="down" on={move === "down"} onPress={() => setMove(move === "down" ? "all" : "down")} rtl={rtl} />
+      </View>
     </View>
   );
 
@@ -119,7 +150,7 @@ export default function Prices() {
               <Txt v="caption" weight={500} style={{ color: v2.color.muted }}>{item.label}</Txt>
             </View>
           ) : (
-            <PriceCard row={item.row} lang={lang} followed={followedIds.has(item.row.phoneModel.id)} />
+            <PriceCard row={item.row} lang={lang} followed={followedIds.has(item.row.phoneModel.id)} delta={deltaOf(item.row)} />
           )
         }
         contentContainerStyle={{ paddingBottom: 24 }}
@@ -129,20 +160,41 @@ export default function Prices() {
 }
 
 /**
- * One model: the name keeps the width it needs, the price sits in its own column on the far side.
- * The name never shrinks to make room for the number - it wraps to a second line instead.
+ * Today's move on one model: the admin's own price change, and only when it was recorded today.
+ * What the traders did is not this screen's business - a model with no admin price has no move to
+ * show, whatever the market did.
  */
-function PriceCard({ row, lang, followed }: { row: MarketPrice; lang: "ar" | "en"; followed: boolean }) {
+function todayDelta(row: MarketPrice) {
+  if (row.lowestSellingPrice === null || row.previousPrice === null || row.previousPrice === undefined || !row.changedAt) return 0;
+  const at = new Date(row.changedAt);
+  const now = new Date();
+  if (at.getFullYear() !== now.getFullYear() || at.getMonth() !== now.getMonth() || at.getDate() !== now.getDate()) return 0;
+  return row.lowestSellingPrice - row.previousPrice;
+}
+
+/**
+ * One model: the name keeps the width it needs, the price sits in its own column on the far side.
+ * The name never shrinks to make room for the number - it wraps to a second line instead. Under the
+ * price sits today's move and nothing else: the amount and an arrow, no struck-through old number.
+ */
+function PriceCard({ row, lang, followed, delta }: { row: MarketPrice; lang: "ar" | "en"; followed: boolean; delta: number }) {
   const { t } = useTranslation();
   const storages = [...new Set(row.variants.map((v) => v.storageGb).filter(Boolean))].sort((a, b) => a! - b!);
   const price = row.lowestSellingPrice;
-  const previous = row.previousPrice ?? null;
-  const delta = price !== null && previous !== null ? price - previous : 0;
   const down = delta < 0;
 
   // Written out per language rather than left to an inherited direction: the price column sits at
   // the end of the reading order, the name and its star at the start.
   const rtl = lang === "ar";
+  // The arrow is drawn, not typed: a ↓ character in a line that mixes Arabic and a number renders
+  // as whatever the font decides, and this app's font has no arrow glyph it can rely on.
+  const arrow = <Icon name={down ? "arrow-down" : "arrow-up"} size={11} tint={down ? v2.color.downInk : v2.color.danger} strokeWidth={2.6} />;
+  const amount = (
+    <Txt v="caption" weight={600} ltr style={{ color: down ? v2.color.downInk : v2.color.danger, fontSize: 11, lineHeight: 16 }}>
+      {Math.abs(delta).toLocaleString("en-US")}
+    </Txt>
+  );
+
   const priceBlock = (
     <View style={{ width: 108, flexShrink: 0, alignItems: rtl ? "flex-start" : "flex-end", gap: 3 }}>
       {price !== null ? (
@@ -155,25 +207,22 @@ function PriceCard({ row, lang, followed }: { row: MarketPrice; lang: "ar" | "en
             ))}
           </View>
           {delta !== 0 ? (
-            <View style={{ flexDirection: "row", direction: "ltr", alignItems: "center", gap: 5 }}>
+            <View style={{ flexDirection: "row", direction: "ltr", alignItems: "center" }}>
               <View
                 style={{
                   flexDirection: "row",
+                  direction: "ltr",
                   alignItems: "center",
-                  gap: 2,
+                  gap: 3,
                   paddingHorizontal: 6,
                   height: 19,
                   borderRadius: 6,
                   backgroundColor: down ? v2.color.downSoft : v2.color.dangerSoft,
                 }}
               >
-                <Txt v="caption" weight={500} style={{ color: down ? v2.color.downInk : v2.color.danger, fontSize: 11, lineHeight: 16 }}>
-                  {`${Math.abs(delta).toLocaleString("en-US")} ${down ? "↓" : "↑"}`}
-                </Txt>
+                {rtl ? amount : arrow}
+                {rtl ? arrow : amount}
               </View>
-              <Txt v="caption" style={{ color: v2.color.subtle, fontSize: 11, textDecorationLine: "line-through" }}>
-                {previous!.toLocaleString("en-US")}-
-              </Txt>
             </View>
           ) : null}
         </>
@@ -185,7 +234,7 @@ function PriceCard({ row, lang, followed }: { row: MarketPrice; lang: "ar" | "en
 
   const nameBlock = (
     <View style={{ flex: 1, minWidth: 0, gap: 1, alignItems: rtl ? "flex-end" : "flex-start" }}>
-      <View style={{ flexDirection: rtl ? "row" : "row", alignItems: "center", gap: 4, maxWidth: "100%" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" }}>
         <Txt v="label" weight={600} ltr numberOfLines={2} style={{ flexShrink: 1 }}>{`${row.phoneModel.brand} ${row.phoneModel.model}`}</Txt>
         {followed ? <Icon name="star" size={14} tint={v2.color.accent} strokeWidth={v2.icon.stroke} filled /> : null}
       </View>
@@ -212,6 +261,33 @@ function PriceCard({ row, lang, followed }: { row: MarketPrice; lang: "ar" | "en
     >
       {rtl ? priceBlock : nameBlock}
       {rtl ? nameBlock : priceBlock}
+    </Pressable>
+  );
+}
+
+/** One of the three counters: a tile on the header, white while it is the active filter. */
+function Counter({ label, value, tone, on, onPress, rtl }: { label: string; value: number; tone?: "up" | "down"; on: boolean; onPress: () => void; rtl: boolean }) {
+  const ink = on
+    ? tone === "up" ? v2.color.danger : tone === "down" ? v2.color.downInk : v2.color.ink
+    : tone === "up" ? v2.color.accent : tone === "down" ? v2.color.badgeInk : v2.color.card;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      style={{
+        flex: 1,
+        height: 40,
+        borderRadius: v2.radius.input,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: on ? v2.color.card : v2.color.primaryTile,
+      }}
+    >
+      <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "baseline", gap: 6 }}>
+        <Txt v="caption" weight={500} style={{ color: on ? v2.color.muted : v2.color.card }}>{label}</Txt>
+        <Txt v="caption" weight={600} ltr style={{ color: ink }}>{String(value)}</Txt>
+      </View>
     </Pressable>
   );
 }
