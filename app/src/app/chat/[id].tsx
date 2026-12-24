@@ -8,11 +8,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, apiHost, errorTag } from "../../api/client";
-import { chats, following, market, PickedImage, uploads } from "../../api/endpoints";
+import { chats, market, PickedImage, uploads } from "../../api/endpoints";
 import { preparePhoto, readBase64 } from "../../lib/media";
 import { contactNameFor, loadContactMap } from "../../features/contacts/store";
-import type { ChatMessage } from "../../api/types";
+import type { ChatMessage, ClosePost } from "../../api/types";
 import { PhotoEditor } from "../../features/chat/PhotoEditor";
+import { SoldButton } from "../../features/market/PostCard";
 import { Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
 import { isToday, isYesterday, money } from "../../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/socket";
@@ -47,32 +48,38 @@ export default function ChatScreen() {
   const postFull = useQuery({ queryKey: ["market", "post", post?.id], queryFn: () => market.get(post!.id), enabled: !!post?.id });
   const mine = postFull.data?.post.isMine;
   const open = (postFull.data?.post.status ?? post?.status) === "open";
-  // The card follows the phone, not the post: what he follows is a model he gets price moves for,
-  // which is the only thing this app lets anyone follow.
-  const follows = useQuery({ queryKey: ["following"], queryFn: () => following.list() });
-  const modelId = postFull.data?.post.phoneModelId ?? null;
-  const isFollowed = !!modelId && (follows.data?.models ?? []).some((row) => row.phoneModel.id === modelId);
-  const [followBusy, setFollowBusy] = useState(false);
+  // «اتباع» is what became of the offer. The seller can say it from the card: one tap closes the
+  // offer as sold to the merchant he is talking to, the button fills in, and the thread says
+  // «اتباع» in the list as well. A buyer only sees the filled word once the offer is gone.
+  const sold = (postFull.data?.post.status ?? post?.status) === "closed";
+  const [closing, setClosing] = useState(false);
+  const markSold = async () => {
+    if (!post || sold || closing) return;
+    setClosing(true);
+    setActionError(null);
+    try {
+      const body: ClosePost = { result: "sold", units: postFull.data?.post.quantity ?? 1 };
+      if (c?.counterpart?.id) {
+        body.buyerKind = "merchant";
+        body.buyerMerchantId = c.counterpart.id;
+      } else {
+        body.buyerKind = "outside";
+      }
+      await market.close(post.id, body);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["market"] }), qc.invalidateQueries({ queryKey: ["chats"] }), postFull.refetch()]);
+    } catch (e) {
+      setActionError(e instanceof ApiError && e.status === 0 ? t("common.network") : (e as Error).message);
+    } finally {
+      setClosing(false);
+    }
+  };
   // Only the seller of an offer can be checked against the platform's own record. When the offer is
   // mine the other side is a buyer, and there is nothing public to verify them against, so the
   // header says "merchant" and no badge.
   const verified = !mine && postFull.data?.post.seller?.verified === true;
   /** Pieces on the offer, in the Arabic a merchant says out loud. */
   const pieces = (n: number) => (n === 1 ? t("chat.piecesOne") : n === 2 ? t("chat.piecesTwo") : t("chat.pieces", { count: n }));
-  const toggleFollow = useCallback(async () => {
-    if (!modelId || followBusy) return;
-    setFollowBusy(true);
-    setActionError(null);
-    try {
-      if (isFollowed) await following.unfollowModel(modelId);
-      else await following.followModel(modelId);
-      await qc.invalidateQueries({ queryKey: ["following"] });
-    } catch {
-      setActionError(t("chat.followFailed"));
-    } finally {
-      setFollowBusy(false);
-    }
-  }, [followBusy, isFollowed, modelId, qc, t]);
+
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -486,33 +493,9 @@ export default function ChatScreen() {
             <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 10 }}>
               {(rtl
                 ? [
-                    <Pressable
-                      key="follow"
-                      onPress={() => { void toggleFollow(); }}
-                      disabled={!modelId || followBusy}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isFollowed }}
-                      accessibilityLabel={t(isFollowed ? "chat.following" : "chat.follow")}
-                      style={{
-                        // The flat chip in the frame was the one weak spot on the card: this one keeps
-                        // the mint, adds an edge and an icon, so it reads as the action on the row
-                        // without turning into a heavy solid button.
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 4,
-                        height: 30,
-                        paddingHorizontal: 10,
-                        borderRadius: v2.radius.pill,
-                        backgroundColor: isFollowed ? v2.color.followEdge : v2.color.followSoft,
-                        borderWidth: 1.5,
-                        borderColor: v2.color.followEdge,
-                      }}
-                    >
-                      <Icon name={isFollowed ? "check" : "plus"} size={14} tint={isFollowed ? v2.color.card : v2.color.followInk} />
-                      <Txt v="caption" weight={600} style={{ color: isFollowed ? v2.color.card : v2.color.followInk, fontSize: 12.5, lineHeight: 16 }}>
-                        {t(isFollowed ? "chat.following" : "chat.follow")}
-                      </Txt>
-                    </Pressable>,
+                    // The room stamps a sold offer across the card; here the word is the action
+                    // itself, so it sits where a button sits, beside the price.
+                    <SoldButton key="sold" sold={sold} canPress={!!mine && open} busy={closing} onPress={() => void markSold()} />,
                     <View key="price" style={{ height: 30, paddingHorizontal: 10, borderRadius: 10, backgroundColor: v2.color.priceChip, alignItems: "center", justifyContent: "center" }}>
                       <Txt v="label" weight={700} ltr style={{ color: v2.color.priceInk, fontSize: 14, lineHeight: 18 }}>{post.price ? money(post.price) : "-"}</Txt>
                     </View>,
@@ -556,30 +539,7 @@ export default function ChatScreen() {
                     <View key="price" style={{ height: 30, paddingHorizontal: 10, borderRadius: 10, backgroundColor: v2.color.priceChip, alignItems: "center", justifyContent: "center" }}>
                       <Txt v="label" weight={700} ltr style={{ color: v2.color.priceInk, fontSize: 14, lineHeight: 18 }}>{post.price ? money(post.price) : "-"}</Txt>
                     </View>,
-                    <Pressable
-                      key="follow"
-                      onPress={() => { void toggleFollow(); }}
-                      disabled={!modelId || followBusy}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isFollowed }}
-                      accessibilityLabel={t(isFollowed ? "chat.following" : "chat.follow")}
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 4,
-                        height: 30,
-                        paddingHorizontal: 10,
-                        borderRadius: v2.radius.pill,
-                        backgroundColor: isFollowed ? v2.color.followEdge : v2.color.followSoft,
-                        borderWidth: 1.5,
-                        borderColor: v2.color.followEdge,
-                      }}
-                    >
-                      <Txt v="caption" weight={600} style={{ color: isFollowed ? v2.color.card : v2.color.followInk, fontSize: 12.5, lineHeight: 16 }}>
-                        {t(isFollowed ? "chat.following" : "chat.follow")}
-                      </Txt>
-                      <Icon name={isFollowed ? "check" : "plus"} size={14} tint={isFollowed ? v2.color.card : v2.color.followInk} />
-                    </Pressable>,
+                    <SoldButton key="sold" sold={sold} canPress={!!mine && open} busy={closing} onPress={() => void markSold()} />,
                   ])}
             </View>
           </View>

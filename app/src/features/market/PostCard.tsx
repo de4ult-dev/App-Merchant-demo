@@ -11,6 +11,89 @@ import { Icon } from "../../ui/Icon";
 import { Button } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 
+
+/** The red a sold offer is written in, on every surface that says «اتباع». */
+const SOLD_INK = "#b42318";
+const SOLD_SOFT = "#fee4e2";
+
+/**
+ * «اتباع» - the offer went. The room stamps it across the card the way a sold ticket is marked;
+ * in a chat card the same word rides small and inline, because a stamp there would sit on the price.
+ */
+export function SoldStamp({ size = "lg" }: { size?: "lg" | "sm" }) {
+  const { t } = useTranslation();
+  const big = size === "lg";
+  return (
+    <View
+      accessibilityLabel={t("market.soldStamp")}
+      style={{
+        alignSelf: "flex-start",
+        borderWidth: big ? 2 : 1.5,
+        borderColor: SOLD_INK,
+        borderRadius: big ? 8 : 6,
+        paddingHorizontal: big ? 12 : 8,
+        paddingVertical: big ? 4 : 1,
+        transform: [{ rotate: "-12deg" }],
+        backgroundColor: "rgba(255,255,255,0.72)",
+      }}
+    >
+      <Txt v="caption" weight={700} style={{ color: SOLD_INK, fontSize: big ? 15 : 11.5, lineHeight: big ? 22 : 16 }}>
+        {t("market.soldStamp")}
+      </Txt>
+    </View>
+  );
+}
+
+/**
+ * «اتباع» on a chat's offer strip: a thing he can do, not a caption. While the offer is open the
+ * seller sees it outlined; one tap marks the offer sold to the merchant he is talking to, and the
+ * button fills in. A buyer sees the filled word once the offer is gone, and nothing while it lives.
+ */
+export function SoldButton({ sold, canPress, busy, onPress }: { sold: boolean; canPress?: boolean; busy?: boolean; onPress?: () => void }) {
+  const { t } = useTranslation();
+  if (!sold && !canPress) return null;
+  const chip = (
+    <View
+      style={{
+        height: 30,
+        paddingHorizontal: 10,
+        borderRadius: 10,
+        borderWidth: sold ? 0 : 1.5,
+        borderColor: SOLD_INK,
+        backgroundColor: sold ? SOLD_INK : "transparent",
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: busy ? 0.55 : 1,
+      }}
+    >
+      <Txt v="caption" weight={700} style={{ color: sold ? "#ffffff" : SOLD_INK, fontSize: 12.5, lineHeight: 17 }}>
+        {t("market.soldStamp")}
+      </Txt>
+    </View>
+  );
+  if (sold || !onPress) {
+    return <View accessibilityLabel={t("market.soldStamp")}>{chip}</View>;
+  }
+  return (
+    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityLabel={t("market.markSold")} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+      {chip}
+    </Pressable>
+  );
+}
+
+/**
+ * The same word as a quiet tag: a thread in the list says from the outside that its offer went,
+ * so he knows before he opens it.
+ */
+export function SoldTag() {
+  const { t } = useTranslation();
+  return (
+    <View style={{ height: 18, flexShrink: 0, paddingHorizontal: 6, borderRadius: 6, backgroundColor: SOLD_SOFT, alignItems: "center", justifyContent: "center" }}>
+      <Txt v="caption" weight={700} style={{ color: SOLD_INK, fontSize: 10, lineHeight: 14 }}>{t("market.soldStamp")}</Txt>
+    </View>
+  );
+}
+
 /** The Sell / Wanted tag of the design system: amber for selling, navy-soft for wanted, green when sold. */
 export function PostTag({ post }: { post: MarketPost }) {
   const { t } = useTranslation();

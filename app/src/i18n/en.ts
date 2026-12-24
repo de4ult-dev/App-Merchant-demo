@@ -78,7 +78,7 @@ const en: Strings = {
     followedShort: "Phones I follow", support: "Support",
   },
   market: {
-    room: "General market", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
+    soldStamp: "Sold", markSold: "Mark this offer as sold",     room: "General market", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
     composer: "Write to the market…", replyPrivately: "Reply privately", close: "Close offer", mine: "Your offer",
     sold: "Sold", closed: "Closed", merchant: "Merchant", today: "Today", older: "Older messages", replyingTo: "Replying to {{name}}",
     each: "each", upTo: "up to", pcs: "{{n}} pcs", locked: "The market is for verified merchants only",

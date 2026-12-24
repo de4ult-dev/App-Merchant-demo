@@ -76,7 +76,7 @@ const ar = {
     followedShort: "الموبايلات اللي بتابعها", support: "الدعم",
   },
   market: {
-    room: "السوق العام", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
+    soldStamp: "اتباع", markSold: "علّم إن العرض اتباع",     room: "السوق العام", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",
     composer: "اكتب رسالة للسوق…", replyPrivately: "رد على انفراد", close: "اقفل العرض", mine: "عرضك",
     sold: "اتباع", closed: "اتقفل", merchant: "تاجر", today: "النهارده", older: "رسايل أقدم", replyingTo: "رد على {{name}}",
     each: "للقطعة", upTo: "حتى", pcs: "{{n}} قطعة", locked: "السوق للتجار الموثّقين بس",

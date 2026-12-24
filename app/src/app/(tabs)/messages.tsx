@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { chats, group, market } from "../../api/endpoints";
 import type { Chat } from "../../api/types";
 import { senderColour } from "../../features/chat/ui";
+import { SoldTag } from "../../features/market/PostCard";
 import { contactNameFor, loadContactMap } from "../../features/contacts/store";
 import { ComingSoon } from "../../features/ComingSoon";
 import { ago, clock, isToday } from "../../lib/format";
@@ -209,7 +210,13 @@ function Row({ chat, lang, onLongPress }: { chat: Chat; lang: "ar" | "en"; onLon
             {chat.muted ? <Icon name="bell-off" size={13} color="ink-muted" /> : null}
             {at ? <Txt v="caption" color={unread ? "primary" : "ink-muted"} weight={unread ? 600 : 400} ltr>{isToday(at) ? clock(at) : ago(at, lang)}</Txt> : null}
           </View>
-          {post ? <Txt v="caption" color="primary" numberOfLines={1}>{t("chat.about")} {post.brand} {post.model}</Txt> : null}
+          {post ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+              <Txt v="caption" color="primary" numberOfLines={1} style={{ flexShrink: 1 }}>{t("chat.about")} {post.brand} {post.model}</Txt>
+              {/* What became of the offer, before he opens the thread. */}
+              {post.status === "closed" ? <SoldTag /> : null}
+            </View>
+          ) : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
             <Txt v="body-sm" color="ink-muted" style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>{previewText(chat.lastMessage?.preview, t)}</Txt>
             {unread ? (
