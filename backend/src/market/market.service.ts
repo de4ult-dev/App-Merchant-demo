@@ -191,11 +191,15 @@ export class MarketService {
     });
   }
 
-  /** The feed: open posts only, newest first, with the seller shown. */
+  /**
+   * The feed: open posts by default, newest first, with the seller shown. The room asks for the
+   * closed ones too, so an offer that went keeps its place in the timeline with the stamp on it.
+   */
   async feed(user: AuthUser, query: PostsQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const filter: Record<string, unknown> = { status: 'open' };
+    const status = query.status ?? 'open';
+    const filter: Record<string, unknown> = status === 'all' ? {} : { status };
     if (query.type && query.type !== 'all') {
       if (!(POST_TYPES as readonly string[]).includes(query.type)) {
         throw badRequest('POST_TYPE_INVALID', 'النوع لازم يكون sale أو wanted');

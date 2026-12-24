@@ -135,6 +135,11 @@ export class PostsQueryDto {
   @MaxLength(60)
   brand?: string;
 
+  @ApiPropertyOptional({ enum: ['open', 'closed', 'all'], default: 'open', description: 'Which posts to return. The feed is open posts only unless a caller asks for closed ones too.' })
+  @IsOptional()
+  @IsIn(['open', 'closed', 'all'])
+  status?: string;
+
   @ApiPropertyOptional({ example: 'A55', description: 'Matches brand and model' })
   @IsOptional()
   @IsString()

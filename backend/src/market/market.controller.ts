@@ -27,7 +27,7 @@ export class MarketController {
   @UseGuards(MerchantApprovedGuard)
   @ApiOperation({
     summary: 'The open market: every open post, newest first',
-    description: 'Filter by type, brand or a text search. Closed posts are not here. Screen 20.',
+    description: 'Filter by type, brand or a text search. Open posts only unless status=closed or status=all, which the room uses so a sold offer keeps its place. Screen 20.',
   })
   feed(@CurrentUser() user: AuthUser, @Query() query: PostsQueryDto) {
     return this.market.feed(user, query);
