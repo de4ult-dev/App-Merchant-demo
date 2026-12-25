@@ -27,29 +27,40 @@ const CREAM = "#fadba4";
 const SAVING_BG = "#ffd6a2";
 const SAVING_INK = "#165737";
 const PILL_BG = "#eaeef1";
+/** The sold card in a chat, off his crop: a white ticket gone quiet, its band a pale amber. */
+const SOLD_CARD = "#ffffff";
+const SOLD_NAME = "#1f7a6a";
+const SOLD_TAG_BG = "#e3ece8";
+const SOLD_TAG_INK = "#4a6b60";
+const SOLD_MODEL = "#5b6470";
+const SOLD_PILL = "#eef1f4";
+const SOLD_BAND = "#f6e7c8";
+const SOLD_DASH = "rgba(169,111,3,0.45)";
+const SOLD_PRICE = "#6b6f76";
 
 /**
  * «اتباع» - the offer went. The room stamps it across the card the way a sold ticket is marked;
  * in a chat card the same word rides small and inline, because a stamp there would sit on the price.
  */
-export function SoldStamp({ size = "lg" }: { size?: "lg" | "sm" }) {
+export function SoldStamp({ size = "lg" }: { size?: "lg" | "sm" | "md" }) {
   const { t } = useTranslation();
   const big = size === "lg";
+  const mid = size === "md";
   return (
     <View
       accessibilityLabel={t("market.soldStamp")}
       style={{
         alignSelf: "flex-start",
-        borderWidth: big ? 2.5 : 1.5,
+        borderWidth: big ? 2.5 : mid ? 2 : 1.5,
         borderColor: SOLD_INK,
-        borderRadius: big ? 10 : 6,
-        paddingHorizontal: big ? 16 : 8,
-        paddingVertical: big ? 6 : 1,
+        borderRadius: big ? 10 : mid ? 8 : 6,
+        paddingHorizontal: big ? 16 : mid ? 12 : 8,
+        paddingVertical: big ? 6 : mid ? 4 : 1,
         transform: [{ rotate: "-8deg" }],
         backgroundColor: "rgba(255,255,255,0.72)",
       }}
     >
-      <Txt v="caption" weight={700} style={{ color: SOLD_INK, fontSize: big ? 21 : 11.5, lineHeight: big ? 29 : 16 }}>
+      <Txt v="caption" weight={700} style={{ color: SOLD_INK, fontSize: big ? 21 : mid ? 16 : 11.5, lineHeight: big ? 29 : mid ? 22 : 16 }}>
         {t("market.soldStamp")}
       </Txt>
     </View>
@@ -283,6 +294,77 @@ export function RoomOfferCard({
         ) : null}
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * The offer as it looks in a chat once it has gone: the ticket from his own crop, muted, with the
+ * «اتباع» stamp across the price band and nothing to press. Sold belongs to the offer, not to the
+ * conversation, so every thread about it draws this same card.
+ */
+export function ChatSoldCard({ post }: { post: MarketPost }) {
+  const { t } = useTranslation();
+  const lang = useLang();
+  const rtl = lang === "ar";
+  const name = post.isMine ? t("chat.yourOffer") : post.seller?.displayName ?? t("market.merchant");
+  const chips = [
+    post.condition ? t(`condition.${post.condition}`) : null,
+    post.storage ? ltr(post.storage) : null,
+  ].filter(Boolean) as string[];
+  return (
+    <View style={{ backgroundColor: SOLD_CARD, borderRadius: 18, overflow: "hidden" }}>
+      <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 12, gap: 8 }}>
+        <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8 }}>
+          {(rtl
+            ? [
+                <View key="tag" style={{ paddingHorizontal: 10, height: 22, borderRadius: 8, backgroundColor: SOLD_TAG_BG, alignItems: "center", justifyContent: "center" }}>
+                  <Txt v="caption" weight={700} style={{ color: SOLD_TAG_INK, fontSize: 12, lineHeight: 16 }}>{t(`postType.${post.type}`)}</Txt>
+                </View>,
+                <View key="s" style={{ flex: 1 }} />,
+                <Txt key="who" v="caption" weight={700} numberOfLines={1} style={{ flexShrink: 1, color: SOLD_NAME, fontSize: 13, lineHeight: 18 }}>{name}</Txt>,
+              ]
+            : [
+                <Txt key="who" v="caption" weight={700} numberOfLines={1} style={{ flexShrink: 1, color: SOLD_NAME, fontSize: 13, lineHeight: 18 }}>{name}</Txt>,
+                <View key="s" style={{ flex: 1 }} />,
+                <View key="tag" style={{ paddingHorizontal: 10, height: 22, borderRadius: 8, backgroundColor: SOLD_TAG_BG, alignItems: "center", justifyContent: "center" }}>
+                  <Txt v="caption" weight={700} style={{ color: SOLD_TAG_INK, fontSize: 12, lineHeight: 16 }}>{t(`postType.${post.type}`)}</Txt>
+                </View>,
+              ])}
+        </View>
+        <Txt v="title" weight={700} ltr numberOfLines={1} style={{ color: SOLD_MODEL, fontSize: 20, lineHeight: 26, textAlign: "center" }}>{`${post.brand} ${post.model}`}</Txt>
+        <View style={{ direction: "ltr", flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+          {(rtl ? [...chips].reverse() : chips).map((f) => (
+            <View key={f} style={{ paddingHorizontal: 10, height: 24, borderRadius: 12, backgroundColor: SOLD_PILL, alignItems: "center", justifyContent: "center" }}>
+              <Txt v="caption" style={{ color: SOLD_MODEL, fontSize: 13, lineHeight: 18 }}>{f}</Txt>
+            </View>
+          ))}
+        </View>
+      </View>
+      <View style={{ position: "relative", backgroundColor: SOLD_BAND, borderTopWidth: 2, borderStyle: "dashed", borderTopColor: SOLD_DASH, paddingHorizontal: 14, paddingVertical: 12, minHeight: 64, justifyContent: "center" }}>
+        {/* The perforation's notches, punched where the white meets the band. */}
+        <View pointerEvents="none" style={{ position: "absolute", top: -5, left: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.sunken }} />
+        <View pointerEvents="none" style={{ position: "absolute", top: -5, right: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.sunken }} />
+        <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center" }}>
+          {(rtl
+            ? [
+                <SoldStamp key="stamp" size="md" />,
+                <View key="s" style={{ flex: 1 }} />,
+                <View key="price" style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
+                  <Txt v="price-lg" ltr style={{ color: SOLD_PRICE, fontSize: 30, lineHeight: 34 }}>{money(post.price)}</Txt>
+                  <Txt v="caption" weight={700} style={{ color: SOLD_PRICE, fontSize: 13, lineHeight: 18 }}>{t("common.currency")}</Txt>
+                </View>,
+              ]
+            : [
+                <View key="price" style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
+                  <Txt v="price-lg" ltr style={{ color: SOLD_PRICE, fontSize: 30, lineHeight: 34 }}>{money(post.price)}</Txt>
+                  <Txt v="caption" weight={700} style={{ color: SOLD_PRICE, fontSize: 13, lineHeight: 18 }}>{t("common.currency")}</Txt>
+                </View>,
+                <View key="s" style={{ flex: 1 }} />,
+                <SoldStamp key="stamp" size="md" />,
+              ])}
+        </View>
+      </View>
+    </View>
   );
 }
 

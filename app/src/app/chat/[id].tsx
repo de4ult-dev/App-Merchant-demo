@@ -11,9 +11,9 @@ import { ApiError, apiHost, errorTag } from "../../api/client";
 import { chats, market, PickedImage, uploads } from "../../api/endpoints";
 import { preparePhoto, readBase64 } from "../../lib/media";
 import { contactNameFor, loadContactMap } from "../../features/contacts/store";
-import type { ChatMessage, ClosePost } from "../../api/types";
+import type { ChatMessage, ClosePost, MarketPost } from "../../api/types";
 import { PhotoEditor } from "../../features/chat/PhotoEditor";
-import { SoldButton } from "../../features/market/PostCard";
+import { ChatSoldCard, SoldButton } from "../../features/market/PostCard";
 import { useKeyboardLift,  Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
 import { isToday, isYesterday, money } from "../../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/socket";
@@ -498,6 +498,12 @@ export default function ChatScreen() {
               ])}
         </View>
         {post ? (
+          sold ? (
+            /* Gone: the card from his crop, stamped, with nothing left to press. */
+            <View style={{ borderTopWidth: 1, borderTopColor: v2.color.border, paddingHorizontal: 12, paddingVertical: 10 }}>
+              <ChatSoldCard post={(postFull.data?.post ?? post) as MarketPost} />
+            </View>
+          ) : (
           <View style={{ borderTopWidth: 1, borderTopColor: v2.color.border, paddingHorizontal: 12, paddingVertical: 10 }}>
             <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 10 }}>
               {(rtl
@@ -552,6 +558,7 @@ export default function ChatScreen() {
                   ])}
             </View>
           </View>
+          )
         ) : null}
       </View>
       {actionError ? (
