@@ -14,7 +14,8 @@ import { useIsRTL } from "../state/settings";
 import { colors, radius } from "../theme";
 import { fontFamily } from "../theme/type";
 import { Icon } from "../ui/Icon";
-import { Button, Card, Chip, PriceRow, Screen, StateView } from "../ui/kit";
+import { Button, Card, PriceRow, Screen, StateView } from "../ui/kit";
+import { LightChip } from "../ui/v2";
 import { Txt } from "../ui/Txt";
 
 /**
@@ -104,7 +105,7 @@ export default function Search() {
               <View style={{ gap: 8 }}>
                 <Txt v="caption" weight={600} color="ink-muted">{t("search.brands")}</Txt>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  {brands.data.map((b) => <Chip key={b} label={b} onPress={() => setText(b)} />)}
+                  {brands.data.map((b) => <LightChip key={b} ltr label={b} onPress={() => setText(b)} />)}
                 </View>
               </View>
             ) : null}

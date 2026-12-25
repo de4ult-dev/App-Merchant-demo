@@ -10,13 +10,14 @@ import { clock, isToday, isYesterday } from "../lib/format";
 import { useLang } from "../state/settings";
 import { colors } from "../theme";
 import { Icon, IconName } from "../ui/Icon";
-import { AppBar, Card, Chip, Screen, SectionHeader, StateView } from "../ui/kit";
+import { Card, Screen, SectionHeader, StateView } from "../ui/kit";
+import { NavyChip, NavyHeader } from "../ui/v2";
 import { Txt } from "../ui/Txt";
 import { target } from "../features/notifications/target";
 
 type Cat = "all" | "prices" | "messages" | "offers" | "news";
 
-/** Screen 19 · Notifications, grouped by day, each kind with its own colour and icon. */
+/** Screen 15 · Notifications, V2: the navy header with the kinds as chips, grouped by day. */
 export default function Notifications() {
   const { t } = useTranslation();
   const lang = useLang();
@@ -41,32 +42,34 @@ export default function Notifications() {
   const unread = q.data?.unread;
 
   return (
-    <Screen>
-      <AppBar title={t("notifications.title")} />
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }} style={{ backgroundColor: colors.surface, flexGrow: 0 }}>
-          {(["all", "prices", "messages", "offers", "news"] as Cat[]).map((c) => (
-            <Chip key={c} label={t(`notifications.${c}`)} on={cat === c} count={unread?.[c] || undefined} onPress={() => setCat(c)} />
-          ))}
-        </ScrollView>
-      </View>
+    <Screen bg="surface-page" top={false}>
+      <NavyHeader
+        back
+        title={t("notifications.title")}
+        end={(unread?.all ?? 0) > 0 ? (
+          <Pressable onPress={() => readAll.mutate()} accessibilityRole="button" style={{ height: 44, justifyContent: "center", paddingHorizontal: 10 }}>
+            <Txt v="label" weight={600} style={{ color: "#ffffff" }}>{t("notifications.markAll")}</Txt>
+          </Pressable>
+        ) : undefined}
+      >
+        {(["all", "prices", "messages", "offers", "news"] as Cat[]).map((c) => (
+          <NavyChip key={c} label={t(`notifications.${c}`)} on={cat === c} count={unread?.[c] || undefined} onPress={() => setCat(c)} />
+        ))}
+      </NavyHeader>
       <ScrollView refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />} contentContainerStyle={{ paddingBottom: 24 }}>
         {q.isLoading ? <StateView kind="loading" /> : null}
         {q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : null}
         {q.data && !items.length ? <StateView kind="empty" title={t("notifications.none")} /> : null}
-        {groups.map(([title, list], gi) =>
+        {groups.map(([title, list]) =>
           list.length ? (
             <View key={title}>
-              <SectionHeader
-                title={title}
-                end={gi === 0 && (unread?.all ?? 0) > 0 ? <Pressable onPress={() => readAll.mutate()}><Txt v="caption" weight={600} color="primary">{t("notifications.markAll")}</Txt></Pressable> : undefined}
-              />
+              <SectionHeader title={title} />
               <Card style={{ marginHorizontal: 16 }}>
                 {list.map((n, i) => {
                   const k = KIND[n.type] ?? KIND.news;
                   return (
-                    <Pressable key={n.id} onPress={() => open(n)} style={{ flexDirection: "row", gap: 12, padding: 12, alignItems: "flex-start", backgroundColor: n.read ? colors.surface : colors["primary-soft"], borderBottomWidth: i < list.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
-                      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors[k.bg], alignItems: "center", justifyContent: "center" }}>
+                    <Pressable key={n.id} onPress={() => open(n)} style={{ flexDirection: "row", direction: lang === "ar" ? "rtl" : "ltr", gap: 12, padding: 12, alignItems: "flex-start", backgroundColor: n.read ? colors.surface : "#f7faff", borderBottomWidth: i < list.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
+                      <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: colors[k.bg], alignItems: "center", justifyContent: "center" }}>
                         <Icon name={iconFor(n)} size={20} color={k.fg} />
                       </View>
                       <View style={{ flex: 1, gap: 2 }}>

@@ -192,6 +192,7 @@ const en: Strings = {
     followingPrice: "Following price",
     noOffersModel: "No offers on this model in the room right now",
     unpriced: "No price today yet",
+    was: "Was {{p}} at {{t}}",
   },
 };
 export default en;

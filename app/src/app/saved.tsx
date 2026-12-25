@@ -7,11 +7,12 @@ import { useTranslation } from "react-i18next";
 
 import { saved } from "../api/endpoints";
 import type { SavedItem } from "../api/types";
-import { ago, ltr, money } from "../lib/format";
+import { ago, ltr } from "../lib/format";
 import { useLang } from "../state/settings";
 import { colors, radius, shadow } from "../theme";
 import { Icon } from "../ui/Icon";
-import { AppBar, Button, Screen, Segmented, StateView } from "../ui/kit";
+import { AppBar, Button, Screen, StateView } from "../ui/kit";
+import { PricePill, TabStrip } from "../ui/v2";
 import { Txt } from "../ui/Txt";
 
 type Tab = "offer" | "announcement";
@@ -40,18 +41,16 @@ export default function Saved() {
   const counts = q.data?.counts;
 
   return (
-    <Screen>
+    <Screen bg="surface-page">
       <AppBar title={t("saved.title")} />
-      <View style={{ backgroundColor: colors.surface, paddingHorizontal: 16, paddingBottom: 12 }}>
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "announcement", label: t("saved.news"), count: counts?.announcement },
-            { value: "offer", label: t("saved.offers"), count: counts?.offer },
-          ]}
-        />
-      </View>
+      <TabStrip<Tab>
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "announcement", label: t("saved.news"), count: counts?.announcement },
+          { value: "offer", label: t("saved.offers"), count: counts?.offer },
+        ]}
+      />
       <FlatList
         data={q.data?.items ?? []}
         keyExtractor={(it, i) => `${it.kind}-${it.kind === "offer" ? it.offer?.id : it.announcement?.id}-${i}`}
@@ -110,11 +109,7 @@ function SavedCard({ item, onRemove }: { item: SavedItem; onRemove: (kind: Tab, 
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
         <Txt v="caption" color="ink-muted">{[o.condition ? t(`condition.${o.condition}`) : null, r ? t("market.pcs", { n: r.quantity }) : null].filter(Boolean).join(" · ")}</Txt>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
-          <Txt v="caption" color="ink-muted">{t("saved.offerPrice")}</Txt>
-          <Txt v="price-row" ltr>{money(o.price)}</Txt>
-          <Txt v="caption" color="ink-muted">{t("common.currency")}</Txt>
-        </View>
+        <PricePill value={o.price} muted={!item.available} />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }}>
         <Txt v="caption" color="ink-muted" style={{ flex: 1 }}>{item.available ? "" : t("saved.closed")}</Txt>

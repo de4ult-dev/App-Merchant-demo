@@ -3,7 +3,10 @@ import { Pressable, ScrollView, StyleProp, Switch, View, ViewStyle } from "react
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import { router } from "expo-router";
+
 import { money } from "../lib/format";
+import { back as goBack, replace } from "../lib/nav";
 import { useLang } from "../state/settings";
 import { v2 } from "../theme/v2";
 import { ChevronForward, Icon, IconName } from "./Icon";
@@ -23,14 +26,20 @@ export function Line({ children, gap = 8, style, align = "center" }: { children:
 }
 
 /** The navy header of a tab-level screen: title and a line under it, an end control, and an optional chip row. */
-export function NavyHeader({ title, sub, end, children }: { title: string; sub?: string; end?: ReactNode; children?: ReactNode }) {
+export function NavyHeader({ title, sub, end, children, back }: { title: string; sub?: string; end?: ReactNode; children?: ReactNode; back?: boolean }) {
   const insets = useSafeAreaInsets();
   const rtl = useLang() === "ar";
+  const { t } = useTranslation();
   return (
     <View style={{ backgroundColor: v2.color.primary, paddingTop: insets.top + 12, paddingBottom: children ? 14 : 18, gap: 12 }}>
-      <Line gap={12} style={{ paddingHorizontal: 18 }}>
+      <Line gap={back ? 4 : 12} style={{ paddingHorizontal: back ? 8 : 18 }}>
+        {back ? (
+          <Pressable accessibilityLabel={t("common.back")} onPress={() => (router.canGoBack() ? goBack() : replace("/"))} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="back" tint="#ffffff" />
+          </Pressable>
+        ) : null}
         <View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>
-          <Txt v="title-lg" weight={700} style={{ color: "#ffffff", fontSize: 26, lineHeight: 36 }}>{title}</Txt>
+          <Txt v="title-lg" weight={700} style={{ color: "#ffffff", fontSize: back ? 22 : 26, lineHeight: back ? 30 : 36 }}>{title}</Txt>
           {sub ? <Txt v="caption" style={{ color: "#c9d3e1" }}>{sub}</Txt> : null}
         </View>
         {end}

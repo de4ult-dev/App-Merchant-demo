@@ -191,6 +191,7 @@ const ar = {
     followingPrice: "بتتابع السعر",
     noOffersModel: "مفيش عروض على الموديل ده في الروم دلوقتي",
     unpriced: "لسه مالوش سعر النهارده",
+    was: "كان {{p}} الساعة {{t}}",
   },
 };
 export default ar;
