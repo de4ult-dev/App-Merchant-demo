@@ -13,7 +13,7 @@ import { v2 } from "../../theme/v2";
 import { LightChip } from "../../ui/v2";
 import { colors, radius, shadow } from "../../theme";
 import { Icon } from "../../ui/Icon";
-import { Button, Chip, Segmented, StateView } from "../../ui/kit";
+import { Button, StateView } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 import { fontFamily } from "../../theme/type";
 import { useIsRTL } from "../../state/settings";

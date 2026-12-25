@@ -10,11 +10,13 @@ import { useBrands } from "../api/hooks";
 import type { FollowedModel, Following as FollowingData } from "../api/types";
 import { modelName, money } from "../lib/format";
 import { useLang } from "../state/settings";
-import { colors, radius } from "../theme";
+import { colors } from "../theme";
 import { Icon } from "../ui/Icon";
-import { Button, Card, Chip, PhoneThumb, PriceChange, Screen, SectionHeader, StateView, AppBar } from "../ui/kit";
+import { Button, Card, PhoneThumb, PriceChange, Screen, SectionHeader, StateView, AppBar } from "../ui/kit";
 import { Sheet, SheetOption } from "../ui/Sheet";
 import { Txt } from "../ui/Txt";
+import { v2 } from "../theme/v2";
+import { LightChip } from "../ui/v2";
 
 type Brand = FollowingData["brands"][number];
 type Pick = { kind: "model"; row: FollowedModel } | { kind: "brand"; row: Brand } | { kind: "add" } | null;
@@ -187,7 +189,7 @@ export default function FollowingScreen() {
             <View style={{ paddingHorizontal: 20, paddingTop: 4 }}>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 16 }}>
                 {(brands.data ?? []).map((b) => (
-                  <Chip key={b} label={b} on={followedBrands.has(b)} onPress={() => (followedBrands.has(b) ? setPick(null) : run(() => following.followBrand(b, { notify: true })))} />
+                  <LightChip key={b} label={b} on={followedBrands.has(b)} onPress={() => (followedBrands.has(b) ? setPick(null) : run(() => following.followBrand(b, { notify: true })))} />
                 ))}
               </View>
             </View>
@@ -200,7 +202,7 @@ export default function FollowingScreen() {
 
 function AlertPill({ label, off, onPress }: { label: string; off?: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={6} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: off ? colors["surface-sunken"] : colors["primary-soft"] }}>
+    <Pressable onPress={onPress} hitSlop={6} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: off ? v2.color.border : v2.color.primary, backgroundColor: off ? "#ffffff" : v2.color.primarySoft }}>
       <Icon name={off ? "bell-off" : "bell"} size={16} color={off ? "ink-muted" : "primary"} />
       <Txt v="caption" weight={600} color={off ? "ink-muted" : "primary"}>{label}</Txt>
       <Icon name="chevron-down" size={14} color={off ? "ink-muted" : "primary"} />
