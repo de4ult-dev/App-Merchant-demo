@@ -56,6 +56,38 @@ function Room() {
   const info = useQuery({ queryKey: ["group", "info"], queryFn: group.info, refetchInterval: 60_000 });
   const openCount = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }) });
   const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", status: "all", limit: 30 }), refetchInterval: 30_000 });
+  // An offer the room has already shown keeps its place even if the feed stops returning it: a feed
+  // that lists open offers only would drop a sold one before it could draw as the stamped ticket.
+  // Whatever leaves the feed is re-read by id, so the card still comes from the server and not from
+  // a stale copy, and it leaves when the room is opened again.
+  const shown = useRef<Map<string, MarketPost>>(new Map());
+  const [kept, setKept] = useState<MarketPost[]>([]);
+  const feed = posts.data?.posts;
+  useEffect(() => {
+    if (!feed) return;
+    for (const p of feed) shown.current.set(p.id, p);
+  }, [feed]);
+  const missingKey = useMemo(() => {
+    if (!feed) return "";
+    const ids = new Set(feed.map((p) => p.id));
+    return [...shown.current.keys()].filter((id) => !ids.has(id)).sort().join(",");
+  }, [feed]);
+  useEffect(() => {
+    if (!missingKey) {
+      setKept((cur) => (cur.length ? [] : cur));
+      return;
+    }
+    let alive = true;
+    void Promise.all(missingKey.split(",").map((id) => market.get(id).then((r) => r.post).catch(() => null)))
+      .then((rows) => { if (alive) setKept(rows.filter((p): p is MarketPost => !!p)); });
+    return () => { alive = false; };
+  }, [missingKey]);
+  const roomPosts = useMemo(() => {
+    const base = feed ?? [];
+    if (!kept.length) return base;
+    const ids = new Set(base.map((p) => p.id));
+    return [...base, ...kept.filter((p) => !ids.has(p.id))];
+  }, [feed, kept]);
   const rules = useQuery({ queryKey: ["legal", "market-rules"], queryFn: legal.marketRules });
 
   const [messages, setMessages] = useState<(GroupMessage & { pending?: boolean; clientId?: string })[]>([]);
@@ -261,7 +293,7 @@ function Room() {
     // The chips read the same timeline: «كلّه» is everything, «العروض بس» takes the messages out,
     // and the other two keep one kind of offer. Nothing is re-fetched - the room is one stream.
     const type = filter === "all" ? null : filter;
-    const shownPosts = (posts.data?.posts ?? []).filter((p) => !type || p.type === type);
+    const shownPosts = roomPosts.filter((p) => !type || p.type === type);
     const all: Item[] = [
       ...(filter === "all" ? messages.map((m) => ({ kind: "msg" as const, at: m.createdAt, key: `m-${m.id}`, msg: m })) : []),
       ...shownPosts.map((p) => ({ kind: "post" as const, at: p.createdAt, key: `p-${p.id}`, post: p })),
@@ -277,7 +309,7 @@ function Room() {
       out.push(it);
     }
     return out.reverse(); // the list is inverted
-  }, [messages, posts.data, t, filter]);
+  }, [messages, roomPosts, t, filter]);
 
   const g = info.data?.group;
   /** «43 تاجر فاتحين دلوقتي»: the count the room itself reports, and whoever is typing over it. */
