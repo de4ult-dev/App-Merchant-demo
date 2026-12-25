@@ -243,7 +243,13 @@ export interface GroupMessage {
   createdAt: string;
 }
 export interface GroupInfo {
-  group: { id: string; name: string; memberCount: number; onlineCount: number; messageCount: number; lastMessageAt: string | null; canPost: boolean };
+  group: {
+    id: string; name: string; memberCount: number; onlineCount: number; messageCount: number; lastMessageAt: string | null; canPost: boolean;
+    /** The newest message in his view of the room. */
+    lastMessage?: GroupMessage | null;
+    /** Messages others sent after `since`; null when no `since` was passed. */
+    unreadCount?: number | null;
+  };
 }
 export interface GroupHistory {
   count: number;

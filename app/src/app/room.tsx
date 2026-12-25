@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { useQuery } from "@tanstack/react-query";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { back, push, replace } from "../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
@@ -52,8 +52,10 @@ function Room() {
   const insets = useSafeAreaInsets();
   const me = useAuth((s) => s.user);
   const myName = useAuth((s) => s.merchant?.merchant.displayName) ?? me?.name ?? "";
+  /** Set when he tapped an offer's ticket on the chats tab: the room opens on that offer. */
+  const { offer: focusOffer } = useLocalSearchParams<{ offer?: string }>();
 
-  const info = useQuery({ queryKey: ["group", "info"], queryFn: group.info, refetchInterval: 60_000 });
+  const info = useQuery({ queryKey: ["group", "info"], queryFn: () => group.info(), refetchInterval: 60_000 });
   const openCount = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }) });
   const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", status: "all", limit: 30 }), refetchInterval: 30_000 });
   const rules = useQuery({ queryKey: ["legal", "market-rules"], queryFn: legal.marketRules });
@@ -79,7 +81,9 @@ function Room() {
 
   // First visit: the market rules (screen 29) must be accepted before writing.
   // Opening the room is what makes the offers in it seen.
-  useEffect(() => { void markRoomSeen(); }, []);
+  // Seen when he opens the room and again when he leaves it, so what came in while he was reading
+  // is not counted as new on the chats tab.
+  useEffect(() => { void markRoomSeen(); return () => { void markRoomSeen(); }; }, []);
 
   useEffect(() => {
     if (rules.data && !rules.data.accepted) push("/rules");
@@ -306,7 +310,8 @@ function Room() {
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const jumpToMessage = useCallback(
     (messageId: string) => {
-      const index = items.findIndex((i) => i.kind === "msg" && i.msg.id === messageId);
+      // A message or an offer: both are rows of the one timeline, and both flash when reached.
+      const index = items.findIndex((i) => (i.kind === "msg" && i.msg.id === messageId) || (i.kind === "post" && i.post.id === messageId));
       if (index < 0) return;
       timers.current.forEach(clearTimeout);
       timers.current = [];
@@ -324,6 +329,18 @@ function Room() {
     },
     [items],
   );
+  // The offer he tapped outside the room: go to it once it is in the timeline. If it is older than
+  // the room has loaded, it is still on the board, so the offers list for that model opens instead.
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focusOffer || focused.current || !posts.data) return;
+    focused.current = true;
+    if (items.some((i) => i.kind === "post" && i.post.id === focusOffer)) {
+      timers.current.push(setTimeout(() => jumpToMessage(focusOffer), 300));
+    } else {
+      void market.get(focusOffer).then(({ post }) => push({ pathname: "/offers", params: { q: post.model, label: `${post.brand} ${post.model}` } })).catch(() => undefined);
+    }
+  }, [focusOffer, posts.data, items, jumpToMessage]);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
       {/* RoomHeader: white, the room's name with how many merchants are in it right now, and the
@@ -397,7 +414,7 @@ function Room() {
           if (item.kind === "post") {
             return (
               <View style={{ paddingHorizontal: 10, marginVertical: 4, alignItems: item.post.isMine ? "flex-end" : "flex-start" }}>
-                <View style={{ width: 300, maxWidth: "100%" }}>
+                <View style={{ width: 300, maxWidth: "100%", borderRadius: 20, padding: highlightId === item.post.id ? 4 : 0, backgroundColor: highlightId === item.post.id ? v2.color.accentSoft : "transparent" }}>
                   <RoomOfferCard
                     post={item.post}
                     onPrivate={() => openPostChat(item.post.id)}

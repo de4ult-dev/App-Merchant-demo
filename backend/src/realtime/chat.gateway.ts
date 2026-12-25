@@ -209,7 +209,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   @SubscribeMessage('feed:join')
   async onFeedJoin(@ConnectedSocket() socket: Socket) {
-    const user = socket.data.user as SocketUser;
+    const user = await this.current(socket);
     const rooms = audiencesFor(user.role).map((audience) => `feed:${audience}`);
     for (const room of rooms) await socket.join(room);
     return { ok: true, audiences: audiencesFor(user.role) };
@@ -225,7 +225,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   @SubscribeMessage('group:join')
   async onGroupJoin(@ConnectedSocket() socket: Socket) {
-    const user = socket.data.user as SocketUser;
+    const user = await this.current(socket);
     try {
       await this.groups.assertCanRead(this.asAuthUser(user));
       await socket.join(groupRoom(MERCHANT_GROUP));
@@ -250,7 +250,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     @MessageBody()
     payload: { body?: string; clientId?: string; attachments?: string[]; replyTo?: string },
   ) {
-    const user = socket.data.user as SocketUser;
+    const user = await this.current(socket);
     try {
       // Same rule as private chats: the room is joined only once send() has allowed this user.
       const { message } = await this.groups.send(
@@ -280,6 +280,20 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       name: user.name,
     });
     return undefined;
+  }
+
+  /**
+   * The socket's user as the database has it now. A socket outlives role changes: the app opens
+   * it at sign-in, before the shop form, so the role read at connect time can still be the plain
+   * account's after the merchant is approved. Anything that checks the role reads it here.
+   */
+  private async current(socket: Socket): Promise<SocketUser> {
+    const cached = socket.data.user as SocketUser;
+    const fresh = await this.users.findById(cached.id).select('name role').lean();
+    if (!fresh) return cached;
+    const user = { id: cached.id, name: fresh.name ?? null, role: fresh.role } satisfies SocketUser;
+    socket.data.user = user;
+    return user;
   }
 
   private asAuthUser(user: SocketUser): AuthUser {
