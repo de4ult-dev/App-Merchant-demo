@@ -146,6 +146,11 @@ export class PostsQueryDto {
   @MaxLength(80)
   q?: string;
 
+  @ApiPropertyOptional({ example: '68b0c1f4a3e2d1c0b9a8f7e6', description: 'Return the page older than this post: the room keeps loading the board as it scrolls up, and an offset would shift whenever a new offer arrives.' })
+  @IsOptional()
+  @IsMongoId()
+  before?: string;
+
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @Type(() => Number)

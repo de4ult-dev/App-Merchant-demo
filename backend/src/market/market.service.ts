@@ -200,6 +200,22 @@ export class MarketService {
     const limit = query.limit ?? 20;
     const status = query.status ?? 'open';
     const filter: Record<string, unknown> = status === 'all' ? {} : { status };
+    // The room scrolls up through the board, so it asks for what is older than the last offer it
+    // drew. A cursor is what makes that stable: with an offset, one offer arriving between two
+    // pages shifts every later page down and an offer is drawn twice or skipped.
+    if (query.before) {
+      const cursor = await this.posts.findById(query.before).select('createdAt').lean();
+      if (!cursor) throw badRequest('INVALID_CURSOR', 'العرض اللي بتكمل منه مش موجود');
+      const at = (cursor as any).createdAt as Date;
+      filter.$and = [
+        {
+          $or: [
+            { createdAt: { $lt: at } },
+            { createdAt: at, _id: { $lt: new Types.ObjectId(String(query.before)) } },
+          ],
+        },
+      ];
+    }
     if (query.type && query.type !== 'all') {
       if (!(POST_TYPES as readonly string[]).includes(query.type)) {
         throw badRequest('POST_TYPE_INVALID', 'النوع لازم يكون sale أو wanted');
@@ -220,7 +236,7 @@ export class MarketService {
       this.posts
         .find(filter)
         .sort({ createdAt: -1, _id: -1 })
-        .skip((page - 1) * limit)
+        .skip(query.before ? 0 : (page - 1) * limit)
         .limit(limit)
         .populate('merchant', 'name shopNameAr shopNameEn area governorate status')
         .lean(),
