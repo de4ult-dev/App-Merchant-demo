@@ -12,6 +12,7 @@ import { Button, Screen } from "../ui/kit";
 import { LangToggle } from "../ui/LangToggle";
 import { AppMark } from "../ui/AppMark";
 import { Txt } from "../ui/Txt";
+import { Note } from "../ui/v2";
 
 /** Screen 13 · Login: one screen for sign in and sign up; the backend knows if the number is new. */
 export default function Login() {
@@ -74,6 +75,8 @@ export default function Login() {
             {error ? <Txt v="caption" color="danger">{error}</Txt> : null}
           </View>
           <View style={{ flex: 1 }} />
+          {/* V2: who the market is for, said before the first tap, not after a rejection. */}
+          <Note>{t("v2.loginNote")}</Note>
           <Button label={t("login.send")} onPress={send} loading={busy} disabled={!valid} full />
           <Txt v="caption" color="ink-muted" align="center">{t("login.terms")}</Txt>
         </ScrollView>

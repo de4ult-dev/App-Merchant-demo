@@ -290,7 +290,7 @@ const SUPPORT_THREADS: { merchant: number; messages: { from: 'merchant' | 'suppo
     merchant: 0,
     messages: [
       { from: 'merchant', body: 'عندي سؤال، ليه سعر الموديل في صفحة الأسعار مختلف عن آخر سعر نزلته؟', hoursAgo: 52 },
-      { from: 'support', body: 'أهلًا كريم، صفحة الأسعار بتعرض أقل سعر بين كل الموزعين، مش سعر موزع واحد. سعرك موجود في لوحة الموزع.', hoursAgo: 50 },
+      { from: 'support', body: 'أهلًا كريم، صفحة الأسعار بتعرض سعر سوق موبايل اللي فريقنا بيحدّثه كل يوم، مش أسعار التجار. سعرك إنت بيظهر في عرضك في الروم.', hoursAgo: 50 },
       { from: 'merchant', body: 'تمام، فهمت. شكرًا على السرعة.', hoursAgo: 49 },
     ],
   },
