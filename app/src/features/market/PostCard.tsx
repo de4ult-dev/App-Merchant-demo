@@ -144,7 +144,8 @@ export function postFacts(post: MarketPost, lang: "ar" | "en", t: TFunction) {
 /**
  * The offer as the room draws it: a white card with the seller and the facts on top, and the price
  * band in the platform's amber under it, its top edge perforated like a ticket stub. The two ways
- * to answer sit inside the band; a sold offer carries the «اتباع» stamp across it instead.
+ * to answer sit inside the band. Once the offer is sold the card becomes the stamped ticket
+ * (SoldTicketCard) with nothing left to press.
  */
 export function RoomOfferCard({
   post, onPrivate, onReply, onClose, onLongPress,
@@ -158,7 +159,14 @@ export function RoomOfferCard({
   const { t } = useTranslation();
   const lang = useLang();
   const rtl = lang === "ar";
-  const closed = post.status === "closed";
+  // Sold: the ticket from his crop, stamped, with nothing left to press.
+  if (post.status === "closed") {
+    return (
+      <Pressable onLongPress={onLongPress} delayLongPress={350} style={{ width: "100%" }}>
+        <SoldTicketCard post={post} />
+      </Pressable>
+    );
+  }
   const seller = post.seller;
   const name = post.isMine ? t("chat.yourOffer") : seller?.displayName ?? t("market.merchant");
   const facts = [
@@ -167,12 +175,7 @@ export function RoomOfferCard({
     post.condition ? t(`condition.${post.condition}`) : null,
     t("market.pcs", { n: post.quantity }),
   ].filter(Boolean) as string[];
-  // A sold offer stays in the room, muted: the white half goes pale grey, the amber band a warm
-  // cream, every word grey, the perforation faint, and the «اتباع» stamp crosses the dashed edge.
-  const c = closed
-    ? { card: "#f7f8f9", band: "#f1e9da", ink: "#8f959e", pill: "#eceef0", tagBg: "#e7e9ec", tagInk: "#9aa0a6", dash: "rgba(168,156,132,0.5)", model: "#9aa0a6" }
-    : { card: colors.surface, band: v2.color.accent, ink: v2.color.onAccent, pill: PILL_BG, tagBg: TAG_MINT, tagInk: TAG_MINT_INK, dash: PERF, model: v2.color.ink };
-  const ink = c.ink;
+  const ink = v2.color.onAccent;
   // «سعر النهارده» and the saving he makes against it. A phone the platform has not priced, or a
   // post that matches today's price, says nothing here - the band carries the price alone.
   const today = post.todayPrice ?? null;
@@ -194,12 +197,12 @@ export function RoomOfferCard({
     </View>
   ) : null;
   const tag = (
-    <View style={{ paddingHorizontal: 10, height: 22, borderRadius: 8, backgroundColor: c.tagBg, alignItems: "center", justifyContent: "center" }}>
-      <Txt v="caption" weight={700} style={{ color: c.tagInk, fontSize: 12, lineHeight: 16 }}>{t(`postType.${post.type}`)}</Txt>
+    <View style={{ paddingHorizontal: 10, height: 22, borderRadius: 8, backgroundColor: TAG_MINT, alignItems: "center", justifyContent: "center" }}>
+      <Txt v="caption" weight={700} style={{ color: TAG_MINT_INK, fontSize: 12, lineHeight: 16 }}>{t(`postType.${post.type}`)}</Txt>
     </View>
   );
   const who = (
-    <Txt v="caption" weight={700} numberOfLines={1} style={{ flexShrink: 1, color: senderColour(seller?.id), fontSize: 13, lineHeight: 18, opacity: closed ? 0.45 : 1 }}>{name}</Txt>
+    <Txt v="caption" weight={700} numberOfLines={1} style={{ flexShrink: 1, color: senderColour(seller?.id), fontSize: 13, lineHeight: 18 }}>{name}</Txt>
   );
   const price = (
     <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
@@ -250,46 +253,41 @@ export function RoomOfferCard({
   ) : null;
 
   return (
-    <Pressable onLongPress={onLongPress} delayLongPress={350} style={{ width: "100%", backgroundColor: c.card, borderRadius: 18, overflow: "hidden" }}>
+    <Pressable onLongPress={onLongPress} delayLongPress={350} style={{ width: "100%", backgroundColor: colors.surface, borderRadius: 18, overflow: "hidden" }}>
       <View style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 10, gap: 10 }}>
         <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8 }}>
           {(rtl ? [<View key="tag">{tag}</View>, <View key="s" style={{ flex: 1 }} />, <View key="who">{who}</View>]
             : [<View key="who">{who}</View>, <View key="s" style={{ flex: 1 }} />, <View key="tag">{tag}</View>])}
         </View>
-        <Txt v="title" weight={700} ltr numberOfLines={1} style={{ color: c.model, fontSize: 20, lineHeight: 26 }}>{`${post.brand} ${post.model}`}</Txt>
+        <Txt v="title" weight={700} ltr numberOfLines={1} style={{ color: v2.color.ink, fontSize: 20, lineHeight: 26 }}>{`${post.brand} ${post.model}`}</Txt>
         <View style={{ direction: "ltr", flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: rtl ? "flex-end" : "flex-start" }}>
           {(rtl ? [...facts].reverse() : facts).map((f) => (
-            <View key={f} style={{ paddingHorizontal: 10, height: 23, borderRadius: 12, backgroundColor: c.pill, alignItems: "center", justifyContent: "center" }}>
-              <Txt v="caption" style={{ color: c.model, fontSize: 13, lineHeight: 18 }}>{f}</Txt>
+            <View key={f} style={{ paddingHorizontal: 10, height: 23, borderRadius: 12, backgroundColor: PILL_BG, alignItems: "center", justifyContent: "center" }}>
+              <Txt v="caption" style={{ color: v2.color.ink, fontSize: 13, lineHeight: 18 }}>{f}</Txt>
             </View>
           ))}
         </View>
       </View>
-      <View style={{ position: "relative", backgroundColor: c.band, borderTopWidth: 2, borderStyle: "dashed", borderTopColor: c.dash, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10 }}>
+      <View style={{ position: "relative", backgroundColor: v2.color.accent, borderTopWidth: 2, borderStyle: "dashed", borderTopColor: PERF, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10 }}>
         {/* The perforation's notches: a half circle punched into each side where the band starts. */}
         <View pointerEvents="none" style={{ position: "absolute", top: -5, left: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.sunken }} />
         <View pointerEvents="none" style={{ position: "absolute", top: -5, right: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.sunken }} />
         <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8 }}>
           {(rtl
-            ? [closed ? null : <View key="when">{when}</View>, <View key="s" style={{ flex: 1 }} />, <View key="price">{price}</View>]
-            : [<View key="price">{price}</View>, <View key="s" style={{ flex: 1 }} />, closed ? null : <View key="when">{when}</View>])}
+            ? [<View key="when">{when}</View>, <View key="s" style={{ flex: 1 }} />, <View key="price">{price}</View>]
+            : [<View key="price">{price}</View>, <View key="s" style={{ flex: 1 }} />, <View key="when">{when}</View>])}
         </View>
-        {showToday && !closed ? (
+        {showToday ? (
           <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 6, justifyContent: rtl ? "flex-end" : "flex-start" }}>
             {(rtl
               ? [<View key="save">{savingPill}</View>, <View key="today">{todayLine}</View>]
               : [<View key="today">{todayLine}</View>, <View key="save">{savingPill}</View>])}
           </View>
         ) : null}
-        {!closed && (post.isMine ? <View style={{ marginTop: 8 }}>{closeBtn}</View> : onPrivate ? (
+        {post.isMine ? <View style={{ marginTop: 8 }}>{closeBtn}</View> : onPrivate ? (
           <View style={{ direction: "ltr", flexDirection: "row", gap: 9, marginTop: 8 }}>
             {(rtl ? [<View key="room" style={{ flex: 1 }}>{roomBtn}</View>, <View key="priv" style={{ flex: 1 }}>{privateBtn}</View>]
               : [<View key="priv" style={{ flex: 1 }}>{privateBtn}</View>, <View key="room" style={{ flex: 1 }}>{roomBtn}</View>])}
-          </View>
-        ) : null)}
-        {closed ? (
-          <View pointerEvents="none" style={{ position: "absolute", top: -6, left: rtl ? 10 : undefined, right: rtl ? undefined : 10 }}>
-            <SoldStamp size="lg" />
           </View>
         ) : null}
       </View>
@@ -298,18 +296,20 @@ export function RoomOfferCard({
 }
 
 /**
- * The offer as it looks in a chat once it has gone: the ticket from his own crop, muted, with the
+ * The offer as the room draws it once it has gone: the ticket from his own crop, muted, with the
  * «اتباع» stamp across the price band and nothing to press. Sold belongs to the offer, not to the
- * conversation, so every thread about it draws this same card.
+ * conversation, so every card for it in the room draws this same ticket.
  */
-export function ChatSoldCard({ post }: { post: MarketPost }) {
+export function SoldTicketCard({ post }: { post: MarketPost }) {
   const { t } = useTranslation();
   const lang = useLang();
   const rtl = lang === "ar";
   const name = post.isMine ? t("chat.yourOffer") : post.seller?.displayName ?? t("market.merchant");
+  // Storage first, as the crop reads it, then the condition; the row is reversed for Arabic so
+  // the storage stays the first chip at the reading edge.
   const chips = [
-    post.condition ? t(`condition.${post.condition}`) : null,
     post.storage ? ltr(post.storage) : null,
+    post.condition ? t(`condition.${post.condition}`) : null,
   ].filter(Boolean) as string[];
   return (
     <View style={{ backgroundColor: SOLD_CARD, borderRadius: 18, overflow: "hidden" }}>
@@ -331,8 +331,8 @@ export function ChatSoldCard({ post }: { post: MarketPost }) {
                 </View>,
               ])}
         </View>
-        <Txt v="title" weight={700} ltr numberOfLines={1} style={{ color: SOLD_MODEL, fontSize: 20, lineHeight: 26, textAlign: "center" }}>{`${post.brand} ${post.model}`}</Txt>
-        <View style={{ direction: "ltr", flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+        <Txt v="title" weight={700} ltr numberOfLines={1} style={{ color: SOLD_MODEL, fontSize: 20, lineHeight: 26, textAlign: rtl ? "right" : "left" }}>{`${post.brand} ${post.model}`}</Txt>
+        <View style={{ direction: "ltr", flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: rtl ? "flex-end" : "flex-start" }}>
           {(rtl ? [...chips].reverse() : chips).map((f) => (
             <View key={f} style={{ paddingHorizontal: 10, height: 24, borderRadius: 12, backgroundColor: SOLD_PILL, alignItems: "center", justifyContent: "center" }}>
               <Txt v="caption" style={{ color: SOLD_MODEL, fontSize: 13, lineHeight: 18 }}>{f}</Txt>
