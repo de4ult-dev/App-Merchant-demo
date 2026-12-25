@@ -14,7 +14,9 @@ import { useAuth } from "../state/auth";
 import { useLang } from "../state/settings";
 import { colors, radius, shadow } from "../theme";
 import { Icon } from "../ui/Icon";
-import { Button, Segmented, TextField } from "../ui/kit";
+import { Button, TextField } from "../ui/kit";
+import { v2 } from "../theme/v2";
+import { Line } from "../ui/v2";
 import { Txt } from "../ui/Txt";
 
 const schema = z.object({
@@ -116,11 +118,18 @@ export function ShopForm({ existing, onDone }: { existing?: Merchant; onDone: ()
         <Txt v="title-lg">{hasShop ? t("register.title") : t("register.titleNoShop")}</Txt>
         <Txt v="body-sm" color="ink-muted" style={{ marginTop: -8 }}>{t("register.sub")}</Txt>
 
-        <Segmented
-          value={hasShop ? "shop" : "noshop"}
-          onChange={(x) => setValue("hasShop", x === "shop")}
-          options={[{ value: "shop", label: t("register.hasShop") }, { value: "noshop", label: t("register.noShop") }]}
-        />
+        {/* V2: the two ways in as two cards side by side, the chosen one outlined in navy. */}
+        <Line gap={10}>
+          {([["shop", "store", t("register.hasShop")], ["noshop", "user", t("register.noShop")]] as const).map(([key, icon, label]) => {
+            const on = (key === "shop") === hasShop;
+            return (
+              <Pressable key={key} onPress={() => setValue("hasShop", key === "shop")} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ flex: 1, minHeight: 76, borderRadius: 14, borderWidth: on ? 2 : 1, borderColor: on ? v2.color.primary : v2.color.border, backgroundColor: on ? v2.color.primarySoft : v2.color.card, padding: 12, gap: 6, justifyContent: "center" }}>
+                <Icon name={icon} size={20} tint={on ? v2.color.primary : v2.color.muted} />
+                <Txt v="label" weight={on ? 600 : 500} style={{ color: on ? v2.color.primary : v2.color.ink }}>{label}</Txt>
+              </Pressable>
+            );
+          })}
+        </Line>
 
         {hasShop ? (
           <Controller control={control} name="shopNameAr" render={({ field }) => (

@@ -9,8 +9,11 @@ import { useSavedIds, useTodayDeltas } from "../../api/hooks";
 import { CategoryTag, NewsCover, newsWhen, readTime } from "../../features/news/ui";
 import { useLang } from "../../state/settings";
 import { colors } from "../../theme";
-import { AppBar, Card, IconButton, PriceRow, Screen, StateView } from "../../ui/kit";
+import { AppBar, IconButton, Screen, StateView } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
+import { money } from "../../lib/format";
+import { v2 } from "../../theme/v2";
+import { Group, PricePill, Row } from "../../ui/v2";
 
 /** Screen 09 · Article: cover, the story, and the phones it mentions with today's lowest price. */
 export default function Article() {
@@ -62,21 +65,23 @@ export default function Article() {
             ))}
           </View>
           {a.models.length ? (
-            <View style={{ paddingHorizontal: 16, gap: 8 }}>
-              <Txt v="caption" weight={600} color="ink-muted">{t("article.models")}</Txt>
-              <Card style={{ borderWidth: 1, borderColor: colors.border }}>
-                {a.models.map((m, i) => (
-                  <PriceRow
+            // V2: the phones the story is about, at today's price in the amber pill, each one a
+            // tap away from its own page.
+            <Group title={t("article.models")} style={{ backgroundColor: v2.color.page, paddingBottom: 16 }}>
+              {a.models.map((m, i) => {
+                const delta = deltas.data?.get(m.id)?.delta ?? 0;
+                return (
+                  <Row
                     key={m.id}
-                    model={[m.brand, m.model].filter(Boolean).join(" ")}
-                    price={m.lowestSellingPrice}
-                    delta={deltas.data?.get(m.id)?.delta ?? 0}
-                    last={i === a.models.length - 1}
+                    first={i === 0}
+                    title={<Txt v="label" weight={600} ltr style={{ color: v2.color.ink }}>{[m.brand, m.model].filter(Boolean).join(" ")}</Txt>}
+                    sub={delta ? <Txt v="caption" weight={600} ltr style={{ color: delta < 0 ? v2.color.downInk : v2.color.danger }}>{`${delta < 0 ? "↓" : "↑"} ${money(Math.abs(delta))}`}</Txt> : undefined}
+                    end={m.lowestSellingPrice != null ? <PricePill value={m.lowestSellingPrice} /> : <Txt v="caption" style={{ color: v2.color.muted }}>{t("v2.unpriced")}</Txt>}
                     onPress={() => push({ pathname: "/phone/[id]", params: { id: m.id } })}
                   />
-                ))}
-              </Card>
-            </View>
+                );
+              })}
+            </Group>
           ) : null}
         </ScrollView>
       ) : null}

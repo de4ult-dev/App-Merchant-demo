@@ -194,6 +194,7 @@ const en: Strings = {
     unpriced: "No price today yet",
     was: "Was {{p}} at {{t}}",
     loginNote: "Souq Mobile is for merchants only. We'll ask for your commercial registry or ID, and review it the same day.",
+    nowStep: "Now",
   },
 };
 export default en;
