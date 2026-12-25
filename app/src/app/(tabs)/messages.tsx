@@ -105,7 +105,7 @@ function ChatList() {
         </View>
         <RoomPreview
           online={room.data?.group.onlineCount}
-          last={room.data?.group.lastMessage ?? null}
+          last={room.data ? room.data.group.lastMessage : undefined}
           unread={room.data?.group.unreadCount ?? 0}
           myId={myId}
           offers={shown}
@@ -168,11 +168,12 @@ const NOTCH = 16;
 const TICKET_BODY = 108;
 
 function RoomPreview({ online, last, unread, myId, offers, forMe, onOpen, onOffer }: {
-  online?: number; last: GroupMessage | null; unread: number; myId?: string; offers: MarketPost[]; forMe: number; onOpen: () => void; onOffer: (id: string) => void;
+  online?: number; /** undefined while loading or from a server that does not send it yet. */ last?: GroupMessage | null; unread: number; myId?: string; offers: MarketPost[]; forMe: number; onOpen: () => void; onOffer: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const lang = useLang();
   const rtl = lang === "ar";
+  const [rowPressed, setRowPressed] = useState(false);
   const sender = last ? (last.sender?.id && last.sender.id === myId ? t("v2.you") : last.sender?.name ?? t("market.merchant")) : null;
   const said = last ? (last.deleted ? t("chat.deleted") : previewText(last.body || (last.attachments[0]?.kind === "audio" ? "[voice]" : last.attachments.length ? "[image]" : ""), t)) : "";
   return (
@@ -180,8 +181,8 @@ function RoomPreview({ online, last, unread, myId, offers, forMe, onOpen, onOffe
       {/* The room reads like a group chat at the top of the list: its name and who is in it, what
           was said last and by whom, the time, and how many messages came in since he looked. The
           whole row opens the room. */}
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={t("chats.enterRoom")} style={({ pressed }) => ({ backgroundColor: pressed ? "rgba(255,255,255,0.06)" : "transparent" })}>
-        <View style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12 }}>
+      <Pressable onPress={onOpen} onPressIn={() => setRowPressed(true)} onPressOut={() => setRowPressed(false)} accessibilityRole="button" accessibilityLabel={t("chats.enterRoom")}>
+        <View style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12, backgroundColor: rowPressed ? "rgba(255,255,255,0.06)" : "transparent" }}>
           <View style={{ width: 46, height: 46, borderRadius: 14, flexShrink: 0, backgroundColor: v2.color.accent, alignItems: "center", justifyContent: "center" }}>
             <Icon name="bag" size={22} tint={v2.color.onAccent} />
           </View>
@@ -197,9 +198,9 @@ function RoomPreview({ online, last, unread, myId, offers, forMe, onOpen, onOffe
                 <Txt v="body-sm" weight={700} style={{ color: v2.color.accent }}>{sender}: </Txt>
                 {said}
               </Txt>
-            ) : (
+            ) : last === null ? (
               <Txt v="body-sm" numberOfLines={1} style={{ color: "#c9d3e1", textAlign: rtl ? "right" : "left" }}>{t("v2.roomQuiet")}</Txt>
-            )}
+            ) : null}
           </View>
           <View style={{ alignItems: "flex-end", gap: 6, flexShrink: 0 }}>
             {last ? <Txt v="caption" weight={unread ? 700 : 400} ltr style={{ color: unread ? v2.color.accent : "#c9d3e1", fontSize: 12 }}>{isToday(last.createdAt) ? clock(last.createdAt) : ago(last.createdAt, lang)}</Txt> : null}
@@ -246,9 +247,12 @@ function TicketCard({ post, rtl, onPress }: { post: MarketPost; rtl: boolean; on
   const { t } = useTranslation();
   const sale = post.type === "sale";
   const pieces = post.quantity === 1 ? t("chat.piecesOne") : t("chat.pieces", { count: post.quantity });
-
+  const [pressed, setPressed] = useState(false);
+  // The card's look sits on a plain View inside a Pressable with a static style: on the phone a
+  // Pressable's style function can be dropped, which left the ticket with no white body at all.
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${post.brand} ${post.model}`} style={({ pressed }) => ({ width: TICKET_W, borderRadius: 16, backgroundColor: v2.color.card, overflow: "hidden", opacity: pressed ? 0.9 : 1 })}>
+    <Pressable onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} accessibilityRole="button" accessibilityLabel={`${post.brand} ${post.model}`} style={{ width: TICKET_W }}>
+    <View style={{ width: TICKET_W, borderRadius: 16, backgroundColor: v2.color.card, overflow: "hidden", opacity: pressed ? 0.9 : 1 }}>
       {/* Every line has its own height and line count, so a bigger system font or a two-line name
           cannot push the specs under the amber strip: the body is always tall enough for all of it. */}
       <View style={{ height: TICKET_BODY, paddingTop: 10, paddingHorizontal: 10, gap: 4 }}>
@@ -274,6 +278,7 @@ function TicketCard({ post, rtl, onPress }: { post: MarketPost; rtl: boolean; on
           card itself so what is left is a notch exactly where the white meets the amber. */}
       <View pointerEvents="none" style={{ position: "absolute", left: -NOTCH / 2, top: TICKET_BODY - NOTCH / 2, width: NOTCH, height: NOTCH, borderRadius: NOTCH / 2, backgroundColor: CARD_BG }} />
       <View pointerEvents="none" style={{ position: "absolute", right: -NOTCH / 2, top: TICKET_BODY - NOTCH / 2, width: NOTCH, height: NOTCH, borderRadius: NOTCH / 2, backgroundColor: CARD_BG }} />
+    </View>
     </Pressable>
   );
 }
