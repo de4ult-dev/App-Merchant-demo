@@ -91,15 +91,15 @@ export default function Compare() {
       <View style={{ flex: 1, backgroundColor: PAGE }}>
         {/* Back, then the screen's name over the rule it follows: the differing row is the marked one. */}
         <View style={{ backgroundColor: v2.color.card, paddingTop: insets.top + 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: HAIR }}>
-          <View style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 4 }}>
-            <Pressable onPress={() => back()} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="back" size={22} tint={INK} />
+          <View style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 12 }}>
+            <Pressable onPress={() => back()} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 36, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="chevron-start" size={22} tint={INK} />
             </Pressable>
             {/* The name sits against the back chevron in whichever direction the language reads, so the
                 alignment is written per language instead of inherited from the row's direction. */}
             <View style={{ flex: 1 }}>
-              <Txt weight={700} style={{ color: INK, fontSize: 21, lineHeight: 27, textAlign: rtl ? "right" : "left" }}>{t("compare.title")}</Txt>
-              <Txt style={{ color: SUB, fontSize: 12, lineHeight: 17, textAlign: rtl ? "right" : "left" }}>{t("compare.subtitle")}</Txt>
+              <Txt weight={700} style={{ color: INK, fontSize: 17.5, lineHeight: 22, textAlign: rtl ? "right" : "left" }}>{t("compare.title")}</Txt>
+              <Txt style={{ color: SUB, fontSize: 13, lineHeight: 18, textAlign: rtl ? "right" : "left" }}>{t("compare.subtitle")}</Txt>
             </View>
           </View>
         </View>
