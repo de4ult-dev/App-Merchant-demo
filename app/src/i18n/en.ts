@@ -51,7 +51,9 @@ const en: Strings = {
     vsWeek: "vs last week", inRoom: "In the room now", seeAll: "See all", inRoomEmpty: "No offers for this model in the room right now",
     os: "OS", network: "Network", release: "Released", storageOptions: "Storage options",
   },
-  compare: { title: "Compare", onlyDiff: "Differences only", change: "Change", add: "Add a phone", pick: "Pick a phone to compare", price: "Price" },
+  compare: {
+    subtitle: "Matching specs are marked", storage: "Storage", mainCamera: "Main camera",
+    title: "Compare", onlyDiff: "Differences only", change: "Change", add: "Add a phone", pick: "Pick a phone to compare", price: "Price" },
   search: {
     ph: "Search by model or brand", results: "{{n}} results", none: "No phone with that name",
     missTitle: "Can't find the phone you want?", missSub: "Ask for it in the market and merchants will reply", missCta: "Ask in the market",

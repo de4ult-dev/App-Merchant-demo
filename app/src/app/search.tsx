@@ -49,7 +49,7 @@ export default function Search() {
       if (r) useShareQueue.getState().set(`${r.phoneModel.brand} ${r.phoneModel.model} · ${t("prices.title")}: ${money(r.lowestSellingPrice)} ${t("common.currency")}`);
       back();
     } else if (params.pick === "compare") {
-      const ids = [...(params.ids ?? "").split(",").filter(Boolean), id].slice(0, 3);
+      const ids = [...(params.ids ?? "").split(",").filter(Boolean), id].slice(0, 2);
       dismissTo({ pathname: "/compare", params: { ids: ids.join(",") } });
     } else if (params.pick === "follow") {
       following.followModel(id).catch(() => undefined).finally(() => back());

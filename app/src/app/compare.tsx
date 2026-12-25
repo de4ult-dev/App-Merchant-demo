@@ -1,25 +1,64 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
-import { push } from "../lib/nav";
-import { useState } from "react";
-import { Pressable, ScrollView, Switch, View } from "react-native";
+import { back, push } from "../lib/nav";
+import { Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import { phoneModels, prices } from "../api/endpoints";
 import type { PhoneModel } from "../api/types";
-import { specRows } from "../features/specs";
-import { money } from "../lib/format";
-import { colors, radius } from "../theme";
+import { money, specValue } from "../lib/format";
+import { useLang } from "../state/settings";
+import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
-import { AppBar, Card, PhoneThumb, Screen, StateView } from "../ui/kit";
+import { Screen, StateView } from "../ui/kit";
 import { Txt } from "../ui/Txt";
 
-/** Screen 03 · Compare two or three phones. "Change" or "Add" opens search in pick mode. */
+/** The frame's own colours: page, hairline, the price chip, the pill a difference sits in. */
+const PAGE = "#f5f7fa";
+const HAIR = "#d5dce5";
+const CHIP = "#f2a51a";
+const CHIP_INK = "#1f1300";
+const LABEL = "#4f5d70";
+const SUB = "#919aa6";
+const INK = "#0f1b2d";
+const GLYPH = "#14325c";
+
+/** The seven rows the frame compares, in its order. Values are Latin in both languages. */
+function compareValues(m: PhoneModel): Record<string, string | null> {
+  const s = m.specs;
+  return {
+    storage: s.storageOptionsGb.length ? `${s.storageOptionsGb.join(" / ")}GB` : null,
+    screen: specValue(s.screen, "en"),
+    battery: s.batteryMah ? `${s.batteryMah} mAh` : null,
+    camera: specValue(s.mainCamera, "en"),
+    chipset: s.chipset,
+    ram: s.ramGb ? `${s.ramGb} GB` : null,
+    released: m.releaseYear ? String(m.releaseYear) : null,
+  };
+}
+
+/** The phone the frame draws at the top of each column: an outline with the notch at its top. */
+function PhoneGlyph() {
+  return (
+    <View style={{ width: 45, height: 64, borderRadius: 9, borderWidth: 1.6, borderColor: GLYPH, alignItems: "center", paddingTop: 7 }}>
+      <View style={{ width: 13, height: 3, borderRadius: 2, backgroundColor: GLYPH }} />
+    </View>
+  );
+}
+
+/**
+ * Screen 07 · Compare two phones: the two models side by side over one table, every row whose two
+ * values differ sitting in a pill so the difference is what the eye lands on. Two at most - the
+ * selection never grows to a third column.
+ */
 export default function Compare() {
   const { t } = useTranslation();
+  const lang = useLang();
+  const rtl = lang === "ar";
+  const insets = useSafeAreaInsets();
   const { ids = "" } = useLocalSearchParams<{ ids?: string }>();
-  const list = ids.split(",").filter(Boolean);
-  const [onlyDiff, setOnlyDiff] = useState(false);
+  const list = ids.split(",").filter(Boolean).slice(0, 2);
 
   const cmp = useQuery({ queryKey: ["compare", list], queryFn: () => phoneModels.compare(list), enabled: list.length >= 2 });
   const single = useQuery({ queryKey: ["phone-model", list[0]], queryFn: () => phoneModels.get(list[0]), enabled: list.length === 1 });
@@ -28,78 +67,110 @@ export default function Compare() {
     queryFn: () => Promise.all(list.map((id) => prices.forModel(id).then((r) => r.lowestSellingPrice).catch(() => null))),
   });
 
-  const models: PhoneModel[] = cmp.data?.phoneModels ?? (single.data ? [single.data.phoneModel] : []);
-  const pickMore = (without?: string) =>
+  const found: PhoneModel[] = cmp.data?.phoneModels ?? (single.data ? [single.data.phoneModel] : []);
+  // The columns follow the order the phones were picked in, not the order the answer lists them.
+  const models = list.map((id) => found.find((m) => m.id === id)).filter((m): m is PhoneModel => !!m);
+  const priceOf = (id: string) => priceQ.data?.[list.indexOf(id)] ?? null;
+  // Tapping a column picks that phone again; the empty slot opens the same picker.
+  const pick = (without?: string) =>
     push({ pathname: "/search", params: { pick: "compare", ids: list.filter((x) => x !== without).join(",") } });
 
-  // Rows by spec label, each with one value per phone.
-  const perModel = models.map((m) => Object.fromEntries(specRows(m, t)));
-  const labels = [...new Set(perModel.flatMap((r) => Object.keys(r)))];
-  const rows = labels
-    .map((label) => ({ label, values: perModel.map((r) => r[label] ?? "—") }))
-    .filter((r) => !onlyDiff || new Set(r.values).size > 1);
-  // The price is compared like any other spec, and it stays put when the differences-only switch
-  // is on: what a phone costs is the first thing anyone compares.
-  const priceRow = {
-    label: t("compare.price"),
-    values: models.map((_m, i) => (priceQ.data?.[i] == null ? "—" : `${money(priceQ.data[i])} ${t("common.currency")}`)),
-  };
+  const rows = [
+    { label: t("compare.storage"), key: "storage" },
+    { label: t("phone.screen"), key: "screen" },
+    { label: t("phone.battery"), key: "battery" },
+    { label: t("compare.mainCamera"), key: "camera" },
+    { label: t("phone.chipset"), key: "chipset" },
+    { label: t("phone.ram"), key: "ram" },
+    { label: t("phone.release"), key: "released" },
+  ];
+  const values = models.map(compareValues);
 
   return (
     <Screen bg="surface-page">
-      <AppBar title={t("compare.title")} />
-      {cmp.isLoading || single.isLoading ? <StateView kind="loading" /> : null}
-      {cmp.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => cmp.refetch()} /> : null}
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {models.map((m, i) => (
-            <Card key={m.id} style={{ flex: 1, padding: 12, alignItems: "center", gap: 6 }}>
-              <PhoneThumb colour={m.colours[0]} />
-              {/* The whole name, over as many lines as it needs: it is what the column is. The
-                  name block takes the spare height, so a longer name does not push this card's
-                  price below its neighbours'. */}
-              <View style={{ flex: 1, alignSelf: "stretch", justifyContent: "center" }}>
-                <Txt v="label" weight={600} ltr align="center" numberOfLines={3}>{`${m.brand} ${m.model}`}</Txt>
-              </View>
-              <Txt v="price-sm" ltr>{money(priceQ.data?.[i])} {t("common.currency")}</Txt>
-              <Pressable onPress={() => pickMore(m.id)}><Txt v="caption" weight={600} color="primary">{t("compare.change")}</Txt></Pressable>
-            </Card>
-          ))}
-          {models.length < 3 ? (
-            <Pressable onPress={() => pickMore()} style={{ flex: 1, minHeight: 150, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors["border-strong"], alignItems: "center", justifyContent: "center", gap: 6, padding: 12 }}>
-              <Icon name="plus" color="primary" />
-              <Txt v="caption" weight={600} color="primary" align="center">{models.length < 2 ? t("compare.pick") : t("compare.add")}</Txt>
+      <View style={{ flex: 1, backgroundColor: PAGE }}>
+        {/* Back, then the screen's name over the rule it follows: the differing row is the marked one. */}
+        <View style={{ backgroundColor: v2.color.card, paddingTop: insets.top + 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: HAIR }}>
+          <View style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 4 }}>
+            <Pressable onPress={() => back()} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="back" size={22} tint={INK} />
             </Pressable>
-          ) : null}
+            {/* The name sits against the back chevron in whichever direction the language reads, so the
+                alignment is written per language instead of inherited from the row's direction. */}
+            <View style={{ flex: 1 }}>
+              <Txt weight={700} style={{ color: INK, fontSize: 21, lineHeight: 27, textAlign: rtl ? "right" : "left" }}>{t("compare.title")}</Txt>
+              <Txt style={{ color: SUB, fontSize: 12, lineHeight: 17, textAlign: rtl ? "right" : "left" }}>{t("compare.subtitle")}</Txt>
+            </View>
+          </View>
         </View>
 
-        {models.length >= 2 ? (
-          <>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <Txt v="label">{t("compare.onlyDiff")}</Txt>
-              <Switch value={onlyDiff} onValueChange={setOnlyDiff} trackColor={{ true: colors.primary, false: colors["border-strong"] }} thumbColor={colors.surface} />
-            </View>
-            <Card>
-              {[priceRow, ...rows].map((r, i, all) => {
-                const differs = new Set(r.values).size > 1;
+        {cmp.isLoading || single.isLoading ? <StateView kind="loading" /> : null}
+        {cmp.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => cmp.refetch()} /> : null}
+
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 28 }}>
+          {/* Two columns, level whether or not the second phone is picked yet. */}
+          <View style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", gap: 10 }}>
+            {models.map((m) => (
+              <Pressable
+                key={m.id}
+                onPress={() => pick(m.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`${t("compare.change")} ${m.brand} ${m.model}`}
+                style={{ flex: 1, minHeight: 165, backgroundColor: v2.color.card, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 8, alignItems: "center", gap: 10 }}
+              >
+                <PhoneGlyph />
+                <View style={{ flex: 1, alignSelf: "stretch", justifyContent: "center" }}>
+                  <Txt weight={700} ltr numberOfLines={2} style={{ color: INK, fontSize: 13.5, lineHeight: 19, textAlign: "center" }}>{`${m.brand} ${m.model}`}</Txt>
+                </View>
+                <View style={{ backgroundColor: CHIP, borderRadius: 8, paddingHorizontal: 10, height: 26, justifyContent: "center" }}>
+                  <Txt weight={700} ltr style={{ color: CHIP_INK, fontSize: 13 }}>{priceOf(m.id) == null ? "—" : money(priceOf(m.id) as number)}</Txt>
+                </View>
+              </Pressable>
+            ))}
+            {models.length < 2 ? (
+              <Pressable
+                onPress={() => pick()}
+                accessibilityRole="button"
+                accessibilityLabel={t("compare.pick")}
+                style={{ flex: 1, minHeight: 165, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: HAIR, alignItems: "center", justifyContent: "center", gap: 8, padding: 12 }}
+              >
+                <Icon name="plus" size={20} tint={v2.color.primary} />
+                <Txt weight={600} style={{ color: v2.color.primary, fontSize: 12.5, lineHeight: 18, textAlign: "center" }}>{t("compare.pick")}</Txt>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {models.length >= 2 ? (
+            <View style={{ backgroundColor: v2.color.card, borderRadius: 16, paddingHorizontal: 12, marginTop: 12 }}>
+              {rows.map((row, i) => {
+                const pair = values.map((v) => v[row.key] ?? "—");
+                const differs = new Set(pair).size > 1;
                 return (
-                  <View key={r.label} style={{ padding: 12, gap: 6, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
-                    {/* The spec name sits over the value columns, so it is centred on them:
-                        two phones or three, the columns share the row evenly. The values
-                        themselves keep their own alignment. */}
-                    <Txt v="caption" color="ink-muted" align="center">{r.label}</Txt>
-                    <View style={{ flexDirection: "row", gap: 8 }}>
-                      {r.values.map((v, j) => (
-                        <Txt key={j} v="body-sm" weight={differs ? 600 : 400} style={{ flex: 1 }}>{v}</Txt>
-                      ))}
+                  <View key={row.key} style={{ paddingVertical: 10, gap: 6, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: HAIR }}>
+                    <Txt style={{ color: LABEL, fontSize: 12, lineHeight: 17, textAlign: "center" }}>{row.label}</Txt>
+                    {/* No shading on any row: the two values simply stand next to each other, and an equals
+                        sign between them is the only mark, shown on the rows where the two phones agree. */}
+                    <View style={{ position: "relative" }}>
+                      <View style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", gap: 10 }}>
+                        {pair.map((v, j) => (
+                          <View key={j} style={{ flex: 1, minWidth: 0, minHeight: 26, justifyContent: "center", alignItems: "center" }}>
+                            <Txt weight={700} ltr numberOfLines={2} style={{ color: INK, fontSize: 13, lineHeight: 18, textAlign: "center" }}>{v}</Txt>
+                          </View>
+                        ))}
+                      </View>
+                      {!differs ? (
+                        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+                          <Txt weight={700} style={{ color: SUB, fontSize: 15, lineHeight: 18 }}>=</Txt>
+                        </View>
+                      ) : null}
                     </View>
                   </View>
                 );
               })}
-            </Card>
-          </>
-        ) : null}
-      </ScrollView>
+            </View>
+          ) : null}
+        </ScrollView>
+      </View>
     </Screen>
   );
 }
