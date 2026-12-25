@@ -243,7 +243,13 @@ export interface GroupMessage {
   createdAt: string;
 }
 export interface GroupInfo {
-  group: { id: string; name: string; memberCount: number; onlineCount: number; messageCount: number; lastMessageAt: string | null; canPost: boolean };
+  group: {
+    id: string; name: string; memberCount: number; onlineCount: number; messageCount: number; lastMessageAt: string | null; canPost: boolean;
+    /** The newest message in his view of the room. */
+    lastMessage?: GroupMessage | null;
+    /** Messages others sent after `since`; null when no `since` was passed. */
+    unreadCount?: number | null;
+  };
 }
 export interface GroupHistory {
   count: number;
@@ -471,4 +477,11 @@ export interface SupportMessage {
   from: "merchant" | "platform";
   body: string;
   createdAt: string;
+}
+
+/** Per-day price history of one model (the platform's prices), newest day first. */
+export interface PriceHistory {
+  phoneModelId: string;
+  days: number;
+  series: { date: string; low: number; high: number; changes: number; lastAt: string }[];
 }

@@ -698,7 +698,7 @@ export const DEMO_ANNOUNCEMENTS: DemoAnnouncement[] = [
   {
     key: 's24-ultra-drop',
     title: 'جالكسي S24 الترا نزل 2000 جنيه',
-    body: 'الموزعين نزّلوا سعر S24 الترا 256 جيجا. راجع صفحة اللي بتتابعه قبل ما تعرض سعرك.',
+    body: 'سعر S24 الترا 256 جيجا نزل النهارده. راجع صفحة اللي بتتابعه قبل ما تعرض سعرك.',
     category: 'market',
     audience: 'merchants',
     models: ['Galaxy S24 Ultra'],
@@ -728,7 +728,7 @@ export const DEMO_ANNOUNCEMENTS: DemoAnnouncement[] = [
   {
     key: 'redmi-launch',
     title: 'ريدمي نوت 13 برو بقى في قايمة الموديلات',
-    body: 'ضفنا ريدمي نوت 13 برو بكل الألوان والسعات. تقدر تسعّره من لوحة الموزع أو تتابعه من صفحة الأسعار.',
+    body: 'ضفنا ريدمي نوت 13 برو بكل الألوان والسعات. تابعه من صفحة الأسعار عشان يوصلك أي تغيير في سعره.',
     category: 'releases',
     audience: 'all',
     models: ['Redmi Note 13 Pro', 'Redmi Note 13'],

@@ -181,6 +181,22 @@ const ar = {
   },
   pushNotif: { channel: "إشعارات سوق موبايل" },
   status: { under_review: "بيتراجع", approved: "موثّق", rejected: "مرفوض", suspended: "متوقف" },
+  v2: {
+    offerTag: "بون",
+    todayPrice: "سعر النهارده",
+    sinceWeek: "آخر أسبوعين",
+    inRoom: "في الروم دلوقتي",
+    seeAll: "شوف الكل",
+    followPrice: "تابع السعر",
+    followingPrice: "بتتابع السعر",
+    noOffersModel: "مفيش عروض على الموديل ده في الروم دلوقتي",
+    unpriced: "لسه مالوش سعر النهارده",
+    was: "كان {{p}} الساعة {{t}}",
+    loginNote: "سوق موبايل للتجار بس. هنطلب صورة السجل التجاري أو البطاقة، وبنراجعهم في نفس اليوم.",
+    nowStep: "دلوقتي",
+    you: "إنت",
+    roomQuiet: "مفيش رسايل في الروم لسه. ابدأ إنت.",
+  },
 };
 export default ar;
 export type Strings = typeof ar;

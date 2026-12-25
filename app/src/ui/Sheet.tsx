@@ -1,5 +1,5 @@
 import { ReactNode, useState } from "react";
-import { Modal, Pressable, ScrollView, Switch, View } from "react-native";
+import { Modal, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { useSettings } from "../state/settings";
 import { colors, radius } from "../theme";
 import { ChevronForward, Icon, IconName } from "./Icon";
 import { Txt } from "./Txt";
+import { Toggle } from "./v2";
 
 type C = keyof typeof colors;
 
@@ -156,13 +157,7 @@ export function ToggleRow({ label, sub, value, onChange, last, children }: { lab
         {sub ? <Txt v="caption" color="ink-muted">{sub}</Txt> : null}
         {children}
       </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ false: colors["ink-subtle"], true: colors.primary }}
-        thumbColor={colors.surface}
-        {...({ activeThumbColor: colors.surface } as object)}
-      />
+      <Toggle value={value} onChange={onChange} />
     </View>
   );
 }

@@ -358,3 +358,18 @@ export function waitForEvent(
     socket.on(event, handler);
   });
 }
+
+/**
+ * A catalog model to post against: a market post names its phone from the catalog, so a test
+ * that publishes first makes sure the model exists. Returns the same id when it already does.
+ */
+export async function catalogModel(api: ApiClient, adminToken: string, brand: string, model: string): Promise<string> {
+  const created = await api.post('/api/admin/phone-models', { brand, model }, { token: adminToken });
+  const id = created.body?.phoneModel?.id ?? created.body?.model?.id ?? created.body?.id;
+  if (created.status === 201 && id) return id;
+  const found = await api.get(`/api/admin/phone-models?q=${encodeURIComponent(model)}&limit=50`, { token: adminToken });
+  const list = found.body?.phoneModels ?? found.body?.models ?? found.body?.items ?? [];
+  const hit = list.find((row: any) => row.brand === brand && (row.model === model || row.modelName === model));
+  if (!hit) throw new Error(`catalog model ${brand} ${model} could not be created: ${created.status} ${JSON.stringify(created.body)}`);
+  return hit.id;
+}

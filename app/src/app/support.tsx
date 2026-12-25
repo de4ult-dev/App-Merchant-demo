@@ -8,10 +8,11 @@ import type { SupportMessage } from "../api/types";
 import { Bubble, Composer, DayDivider } from "../features/chat/ui";
 import { isToday, isYesterday } from "../lib/format";
 import { useAuth } from "../state/auth";
-import { colors } from "../theme";
+import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
-import { AppBar, Screen, StateView } from "../ui/kit";
+import { Screen, StateView } from "../ui/kit";
 import { Txt } from "../ui/Txt";
+import { NavyHeader } from "../ui/v2";
 
 type Thread = { count: number; messages: SupportMessage[] };
 
@@ -41,11 +42,9 @@ export default function Support() {
   const dayOf = (iso: string) => (isToday(iso) ? t("common.today") : isYesterday(iso) ? t("common.yesterday") : new Date(iso).toLocaleDateString());
 
   return (
-    <Screen bg="surface-chat">
-      <AppBar
-        title={t("support.title")}
-        sub={t("support.sub")}
-      />
+    <Screen top={false} bg="surface-chat">
+      {/* V2: the team's thread wears the room's navy header, so it reads as a chat, not a form. */}
+      <NavyHeader back title={t("support.title")} sub={t("support.sub")} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <FlatList
           ref={list}
@@ -56,8 +55,8 @@ export default function Support() {
           ListEmptyComponent={
             q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : (
               <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 32 }}>
-                <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors["primary-soft"], alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="chat" size={28} color="primary" />
+                <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: v2.color.primarySoft, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="chat" size={28} tint={v2.color.primary} />
                 </View>
                 <Txt v="body" color="ink-muted" align="center">{t("support.empty")}</Txt>
               </View>

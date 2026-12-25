@@ -182,5 +182,21 @@ const en: Strings = {
   },
   pushNotif: { channel: "Souq Mobile notifications" },
   status: { under_review: "Under review", approved: "Verified", rejected: "Rejected", suspended: "Suspended" },
+  v2: {
+    offerTag: "Offer",
+    todayPrice: "Today's price",
+    sinceWeek: "Last two weeks",
+    inRoom: "In the room now",
+    seeAll: "See all",
+    followPrice: "Follow price",
+    followingPrice: "Following price",
+    noOffersModel: "No offers on this model in the room right now",
+    unpriced: "No price today yet",
+    was: "Was {{p}} at {{t}}",
+    loginNote: "Souq Mobile is for merchants only. We'll ask for your commercial registry or ID, and review it the same day.",
+    nowStep: "Now",
+    you: "You",
+    roomQuiet: "No messages in the room yet. Say something.",
+  },
 };
 export default en;

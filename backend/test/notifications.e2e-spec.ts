@@ -27,7 +27,7 @@ describe('Notifications (e2e)', () => {
   let modelId: string;
 
   const drop = (price: number) =>
-    api.put(`/api/distributor/selling-prices/${modelId}`, { sellingPrice: price }, { token: distributorToken });
+    api.put(`/api/admin/prices/${modelId}`, { sellingPrice: price }, { token: adminToken });
 
   beforeAll(async () => {
     server = await startServer();

@@ -4,10 +4,12 @@ import { ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { legal } from "../api/endpoints";
-import { colors, radius, shadow } from "../theme";
+import { shadow } from "../theme";
+import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
-import { AppBar, Button, Card, Screen, SectionHeader } from "../ui/kit";
+import { Button, Screen } from "../ui/kit";
 import { Txt } from "../ui/Txt";
+import { Group, Line, NavyHeader } from "../ui/v2";
 
 /** Screen 29 · Market rules. Must be accepted once before writing in the market. */
 export default function Rules() {
@@ -25,44 +27,42 @@ export default function Rules() {
   const ok = ["ok1", "ok2", "ok3"];
   const no = ["no1", "no2", "no3", "no4", "no5"];
   return (
-    <Screen>
-      <AppBar title={t("rules.title")} onBack={accepted ? undefined : false} />
+    <Screen top={false} bg="surface-page">
+      {/* No way back until they are accepted: the room is behind this screen. */}
+      <NavyHeader back={!!accepted} title={t("rules.title")} sub={t("rules.intro")} />
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        <Txt v="body" color="ink-muted" style={{ marginHorizontal: 16, marginTop: 8 }}>{t("rules.intro")}</Txt>
-        <SectionHeader title={t("rules.allowed")} />
-        <Card style={{ marginHorizontal: 16, paddingVertical: 4 }}>
-          {ok.map((k) => <Rule key={k} ok text={t(`rules.${k}`)} />)}
-        </Card>
-        <SectionHeader title={t("rules.notAllowed")} />
-        <Card style={{ marginHorizontal: 16, paddingVertical: 4 }}>
-          {no.map((k) => <Rule key={k} text={t(`rules.${k}`)} />)}
-        </Card>
-        <SectionHeader title={t("rules.penalties")} />
-        <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 16 }}>
+        <Group title={t("rules.allowed")}>
+          {ok.map((k, i) => <Rule key={k} ok first={i === 0} text={t(`rules.${k}`)} />)}
+        </Group>
+        <Group title={t("rules.notAllowed")}>
+          {no.map((k, i) => <Rule key={k} first={i === 0} text={t(`rules.${k}`)} />)}
+        </Group>
+        <Group title={t("rules.penalties")} style={{ marginBottom: 4 }}>
+          {/* The three steps read as a ladder: the last one, the ban, is the only red one. */}
           {["p1", "p2", "p3"].map((k, i) => (
-            <View key={k} style={{ flex: 1, alignItems: "center", gap: 6, padding: 12, backgroundColor: colors.surface, borderRadius: radius.md, ...shadow.card }}>
-              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors[i === 2 ? "danger-soft" : "surface-sunken"], alignItems: "center", justifyContent: "center" }}>
-                <Txt v="label" weight={700} color={i === 2 ? "danger" : "ink"} ltr>{String(i + 1)}</Txt>
+            <Line key={k} gap={12} style={{ paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: v2.color.border }}>
+              <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: i === 2 ? v2.color.dangerSoft : v2.color.sunken, alignItems: "center", justifyContent: "center" }}>
+                <Txt v="label" weight={700} ltr style={{ color: i === 2 ? v2.color.danger : v2.color.ink }}>{String(i + 1)}</Txt>
               </View>
-              <Txt v="caption" align="center">{t(`rules.${k}`)}</Txt>
-            </View>
+              <Txt v="body-sm" weight={500} style={{ flex: 1, color: i === 2 ? v2.color.danger : v2.color.ink }}>{t(`rules.${k}`)}</Txt>
+            </Line>
           ))}
-        </View>
+        </Group>
       </ScrollView>
-      <View style={{ padding: 16, backgroundColor: colors.surface, ...shadow.sheet }}>
+      <View style={{ padding: 16, backgroundColor: v2.color.card, ...shadow.sheet }}>
         <Button label={accepted ? t("common.back") : t("rules.accept")} loading={accept.isPending} onPress={() => (accepted ? back() : accept.mutate())} full />
       </View>
     </Screen>
   );
 }
 
-function Rule({ ok, text }: { ok?: boolean; text: string }) {
+function Rule({ ok, text, first }: { ok?: boolean; text: string; first?: boolean }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
-      <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: colors[ok ? "success-soft" : "danger-soft"], alignItems: "center", justifyContent: "center" }}>
-        <Icon name={ok ? "check" : "x"} size={14} color={ok ? "success" : "danger"} strokeWidth={2.5} />
+    <Line gap={12} style={{ paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: v2.color.border }}>
+      <View style={{ width: 26, height: 26, borderRadius: 9, backgroundColor: ok ? v2.color.followSoft : v2.color.dangerSoft, alignItems: "center", justifyContent: "center" }}>
+        <Icon name={ok ? "check" : "x"} size={15} tint={ok ? v2.color.followInk : v2.color.danger} strokeWidth={2.5} />
       </View>
-      <Txt v="body-sm" style={{ flex: 1 }}>{text}</Txt>
-    </View>
+      <Txt v="body-sm" style={{ flex: 1, color: v2.color.ink }}>{text}</Txt>
+    </Line>
   );
 }

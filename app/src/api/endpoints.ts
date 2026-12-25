@@ -6,7 +6,7 @@ import type {
   ApplyMerchant, Attachment, AuthTokens, ChangesPage, Chat, ChatHistory, ChatsList, ClosePost, Compare, Following,
   Counters, GroupHistory, GroupInfo, MarketForModel, MarketPage, MarketPost, Me, MyMerchant, MyPostsPage, NewPost,
   NewsCategory, NewsItem, NewsPage, NotificationSettings, NotificationsPage, PhoneModel, PhoneModelsPage, PostsPage,
-  PriceSummary, SavedPage, SupportMessage,
+  PriceHistory, PriceSummary, SavedPage, SupportMessage,
 } from "./types";
 
 export const auth = {
@@ -75,6 +75,7 @@ export const prices = {
   summary: () => api<PriceSummary>("/market-prices/summary"),
   changes: (q: { direction?: "all" | "up" | "down"; page?: number; limit?: number }) => api<ChangesPage>("/market-prices/changes/today", { query: q }),
   forModel: (id: string) => api<MarketForModel>(`/market-prices/${id}`),
+  history: (id: string, days = 14) => api<PriceHistory>(`/market-prices/${id}/history`, { query: { days } }),
 };
 
 export const phoneModels = {
@@ -102,7 +103,8 @@ export const notifications = {
 // ---------------------------------------------------------------- phase 2
 
 export const group = {
-  info: () => api<GroupInfo>("/groups/merchant"),
+  /** `since`: when he last had the room open, so the answer can say how many messages are new. */
+  info: (since?: string) => api<GroupInfo>("/groups/merchant", { query: { since } }),
   history: (before?: string) => api<GroupHistory>("/groups/merchant/messages", { query: { limit: 30, before } }),
   send: (body: string, attachments?: string[]) => api<{ message: unknown }>("/groups/merchant/messages", { method: "POST", body: { body, attachments } }),
   /** My own room message, removed for everyone in the room. */

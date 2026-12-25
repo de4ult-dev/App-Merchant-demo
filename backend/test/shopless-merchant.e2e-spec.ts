@@ -1,4 +1,4 @@
-import { createAdmin, createMerchant, signIn, signInAsSuperAdmin, startServer, TestServer } from './helpers';
+import { createAdmin, createMerchant, signIn, signInAsSuperAdmin, startServer, TestServer, catalogModel } from './helpers';
 
 /**
  * 15b: a merchant may trade without a shop, and that is a normal account, not an exception.
@@ -72,7 +72,7 @@ describe('A merchant without a shop (e2e)', () => {
 
     const post = await api.post(
       '/api/market/posts',
-      { type: 'sale', brand: 'Samsung', model: 'Galaxy A55', condition: 'new', quantity: 1, price: 18000 },
+      { type: 'sale', phoneModelId: await catalogModel(api, reviewerToken, 'Samsung', 'Galaxy A55'), brand: 'Samsung', model: 'Galaxy A55', condition: 'new', quantity: 1, price: 18000 },
       { token: shoplessToken },
     );
     expect(post.status).toBe(201);
@@ -83,13 +83,13 @@ describe('A merchant without a shop (e2e)', () => {
     expect(shown.body.post.seller.displayName).toBe('سلمى مبارك');
     expect(shown.body.post.seller.area).toBe('المعادي');
 
-    const buyer = await signIn(api, '+201210000003', { name: 'مشتري' });
-    const chat = await api.post(`/api/market/posts/${post.body.post.id}/chat`, {}, { token: buyer.accessToken });
+    // The market is for approved merchants only, so the one who asks is another merchant.
+    const chat = await api.post(`/api/market/posts/${post.body.post.id}/chat`, {}, { token: otherMerchantToken });
     expect(chat.status).toBe(201);
     const message = await api.post(
       `/api/chats/${chat.body.chat.id}/messages`,
       { body: 'الجهاز لسه متاح؟' },
-      { token: buyer.accessToken },
+      { token: otherMerchantToken },
     );
     expect(message.status).toBe(201);
   });

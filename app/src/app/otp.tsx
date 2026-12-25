@@ -9,10 +9,10 @@ import { auth } from "../api/endpoints";
 import { deviceId } from "../api/tokens";
 import { prettyMobile } from "../lib/format";
 import { homeFor, useAuth } from "../state/auth";
-import { colors, radius } from "../theme";
 import { fontFamily } from "../theme/type";
 import { AppBar, Button, Screen } from "../ui/kit";
 import { Txt } from "../ui/Txt";
+import { v2 } from "../theme/v2";
 
 const LENGTH = 6;
 
@@ -82,7 +82,7 @@ export default function Otp() {
           {Array.from({ length: LENGTH }).map((_, i) => {
             const active = i === code.length;
             return (
-              <View key={i} style={{ width: 46, height: 56, borderRadius: radius.md, borderWidth: active ? 2 : 1, borderColor: error ? colors.danger : active ? colors.focus : colors["border-strong"], alignItems: "center", justifyContent: "center", backgroundColor: colors.surface }}>
+              <View key={i} style={{ width: 46, height: 58, borderRadius: 12, borderWidth: active || error ? 2 : 1, borderColor: error ? v2.color.danger : active ? v2.color.primary : v2.color.border, alignItems: "center", justifyContent: "center", backgroundColor: code[i] ? v2.color.primarySoft : v2.color.card }}>
                 <Txt v="price" ltr align="center">{code[i] ?? ""}</Txt>
               </View>
             );

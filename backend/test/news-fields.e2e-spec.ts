@@ -31,7 +31,7 @@ describe('News fields (e2e)', () => {
     );
     expect(distributor.status).toBe(201);
     const distributorToken = (await signIn(api, '+201160000002', { name: 'Distributor' })).accessToken;
-    await api.put(`/api/distributor/selling-prices/${modelId}`, { sellingPrice: 52300 }, { token: distributorToken });
+    await api.put(`/api/admin/prices/${modelId}`, { sellingPrice: 52300 }, { token: adminToken });
   });
 
   afterAll(async () => {

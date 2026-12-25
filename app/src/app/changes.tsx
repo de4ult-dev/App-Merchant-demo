@@ -10,8 +10,9 @@ import { ApiError } from "../api/client";
 import { prices } from "../api/endpoints";
 import type { PhoneModel } from "../api/types";
 import { clock, ltr, money } from "../lib/format";
-import { colors, radius } from "../theme";
-import { AppBar, Card, PriceRow, Screen, SectionHeader, Segmented, StateView } from "../ui/kit";
+import { radius } from "../theme";
+import { Card, PriceRow, Screen, SectionHeader, StateView } from "../ui/kit";
+import { NavyChip, NavyHeader } from "../ui/v2";
 import { Txt } from "../ui/Txt";
 
 type Dir = "all" | "up" | "down";
@@ -32,19 +33,12 @@ export default function Changes() {
   const rows = d?.changes ?? [];
 
   return (
-    <Screen bg="surface-page">
-      <AppBar title={t("changes.title")} sub={d ? t("changes.sub", { n: d.changed }) : undefined} />
-      <View style={{ backgroundColor: colors.surface, paddingHorizontal: 16, paddingBottom: 12 }}>
-        <Segmented<Dir>
-          value={dir}
-          onChange={setDir}
-          options={[
-            { value: "all", label: t("prices.all"), count: d?.changed },
-            { value: "up", label: t("prices.up"), count: d?.up },
-            { value: "down", label: t("prices.down"), count: d?.down },
-          ]}
-        />
-      </View>
+    <Screen bg="surface-page" top={false}>
+      <NavyHeader back title={t("changes.title")} sub={d ? t("changes.sub", { n: d.changed }) : undefined}>
+        <NavyChip label={t("prices.all")} count={d?.changed} on={dir === "all"} onPress={() => setDir("all")} />
+        <NavyChip label={t("prices.down")} count={d?.down} on={dir === "down"} onPress={() => setDir("down")} />
+        <NavyChip label={t("prices.up")} count={d?.up} on={dir === "up"} onPress={() => setDir("up")} />
+      </NavyHeader>
       <FlashList
         data={rows}
         keyExtractor={(c) => c.phoneModel.id}
@@ -65,7 +59,7 @@ export default function Changes() {
                   delta={item.delta}
                   colour={m.colours?.[0]}
                   last={last}
-                  extra={<Txt v="caption" color="ink-muted">{t("changes.was", { p: money(item.openPrice), t: clock(item.changedAt) })}</Txt>}
+                  extra={<Txt v="caption" color="ink-muted">{t("v2.was", { p: ltr(money(item.openPrice)), t: ltr(clock(item.changedAt)) })}</Txt>}
                   onPress={() => push({ pathname: "/phone/[id]", params: { id: m.id } })}
                 />
               </Card>

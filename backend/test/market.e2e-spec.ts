@@ -1,4 +1,4 @@
-import { createBuyer, createMerchant, signInAsSuperAdmin, startServer, TestServer } from './helpers';
+import { createBuyer, createMerchant, signInAsSuperAdmin, startServer, TestServer, catalogModel } from './helpers';
 
 /**
  * The market post as an object, over real HTTP against a real database: a merchant
@@ -38,6 +38,7 @@ describe('Market posts (e2e)', () => {
       '/api/market/posts',
       {
         type: 'sale',
+        phoneModelId: await catalogModel(api, adminToken, 'Samsung', 'Galaxy A55'),
         brand: 'Samsung',
         model: 'Galaxy A55',
         storage: '8/256',
@@ -80,7 +81,7 @@ describe('Market posts (e2e)', () => {
   it('filters the feed by type, brand and text', async () => {
     await api.post(
       '/api/market/posts',
-      { type: 'wanted', brand: 'Apple', model: 'iPhone 15 128GB', price: 50000 },
+      { type: 'wanted', phoneModelId: await catalogModel(api, adminToken, 'Apple', 'iPhone 15 128GB'), brand: 'Apple', model: 'iPhone 15 128GB', price: 50000 },
       { token: otherToken },
     );
 
@@ -100,7 +101,7 @@ describe('Market posts (e2e)', () => {
     const pending = await createMerchant(api, adminToken, { mobile: '+201140000003', approve: false });
     const created = await api.post(
       '/api/market/posts',
-      { type: 'sale', brand: 'Xiaomi', model: 'Redmi 13', price: 11200 },
+      { type: 'sale', phoneModelId: await catalogModel(api, adminToken, 'Xiaomi', 'Redmi 13'), brand: 'Xiaomi', model: 'Redmi 13', price: 11200 },
       { token: pending.accessToken },
     );
     expect(created.status).toBe(403);
@@ -172,7 +173,7 @@ describe('Market posts (e2e)', () => {
   it('opens one pre-deal thread per person per post, and counts it on my list', async () => {
     const fresh = await api.post(
       '/api/market/posts',
-      { type: 'sale', brand: 'Samsung', model: 'Galaxy S24 FE', quantity: 3, price: 33500 },
+      { type: 'sale', phoneModelId: await catalogModel(api, adminToken, 'Samsung', 'Galaxy S24 FE'), brand: 'Samsung', model: 'Galaxy S24 FE', quantity: 3, price: 33500 },
       { token: sellerToken },
     );
     const postId = fresh.body.post.id;
@@ -211,7 +212,7 @@ describe('Market posts (e2e)', () => {
     // DUPLICATE_KEY once any other post chat exists.
     const secondPost = await api.post(
       '/api/market/posts',
-      { type: 'sale', brand: 'Samsung', model: 'Galaxy S24 FE', quantity: 1, price: 33000 },
+      { type: 'sale', phoneModelId: await catalogModel(api, adminToken, 'Samsung', 'Galaxy S24 FE'), brand: 'Samsung', model: 'Galaxy S24 FE', quantity: 1, price: 33000 },
       { token: sellerToken },
     );
     const secondChat = await api.post(`/api/market/posts/${secondPost.body.post.id}/chat`, {}, { token: otherToken });

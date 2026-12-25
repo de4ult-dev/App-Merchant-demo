@@ -23,10 +23,11 @@ export class GroupsController {
 
   @Get()
   @ApiOperation({
-    summary: 'The global merchant group: members, message count and whether you can post',
+    summary: 'The global merchant group: members, message count, the last message and whether you can post',
+    description: 'Pass since (ISO, when the app last opened the room) to get unreadCount: messages others sent after it.',
   })
-  overview(@CurrentUser() user: AuthUser) {
-    return this.groups.overview(user);
+  overview(@CurrentUser() user: AuthUser, @Query('since') since?: string) {
+    return this.groups.overview(user, since);
   }
 
   @Get('messages')

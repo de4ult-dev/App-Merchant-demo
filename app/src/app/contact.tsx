@@ -4,11 +4,13 @@ import { useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { colors, radius, shadow } from "../theme";
+import { shadow } from "../theme";
+import { v2 } from "../theme/v2";
 import { ChevronForward, Icon, IconName } from "../ui/Icon";
-import { AppBar, Card, Screen, SectionHeader } from "../ui/kit";
+import { Screen } from "../ui/kit";
 import { ListRow, Sheet } from "../ui/Sheet";
 import { Txt } from "../ui/Txt";
+import { Group, Line, NavyHeader, Row } from "../ui/v2";
 
 /** Set EXPO_PUBLIC_SUPPORT_PHONE (e.g. 19XXX or 201XXXXXXXXX) once the client gives the number. */
 const SUPPORT_PHONE = process.env.EXPO_PUBLIC_SUPPORT_PHONE ?? "";
@@ -37,41 +39,38 @@ export default function Contact() {
   const call = () => (SUPPORT_PHONE ? Linking.openURL(`tel:${SUPPORT_PHONE}`).catch(() => undefined) : setNoNumber(true));
 
   return (
-    <Screen>
-      <AppBar title={t("contact.title")} />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 32 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: radius.lg, backgroundColor: open ? colors["success-soft"] : colors["surface-sunken"] }}>
-          <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: open ? colors.success : colors["ink-subtle"], borderWidth: 4, borderColor: open ? "rgba(15,118,110,0.25)" : "rgba(0,0,0,0.08)" }} />
-          <View style={{ flex: 1 }}>
-            <Txt v="label" weight={700} color={open ? "success" : "ink-muted"}>{open ? t("contact.available") : t("contact.closedNow")}</Txt>
-            <Txt v="body-sm">{t("contact.hours")}</Txt>
-          </View>
-        </View>
-
-        <View style={{ flexDirection: "row", gap: 12 }}>
+    <Screen top={false} bg="surface-page">
+      {/* V2: whether someone answers right now is the first thing said, in the navy header. */}
+      <NavyHeader back title={t("contact.title")} sub={t("contact.hours")}>
+        <Line gap={8} style={{ height: 32, paddingHorizontal: 12, borderRadius: v2.radius.pill, backgroundColor: v2.color.primaryTile }}>
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: open ? v2.color.badgeInk : v2.color.subtle }} />
+          <Txt v="caption" weight={600} style={{ color: open ? v2.color.badgeInk : "#c9d3e1" }}>{open ? t("contact.available") : t("contact.closedNow")}</Txt>
+        </Line>
+      </NavyHeader>
+      <ScrollView contentContainerStyle={{ paddingTop: 16, gap: 4, paddingBottom: 32 }}>
+        <Line gap={12} style={{ paddingHorizontal: 16 }}>
           <Tile primary icon="chat" title={t("contact.message")} sub={t("contact.inApp")} onPress={() => push("/support")} />
           <Tile icon="phone" title={t("contact.call")} sub={SUPPORT_PHONE || t("contact.outsideApp")} onPress={call} />
-        </View>
+        </Line>
 
-        <SectionHeader title={t("contact.faq")} />
-        <Card>
+        <Group title={t("contact.faq")}>
           {[1, 2, 3, 4, 5].map((n, i) => {
             const on = openQ === n;
             return (
-              <Pressable key={n} onPress={() => setOpenQ(on ? null : n)} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 8, borderBottomWidth: i === 4 ? 0 : 1, borderBottomColor: colors.border }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Txt v="body" weight={500} style={{ flex: 1 }}>{t(`contact.q${n}`)}</Txt>
-                  {on ? <Icon name="chevron-down" size={18} color="ink-subtle" /> : <ChevronForward />}
-                </View>
-                {on ? <Txt v="body-sm" color="ink-muted">{t(`contact.a${n}`)}</Txt> : null}
+              <Pressable key={n} onPress={() => setOpenQ(on ? null : n)} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 8, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: v2.color.border, backgroundColor: on ? "#f7faff" : v2.color.card }}>
+                <Line gap={8}>
+                  <Txt v="label" weight={on ? 600 : 500} style={{ flex: 1, color: on ? v2.color.primary : v2.color.ink }}>{t(`contact.q${n}`)}</Txt>
+                  {on ? <Icon name="chevron-down" size={18} tint={v2.color.primary} /> : <ChevronForward />}
+                </Line>
+                {on ? <Txt v="body-sm" style={{ color: v2.color.muted, lineHeight: 22 }}>{t(`contact.a${n}`)}</Txt> : null}
               </Pressable>
             );
           })}
-        </Card>
+        </Group>
 
-        <Card>
-          <ListRow label={t("contact.rules")} onPress={() => push("/rules")} last />
-        </Card>
+        <Group>
+          <Row first icon="shield" title={t("contact.rules")} onPress={() => push("/rules")} />
+        </Group>
 
         <Txt v="caption" color="ink-muted" align="center" style={{ marginTop: 8 }}>{t("contact.version", { v: version })}</Txt>
       </ScrollView>
@@ -102,20 +101,20 @@ function Tile({ icon, title, sub, onPress, primary }: { icon: IconName; title: s
       <View
         style={{
           minHeight: 148,
-          borderRadius: radius.lg,
+          borderRadius: v2.radius.card,
           paddingVertical: 18,
           paddingHorizontal: 10,
           alignItems: "center",
           justifyContent: "center",
           gap: 8,
-          backgroundColor: primary ? colors.primary : colors.surface,
+          backgroundColor: primary ? v2.color.primary : v2.color.card,
           borderWidth: primary ? 0 : 1,
-          borderColor: colors["border-strong"],
+          borderColor: v2.color.border,
           opacity: pressed ? 0.88 : 1,
           ...shadow.card,
         }}
       >
-        <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: primary ? "rgba(255,255,255,0.18)" : colors["primary-soft"] }}>
+        <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: primary ? v2.color.primaryTile : v2.color.primarySoft }}>
           <Icon name={icon} size={24} color={primary ? "on-primary" : "primary"} />
         </View>
         <Txt v="label" weight={700} color={primary ? "on-primary" : "ink"} align="center">{title}</Txt>

@@ -8,6 +8,7 @@ import { User, UserDocument } from '../../schemas/user.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../../schemas/merchant-profile.schema';
 import { PhoneModel, PhoneModelDocument } from '../../catalog/phone-model.schema';
 import { DistributorPrice, DistributorPriceDocument } from '../../distributor/distributor-price.schema';
+import { DistributorService } from '../../distributor/distributor.service';
 import { PriceSnapshot, PriceSnapshotDocument } from '../../distributor/price-snapshot.schema';
 import { PhoneRequest, PhoneRequestDocument } from '../../schemas/phone-request.schema';
 import { Offer, OfferDocument } from '../../schemas/offer.schema';
@@ -289,7 +290,7 @@ const SUPPORT_THREADS: { merchant: number; messages: { from: 'merchant' | 'suppo
     merchant: 0,
     messages: [
       { from: 'merchant', body: 'عندي سؤال، ليه سعر الموديل في صفحة الأسعار مختلف عن آخر سعر نزلته؟', hoursAgo: 52 },
-      { from: 'support', body: 'أهلًا كريم، صفحة الأسعار بتعرض أقل سعر بين كل الموزعين، مش سعر موزع واحد. سعرك موجود في لوحة الموزع.', hoursAgo: 50 },
+      { from: 'support', body: 'أهلًا كريم، صفحة الأسعار بتعرض سعر سوق موبايل اللي فريقنا بيحدّثه كل يوم، مش أسعار التجار. سعرك إنت بيظهر في عرضك في الروم.', hoursAgo: 50 },
       { from: 'merchant', body: 'تمام، فهمت. شكرًا على السرعة.', hoursAgo: 49 },
     ],
   },
@@ -361,6 +362,7 @@ export class DemoSeedService {
 
     const catalog = await this.catalog(admins[0]);
     await this.priceList(distributors, catalog);
+    await this.platformPriceList(await this.platformSource(), admins[0], catalog);
     await this.seedRequests(merchants, buyers, catalog);
     const posts = await this.seedPosts(merchants, catalog);
     const announcements = await this.seedAnnouncements(admins[0], catalog);
@@ -762,6 +764,95 @@ export class DemoSeedService {
             currency: 'EGP',
             recordedAt: when,
             changedBy: row.distributor,
+            createdAt: when,
+            updatedAt: when,
+          }));
+        }
+      }
+      index += 1;
+    }
+  }
+
+  /**
+   * The platform source the app reads prices from, "سوق موبايل". It is found or created the same
+   * way DistributorService.platformSourceId does it, and it is not tracked: a demo reset must not
+   * delete the account a running server already keeps the id of.
+   */
+  private async platformSource(): Promise<Types.ObjectId> {
+    const name = 'سوق موبايل';
+    const source = await this.users
+      .findOneAndUpdate(
+        { mobile: DistributorService.PLATFORM_SOURCE_MOBILE },
+        { $setOnInsert: { mobile: DistributorService.PLATFORM_SOURCE_MOBILE, role: 'distributor', name, companyName: name, permissions: [] } },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      )
+      .lean();
+    return (source as any)._id;
+  }
+
+  /**
+   * Today's prices as the admins enter them: one price for every variant of every model, under the
+   * platform source, because the price page shows the platform's prices only. Storage steps the
+   * price up, so every model has a range across its variants. The same models as the traders'
+   * list moved today or yesterday, with the admin who moved them on the record.
+   */
+  private async platformPriceList(
+    platform: Types.ObjectId,
+    admin: Types.ObjectId,
+    catalog: Map<string, { id: Types.ObjectId; base: number; storages: number[]; colours: string[] }>,
+  ) {
+    const round = (value: number) => Math.round(value / 100) * 100;
+    // Models the seeded notifications and news tell a story about: the price page has to tell
+    // the same one. The cheapest variant lands on `from`, it moved by `move`, `hoursAgo` back.
+    const stories: Record<string, { from: number; move: number; hoursAgo: number }> = {
+      'Samsung|Galaxy S24 Ultra': { from: 51500, move: -2000, hoursAgo: 5 },
+    };
+    let index = 0;
+    for (const [key, model] of catalog) {
+      const story = stories[key];
+      const rows: { colour: string | null; storageGb: number | null; price: number }[] = [];
+      model.colours.forEach((colour, colourIndex) => {
+        model.storages.forEach((storage, storageIndex) => {
+          rows.push({ colour, storageGb: storage, price: round(model.base + storageIndex * model.base * 0.14 + colourIndex * 150) });
+        });
+      });
+      if (story) {
+        const shift = story.from - Math.min(...rows.map((row) => row.price));
+        rows.forEach((row) => (row.price += shift));
+      }
+      for (const row of rows) {
+        await this.upsertNatural(
+          this.prices,
+          `platform-price:${key}:${row.colour}:${row.storageGb}`,
+          { distributor: platform, phoneModel: model.id, colour: row.colour, storageGb: row.storageGb },
+          {
+            distributor: platform,
+            phoneModel: model.id,
+            colour: row.colour,
+            storageGb: row.storageGb,
+            sellingPrice: row.price,
+            currency: 'EGP',
+            note: 'سعر سوق موبايل',
+            updatedBy: admin,
+            updatedAt: ago(6),
+          },
+        );
+      }
+      if (story || index % 3 === 0 || index % 5 === 0) {
+        const when = story ? ago(story.hoursAgo) : index % 5 === 0 ? ago(20) : ago(3);
+        for (const row of rows) {
+          // Most moves are down, every fourth model went up, so «اتغيّر النهارده» shows both.
+          const previous = story ? row.price - story.move : round(row.price + (index % 4 === 3 ? -400 : index % 2 === 0 ? 500 : 900));
+          await this.insertOnce(this.snapshots, `platform-snapshot:${key}:${row.colour}:${row.storageGb}`, () => ({
+            phoneModel: model.id,
+            distributor: platform,
+            colour: row.colour,
+            storageGb: row.storageGb,
+            price: row.price,
+            previousPrice: previous,
+            currency: 'EGP',
+            recordedAt: when,
+            changedBy: admin,
             createdAt: when,
             updatedAt: when,
           }));

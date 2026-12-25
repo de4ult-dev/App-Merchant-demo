@@ -1,4 +1,4 @@
-import { createMerchant, signIn, signInAsSuperAdmin, startServer, TestServer } from './helpers';
+import { createMerchant, signInAsSuperAdmin, startServer, TestServer } from './helpers';
 
 /**
  * A price hangs off a variant: a colour plus a storage. The model's headline price is
@@ -10,8 +10,6 @@ describe('Variant pricing (e2e)', () => {
   let api: TestServer['api'];
   let adminToken: string;
   let merchantToken: string;
-  let firstDistributor: string;
-  let secondDistributor: string;
   let modelId: string;
 
   beforeAll(async () => {
@@ -33,36 +31,33 @@ describe('Variant pricing (e2e)', () => {
     expect(model.status).toBe(201);
     modelId = model.body.phoneModel?.id ?? model.body.model?.id ?? model.body.id;
 
-    await api.post('/api/admin/distributors', { mobile: '+201210000002', companyName: 'شركة أولى' }, { token: adminToken });
-    await api.post('/api/admin/distributors', { mobile: '+201210000003', companyName: 'شركة تانية' }, { token: adminToken });
-    firstDistributor = (await signIn(api, '+201210000002', { name: 'First' })).accessToken;
-    secondDistributor = (await signIn(api, '+201210000003', { name: 'Second' })).accessToken;
   });
 
   afterAll(async () => {
     await server.close();
   });
 
+  // The admins price the variants; the app shows the platform's prices only.
   it('prices one variant at a time and keeps them apart', async () => {
     const navy = await api.put(
-      `/api/distributor/selling-prices/${modelId}`,
+      `/api/admin/prices/${modelId}`,
       { sellingPrice: 24600, colour: 'كحلي', storageGb: 256 },
-      { token: firstDistributor },
+      { token: adminToken },
     );
     expect(navy.status).toBe(200);
-    expect(navy.body.distributorPrice.colour).toBe('كحلي');
-    expect(navy.body.distributorPrice.storageGb).toBe(256);
+    expect(navy.body.price.colour).toBe('كحلي');
+    expect(navy.body.price.storageGb).toBe(256);
 
     const white = await api.put(
-      `/api/distributor/selling-prices/${modelId}`,
+      `/api/admin/prices/${modelId}`,
       { sellingPrice: 22000, colour: 'أبيض', storageGb: 128 },
-      { token: firstDistributor },
+      { token: adminToken },
     );
     expect(white.status).toBe(200);
 
-    const own = await api.get('/api/distributor/selling-prices', { token: firstDistributor });
-    expect(own.body.count).toBe(2);
-    expect(own.body.prices.map((row: any) => row.storageGb).sort()).toEqual([128, 256]);
+    const own = await api.get(`/api/market-prices/${modelId}`, { token: merchantToken });
+    expect(own.body.offers.length).toBe(2);
+    expect(own.body.offers.map((row: any) => row.storageGb).sort()).toEqual([128, 256]);
   });
 
   it('reports the cheapest priced variant as the model price, and names the unpriced ones', async () => {
@@ -71,7 +66,7 @@ describe('Variant pricing (e2e)', () => {
     const row = market.body.prices.find((entry: any) => entry.phoneModel.id === modelId);
     expect(row.lowestSellingPrice).toBe(22000);
     expect(row.highestSellingPrice).toBe(24600);
-    expect(row.distributorCount).toBe(2);
+    expect(row.distributorCount).toBe(1);
     expect(row.phoneModel.colours).toEqual(['كحلي', 'أبيض']);
 
     const variants = row.variants;
@@ -94,13 +89,13 @@ describe('Variant pricing (e2e)', () => {
 
   it('keeps a model-level price working next to the variants', async () => {
     const legacy = await api.put(
-      `/api/distributor/selling-prices/${modelId}`,
+      `/api/admin/prices/${modelId}`,
       { sellingPrice: 30000 },
-      { token: secondDistributor },
+      { token: adminToken },
     );
     expect(legacy.status).toBe(200);
-    expect(legacy.body.distributorPrice.colour).toBeNull();
-    expect(legacy.body.distributorPrice.storageGb).toBeNull();
+    expect(legacy.body.price.colour).toBeNull();
+    expect(legacy.body.price.storageGb).toBeNull();
 
     const one = await api.get(`/api/market-prices/${modelId}`, { token: merchantToken });
     expect(one.status).toBe(200);
@@ -118,9 +113,9 @@ describe('Variant pricing (e2e)', () => {
 
   it('still answers history and change-today with variants in play', async () => {
     const moved = await api.put(
-      `/api/distributor/selling-prices/${modelId}`,
+      `/api/admin/prices/${modelId}`,
       { sellingPrice: 24000, colour: 'كحلي', storageGb: 256 },
-      { token: firstDistributor },
+      { token: adminToken },
     );
     expect(moved.status).toBe(200);
 
@@ -137,17 +132,25 @@ describe('Variant pricing (e2e)', () => {
     // The model price was 22000 at the start of the day and is 22000 now: the drop was
     // on a variant above the headline, so the headline itself did not move.
     expect(row.delta).toBe(0);
+
+    // The price list says the same: its row carries the headline's own previous price, so
+    // the app's «price − previous» is zero, not the cheapest price minus the navy's old one.
+    const list = await api.get('/api/market-prices?q=Galaxy%20A55', { token: merchantToken });
+    const listed = list.body.prices.find((entry: any) => entry.phoneModel.id === modelId);
+    expect(listed.lowestSellingPrice).toBe(22000);
+    expect(listed.previousPrice).toBe(22000);
   });
 
   it('removes one variant without touching the others', async () => {
     const removed = await api.delete(
-      `/api/distributor/selling-prices/${modelId}?colour=كحلي&storageGb=256`,
-      { token: firstDistributor },
+      `/api/admin/prices/${modelId}?colour=${encodeURIComponent('كحلي')}&storageGb=256`,
+      { token: adminToken },
     );
     expect(removed.status).toBe(200);
 
-    const own = await api.get('/api/distributor/selling-prices', { token: firstDistributor });
-    expect(own.body.count).toBe(1);
-    expect(own.body.prices[0].colour).toBe('أبيض');
+    const own = await api.get(`/api/market-prices/${modelId}`, { token: merchantToken });
+    // The white 128 and the model-level price are left; the navy 256 is gone.
+    expect(own.body.offers.some((row: any) => row.colour === 'كحلي' && row.storageGb === 256)).toBe(false);
+    expect(own.body.offers.some((row: any) => row.colour === 'أبيض')).toBe(true);
   });
 });

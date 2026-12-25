@@ -87,8 +87,9 @@ export const useAuth = create<AuthState>((set, get) => ({
 setSignedOutHandler(() => useAuth.setState({ status: "signedOut", user: null, merchant: null }));
 
 /** Where a signed-in merchant belongs right now. */
-export function homeFor(merchant: MyMerchant | null): "/register" | "/review" | "/prices" {
+export function homeFor(merchant: MyMerchant | null): "/register" | "/review" | "/messages" {
   if (!merchant) return "/register";
   if (merchant.merchant.status !== "approved") return "/review";
-  return "/prices";
+  // V2: the chats are the heart of the app, so that is where a merchant lands.
+  return "/messages";
 }

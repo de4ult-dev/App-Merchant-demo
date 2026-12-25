@@ -79,16 +79,16 @@ describe('The morning digest (e2e)', () => {
     // Two real moves: the Apple model down 1,000 and the Samsung model up 1,000.
     for (const price of [50000, 49000]) {
       await api.put(
-        `/api/distributor/selling-prices/${modelA}`,
+        `/api/admin/prices/${modelA}`,
         { sellingPrice: price },
-        { token: distributor.accessToken },
+        { token: superAdmin.accessToken },
       );
     }
     for (const price of [20000, 21000]) {
       await api.put(
-        `/api/distributor/selling-prices/${modelB}`,
+        `/api/admin/prices/${modelB}`,
         { sellingPrice: price },
-        { token: distributor.accessToken },
+        { token: superAdmin.accessToken },
       );
     }
   });

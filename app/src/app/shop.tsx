@@ -12,11 +12,13 @@ import { ltr, prettyMobile } from "../lib/format";
 import { placeLabel } from "../lib/governorates";
 import { useAuth } from "../state/auth";
 import { useLang } from "../state/settings";
-import { colors, radius } from "../theme";
+import { colors } from "../theme";
 import { Icon } from "../ui/Icon";
-import { AppBar, Card, Screen } from "../ui/kit";
+import { AppBar, Screen } from "../ui/kit";
 import { ListRow, Sheet } from "../ui/Sheet";
 import { Txt } from "../ui/Txt";
+import { v2 } from "../theme/v2";
+import { Group, Line, NavyHeader, Note } from "../ui/v2";
 
 /** "•••• 3456": only the last four digits of the registry number are shown. */
 const masked = (v: string | null | undefined) => (v ? ltr(`•••• ${v.slice(-4)}`) : "—");
@@ -65,50 +67,53 @@ export default function Shop() {
   const since = monthYear(m.createdAt ?? m.account?.createdAt, lang);
 
   return (
-    <Screen>
-      <AppBar title={t("shopInfo.title")} />
+    <Screen top={false}>
+      {/* V2: the shop's face sits on the same navy band as the account tab it opens from. */}
+      <NavyHeader back title={t("shopInfo.title")} />
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        <View style={{ alignItems: "center", gap: 6, paddingVertical: 20 }}>
+        <View style={{ alignItems: "center", gap: 6, paddingTop: 4, paddingBottom: 24, backgroundColor: v2.color.primary, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 }}>
           <Pressable onPress={changeLogo} accessibilityLabel={t("shopInfo.logo")} style={{ width: 96, height: 96 }}>
-            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: colors["primary-soft"], alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: v2.color.primaryTile, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
               {m.files.logo ? (
                 <Image source={fileSource(m.files.logo)} style={{ width: 96, height: 96 }} contentFit="cover" />
               ) : (
-                <Txt v="hero" color="primary">{m.displayName.slice(0, 1).toUpperCase()}</Txt>
+                <Txt v="hero" style={{ color: "#ffffff" }}>{m.displayName.slice(0, 1).toUpperCase()}</Txt>
               )}
               {busy ? <View style={{ position: "absolute", inset: 0, backgroundColor: "rgba(255,255,255,0.6)", alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} /></View> : null}
             </View>
-            <View style={{ position: "absolute", bottom: 0, end: 0, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors["surface-page"] }}>
-              <Icon name="camera" size={16} color="on-primary" />
+            <View style={{ position: "absolute", bottom: 0, end: 0, width: 32, height: 32, borderRadius: 16, backgroundColor: v2.color.accent, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: v2.color.primary }}>
+              <Icon name="camera" size={16} tint={v2.color.onAccent} />
             </View>
           </Pressable>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Txt v="title">{m.displayName}</Txt>
-            {approved ? <Icon name="verified" size={20} color="primary" /> : null}
-          </View>
+          <Line gap={6}>
+            <Txt v="title" weight={700} style={{ color: "#ffffff" }}>{m.displayName}</Txt>
+            {approved ? <Icon name="verified" size={20} tint={v2.color.badgeInk} /> : null}
+          </Line>
           {approved ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <Icon name="check" size={14} color="success" />
-              <Txt v="caption" weight={600} color="success">
-                {[docIsId ? t("account.verifiedId") : t("account.verifiedRegistry"), since ? t("shopInfo.since", { d: since }) : null].filter(Boolean).join(" · ")}
+            <Line gap={4} style={{ backgroundColor: "rgba(255,255,255,0.10)", borderRadius: v2.radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
+              <Icon name="check" size={14} tint={v2.color.badgeInk} />
+              <Txt v="caption" weight={600} style={{ color: v2.color.badgeInk }}>
+                {docIsId ? t("account.verifiedId") : t("account.verifiedRegistry")}
               </Txt>
-            </View>
+            </Line>
           ) : (
-            <Txt v="caption" weight={600} color="on-accent">{t(`status.${m.status}`)}</Txt>
+            <View style={{ backgroundColor: v2.color.accentSoft, borderRadius: v2.radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
+              <Txt v="caption" weight={600} style={{ color: "#8a5a00" }}>{t(`status.${m.status}`)}</Txt>
+            </View>
           )}
+          {since ? <Txt v="caption" style={{ color: "#c9d3e1" }}>{t("shopInfo.since", { d: since })}</Txt> : null}
         </View>
 
-        <Header text={t("shopInfo.public")} />
-        <Card style={{ marginHorizontal: 16 }}>
+        <Group title={t("shopInfo.public")}>
           <ListRow label={m.hasShop ? t("shopInfo.shopName") : t("shopInfo.name")} value={m.displayName} badge={m.hasShop ? review : undefined} onPress={edit} />
           <ListRow label={t("shopInfo.area")} value={placeLabel(m.area, m.governorate, lang) || "—"} onPress={edit} last />
-        </Card>
+        </Group>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 }}>
-          <Icon name="lock" size={16} color="ink-muted" />
-          <Txt v="caption" weight={600} color="ink-muted">{t("shopInfo.private")}</Txt>
-        </View>
-        <Card style={{ marginHorizontal: 16 }}>
+        <Line gap={6} style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 6 }}>
+          <Icon name="lock" size={15} tint={v2.color.muted} />
+          <Txt v="caption" weight={600} style={{ color: v2.color.muted }}>{t("shopInfo.private")}</Txt>
+        </Line>
+        <Group>
           <ListRow label={t("shopInfo.owner")} value={m.contactName} onPress={edit} />
           {!docIsId ? <ListRow label={t("shopInfo.registry")} value={masked(m.commercialRegistryNumber)} badge={review} onPress={edit} /> : null}
           <ListRow
@@ -118,12 +123,9 @@ export default function Shop() {
             onPress={edit}
           />
           <ListRow label={t("shopInfo.mobile")} value={maskedMobile(user?.mobile ?? m.account?.mobile)} onPress={() => setMobileNote(true)} last />
-        </Card>
+        </Group>
 
-        <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 20, paddingTop: 16 }}>
-          <Icon name="info" size={18} color="ink-muted" />
-          <Txt v="caption" color="ink-muted" style={{ flex: 1 }}>{t("shopInfo.note")}</Txt>
-        </View>
+        <Note style={{ marginHorizontal: 16, marginTop: 16 }}>{t("shopInfo.note")}</Note>
       </ScrollView>
 
       <Sheet open={mobileNote} onClose={() => setMobileNote(false)} title={t("shopInfo.mobile")} sub={t("shopInfo.mobileNote")}>
@@ -133,15 +135,11 @@ export default function Shop() {
   );
 }
 
-function Header({ text }: { text: string }) {
-  return <Txt v="caption" weight={600} color="ink-muted" style={{ paddingHorizontal: 20, paddingBottom: 8 }}>{text}</Txt>;
-}
-
 function ReviewTag() {
   const { t } = useTranslation();
   return (
-    <View style={{ alignSelf: "flex-start", backgroundColor: colors["accent-soft"], borderRadius: radius.sm, paddingHorizontal: 6 }}>
-      <Txt v="caption" weight={600} color="on-accent">{t("shopInfo.needsReview")}</Txt>
+    <View style={{ alignSelf: "flex-start", backgroundColor: v2.color.accentSoft, borderRadius: 6, paddingHorizontal: 6 }}>
+      <Txt v="caption" weight={600} style={{ color: "#8a5a00" }}>{t("shopInfo.needsReview")}</Txt>
     </View>
   );
 }

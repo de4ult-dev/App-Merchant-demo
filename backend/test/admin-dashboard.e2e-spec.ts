@@ -9,6 +9,7 @@ import {
   startServer,
   TestServer,
   waitForSession,
+  catalogModel,
 } from './helpers';
 
 /**
@@ -107,11 +108,14 @@ describe('Admin dashboard (e2e)', () => {
     expect(byMobile.body.merchants).toHaveLength(1);
   });
 
-  it('gives any admin the home numbers', async () => {
+  it('gives any admin the market numbers, and the merchant counts only to a reviewer', async () => {
     const stats = await api.get('/api/admin/stats', { token: pricerA });
     expect(stats.status).toBe(200);
-    expect(stats.body.merchants.approved).toBeGreaterThanOrEqual(1);
+    expect(stats.body.merchants).toBeNull();
     expect(typeof stats.body.market.openPosts).toBe('number');
+
+    const full = await api.get('/api/admin/stats', { token: reviewer });
+    expect(full.body.merchants.approved).toBeGreaterThanOrEqual(1);
   });
 
   it('links a support thread to the merchant page', async () => {
@@ -148,7 +152,7 @@ describe('Admin dashboard (e2e)', () => {
     const outsider = await createMerchant(api, superToken, { mobile: '+201250000042' });
     const post = await api.post(
       '/api/market/posts',
-      { type: 'sale', brand: 'Samsung', model: 'Galaxy A56', quantity: 1, price: 18000, condition: 'new' },
+      { type: 'sale', phoneModelId: await catalogModel(api, superToken, 'Samsung', 'Galaxy A56'), brand: 'Samsung', model: 'Galaxy A56', quantity: 1, price: 18000, condition: 'new' },
       { token: owner.accessToken },
     );
     const chat = await api.post(`/api/market/posts/${post.body.post.id}/chat`, {}, { token: other.accessToken });

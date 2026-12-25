@@ -7,8 +7,10 @@ import {
   createBuyer,
   createMerchant,
   emitWithAck,
+  signIn,
   signInAsSuperAdmin,
   startServer,
+  uploadRegistryPhoto,
   waitForEvent,
 } from './helpers';
 import { Socket } from 'socket.io-client';
@@ -75,6 +77,31 @@ describe('Global merchant group over REST and Socket.io', () => {
       (message: any) => message.body === 'حد عنده S24 Ultra؟',
     );
     expect(mine.sender.name).toBe('كريم حسن');
+  });
+
+  it('tells the chats list the room\'s last message and how many came in since he looked', async () => {
+    const reader = await createMerchant(api, reviewToken, { mobile: '+201000000870', contactName: 'سامي' });
+    const writer = await createMerchant(api, reviewToken, { mobile: '+201000000871', contactName: 'هالة' });
+    const since = new Date().toISOString();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await api.post('/api/groups/merchant/messages', { body: 'عندي A55 كحلي' }, { token: writer.accessToken });
+    await api.post('/api/groups/merchant/messages', { body: 'وكمان 128 أبيض' }, { token: writer.accessToken });
+    // His own message is never new to him.
+    await api.post('/api/groups/merchant/messages', { body: 'تمام' }, { token: reader.accessToken });
+    await api.post('/api/groups/merchant/messages', { body: 'بكام؟' }, { token: writer.accessToken });
+
+    const info = await api.get(`/api/groups/merchant?since=${encodeURIComponent(since)}`, { token: reader.accessToken });
+    expect(info.status).toBe(200);
+    expect(info.body.group.unreadCount).toBe(3);
+    expect(info.body.group.lastMessage).toMatchObject({ body: 'بكام؟', sender: { name: 'هالة' } });
+
+    // Without a «since» the count is left out rather than guessed.
+    const plain = await api.get('/api/groups/merchant', { token: reader.accessToken });
+    expect(plain.body.group.unreadCount).toBeNull();
+    expect(plain.body.group.lastMessage.body).toBe('بكام؟');
+
+    const bad = await api.get('/api/groups/merchant?since=yesterday', { token: reader.accessToken });
+    expect(bad.status).toBe(400);
   });
 
   it('keeps a merchant who is not approved out of the group', async () => {
@@ -228,5 +255,25 @@ describe('Global merchant group over REST and Socket.io', () => {
     const refused = await emitWithAck(pendingSocket, 'group:message', { body: 'let me in' });
     expect(refused.ok).toBe(false);
     expect(refused.error.code).toBe('MERCHANT_NOT_APPROVED');
+  });
+
+  // The app opens its socket at sign-in, before the shop form; the socket must not keep the
+  // plain-account role it was opened with once the account becomes an approved merchant.
+  it('lets a socket opened before applying post once the merchant is approved', async () => {
+    const session = await signIn(api, '+201000000830', { name: 'عمر' });
+    const socket = await connect(session.accessToken);
+    const early = await emitWithAck(socket, 'group:message', { body: 'قبل التسجيل' });
+    expect(early.ok).toBe(false);
+
+    const applied = await api.post('/api/merchants/apply', { contactName: 'عمر', shopNameAr: 'محل عمر', commercialRegistryNumber: 'CR-0830' }, { token: session.accessToken });
+    expect(applied.status).toBe(201);
+    await uploadRegistryPhoto(api, session.accessToken);
+    const approved = await api.post(`/api/admin/merchants/${applied.body.merchant.id}/approve`, {}, { token: reviewToken });
+    expect(approved.status).toBe(201);
+
+    const joined = await emitWithAck(socket, 'group:join', {});
+    expect(joined.ok).toBe(true);
+    const sent = await emitWithAck(socket, 'group:message', { body: 'بعد الموافقة' });
+    expect(sent.ok).toBe(true);
   });
 });

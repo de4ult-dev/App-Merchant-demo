@@ -110,16 +110,33 @@ export class GroupsService {
     }
   }
 
-  async overview(user: AuthUser) {
+  /**
+   * `since` is when he last had the room open (the app keeps it): with it the room reports how
+   * many messages others sent after that, so the chats list can show the room like a group chat.
+   */
+  async overview(user: AuthUser, since?: string) {
     await this.assertCanRead(user);
-    const [memberCount, messageCount, last] = await Promise.all([
+    let sinceAt: Date | null = null;
+    if (since !== undefined) {
+      sinceAt = new Date(since);
+      if (!/^\d{4}-\d{2}-\d{2}T/.test(since) || Number.isNaN(sinceAt.getTime())) {
+        throw badRequest('INVALID_SINCE', 'since must be an ISO date');
+      }
+    }
+    const me = new Types.ObjectId(user.id);
+    // His view of the room: what he hid for himself is not in it.
+    const visible = { group: MERCHANT_GROUP, deletedFor: { $ne: me } };
+    const [memberCount, messageCount, last, unreadCount] = await Promise.all([
       this.profiles.countDocuments({ status: 'approved' }),
       this.messages.countDocuments({ group: MERCHANT_GROUP }),
       this.messages
-        .findOne({ group: MERCHANT_GROUP })
-        .sort({ createdAt: -1 })
+        .findOne(visible)
+        .sort({ createdAt: -1, _id: -1 })
         .populate('sender', 'name role')
         .lean(),
+      sinceAt
+        ? this.messages.countDocuments({ ...visible, createdAt: { $gt: sinceAt }, sender: { $ne: me }, deletedForEveryone: { $ne: true } })
+        : Promise.resolve(null),
     ]);
     return {
       group: {
@@ -130,6 +147,8 @@ export class GroupsService {
         onlineCount: this.presenceService.onlineCount(),
         messageCount,
         lastMessageAt: last ? (last as any).createdAt : null,
+        lastMessage: last ? serializeGroupMessage(last, (key) => this.storage.url(key)) : null,
+        unreadCount,
         canPost: user.role === 'merchant',
       },
     };
