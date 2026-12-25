@@ -72,3 +72,24 @@ export function ago(iso: string, lang: Lang) {
   const d = new Date(iso);
   return `${d.getDate()}/${d.getMonth() + 1}`;
 }
+
+/**
+ * Spec text comes from the catalogue in Arabic («6.67 بوصة AMOLED 120Hz», «108 + 8 + 2 ميجا»).
+ * An English screen says the same value with the unit in Latin; the numbers are left alone.
+ * Arabic keeps the catalogue's own wording, which is what the frame draws.
+ */
+const SPEC_UNITS: [RegExp, string][] = [
+  [/ميجابكسل|ميجا بكسل/g, "MP"],
+  [/ميجا/g, "MP"],
+  [/جيجابايت/g, "GB"],
+  [/جيجا/g, "GB"],
+  [/تيرابايت/g, "TB"],
+  [/مللي أمبير|ملي أمبير/g, "mAh"],
+  [/\s*بوصة/g, '"'],
+];
+
+export function specValue(value: string | null | undefined, lang: Lang): string | null {
+  if (!value) return null;
+  if (lang === "ar") return value;
+  return SPEC_UNITS.reduce((out, [re, to]) => out.replace(re, to), value).replace(/\s+/g, " ").trim();
+}

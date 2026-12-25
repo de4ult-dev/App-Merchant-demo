@@ -139,6 +139,12 @@ export interface MarketForModel {
   lowestSellingPrice: number | null;
   highestSellingPrice: number | null;
 }
+/** distributor.service.ts → history(): the market low per day, newest day first. */
+export interface PriceHistory {
+  phoneModelId: string;
+  days: number;
+  series: { date: string; low: number; high: number; changes: number; lastAt: string }[];
+}
 export type Direction = "up" | "down" | "same";
 /** distributor.service.ts → changesToday() */
 export interface Change {

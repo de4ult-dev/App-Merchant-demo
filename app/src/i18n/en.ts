@@ -47,6 +47,8 @@ const en: Strings = {
     title: "Phone details", lowest: "Lowest price today", range: "{{lo}} to {{hi}}", distributors: "{{n}} distributors",
     storage: "Storage", colour: "Colour", specs: "Specs", compare: "Compare", follow: "Follow price", following: "Following",
     market: "Market offers", screen: "Screen", chipset: "Chipset", ram: "RAM", battery: "Battery", camera: "Camera",
+    flatWeek: "flat for a week",
+    vsWeek: "vs last week", inRoom: "In the room now", seeAll: "See all", inRoomEmpty: "No offers for this model in the room right now",
     os: "OS", network: "Network", release: "Released", storageOptions: "Storage options",
   },
   compare: { title: "Compare", onlyDiff: "Differences only", change: "Change", add: "Add a phone", pick: "Pick a phone to compare", price: "Price" },
