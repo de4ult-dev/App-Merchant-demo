@@ -1,4 +1,4 @@
-import { createMerchant, signInAsSuperAdmin, startServer, TestServer } from './helpers';
+import { createMerchant, signInAsSuperAdmin, startServer, TestServer, catalogModel } from './helpers';
 
 /**
  * Screen 27: changing what identifies the shop sends an approved account back to
@@ -46,7 +46,7 @@ describe('Review again on a shop change (e2e)', () => {
     // Trading waits: a post is refused while under review.
     const blocked = await api.post(
       '/api/market/posts',
-      { type: 'sale', brand: 'Samsung', model: 'Galaxy A55', price: 24600 },
+      { type: 'sale', phoneModelId: await catalogModel(api, adminToken, 'Samsung', 'Galaxy A55'), brand: 'Samsung', model: 'Galaxy A55', price: 24600 },
       { token: merchantToken },
     );
     expect(blocked.status).toBe(403);

@@ -51,15 +51,15 @@ describe('Price history, changes and follows (e2e)', () => {
   });
 
   it('records a snapshot only when the price actually moves', async () => {
-    const first = await api.put(`/api/distributor/selling-prices/${modelId}`, { sellingPrice: 25000 }, { token: distributorToken });
+    const first = await api.put(`/api/admin/prices/${modelId}`, { sellingPrice: 25000 }, { token: adminToken });
     expect(first.status).toBe(200);
 
-    const same = await api.put(`/api/distributor/selling-prices/${modelId}`, { sellingPrice: 25000 }, { token: distributorToken });
+    const same = await api.put(`/api/admin/prices/${modelId}`, { sellingPrice: 25000 }, { token: adminToken });
     expect(same.status).toBe(200);
 
-    const moved = await api.put(`/api/distributor/selling-prices/${modelId}`, { sellingPrice: 24500 }, { token: distributorToken });
+    const moved = await api.put(`/api/admin/prices/${modelId}`, { sellingPrice: 24500 }, { token: adminToken });
     expect(moved.status).toBe(200);
-    expect(moved.body.distributorPrice.sellingPrice).toBe(24500);
+    expect(moved.body.price.sellingPrice).toBe(24500);
 
     const history = await api.get(`/api/market-prices/${modelId}/history?days=7`, { token: merchantToken });
     expect(history.status).toBe(200);

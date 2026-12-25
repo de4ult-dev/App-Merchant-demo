@@ -48,8 +48,8 @@ describe('The day the price screens count from (e2e)', () => {
     readerToken = (await createBuyer(api, '+201130000002')).accessToken;
 
     // One real move: 50,000 down to 49,000.
-    await api.put(`/api/distributor/selling-prices/${modelId}`, { sellingPrice: 50000 }, { token: distributorToken });
-    await api.put(`/api/distributor/selling-prices/${modelId}`, { sellingPrice: 49000 }, { token: distributorToken });
+    await api.put(`/api/admin/prices/${modelId}`, { sellingPrice: 50000 }, { token: adminToken });
+    await api.put(`/api/admin/prices/${modelId}`, { sellingPrice: 49000 }, { token: adminToken });
   });
 
   afterAll(async () => {

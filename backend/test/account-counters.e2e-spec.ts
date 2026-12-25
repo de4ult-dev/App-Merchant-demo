@@ -1,4 +1,4 @@
-import { createMerchant, signInAsSuperAdmin, startServer, TestServer } from './helpers';
+import { createMerchant, signInAsSuperAdmin, startServer, TestServer, catalogModel } from './helpers';
 
 /** The counters on screen 10, in one call, over real HTTP and a real database. */
 describe('Account counters (e2e)', () => {
@@ -35,7 +35,7 @@ describe('Account counters (e2e)', () => {
 
     const post = await api.post(
       '/api/market/posts',
-      { type: 'sale', brand: 'Samsung', model: 'Galaxy A55', quantity: 2, price: 24600 },
+      { type: 'sale', phoneModelId: await catalogModel(api, adminToken, 'Samsung', 'Galaxy A55'), brand: 'Samsung', model: 'Galaxy A55', quantity: 2, price: 24600 },
       { token: merchantToken },
     );
     const postId = post.body.post.id;

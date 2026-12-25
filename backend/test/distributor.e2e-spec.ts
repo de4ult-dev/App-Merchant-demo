@@ -156,7 +156,7 @@ describe('Distributor selling prices and the market view over HTTP', () => {
     expect(merchantAttempt.status).toBe(403);
   });
 
-  it('shows the market selling-price range to any signed-in account', async () => {
+  it('keeps a trader account price as a reference, and shows the platform price the admins enter', async () => {
     await api.put(
       `/api/distributor/selling-prices/${phoneModelId}`,
       { sellingPrice: 52000 },
@@ -164,29 +164,26 @@ describe('Distributor selling prices and the market view over HTTP', () => {
     );
     const buyer = await createBuyer(api, '+201000000956');
 
-    const market = await api.get('/api/market-prices', {
-      token: buyer.accessToken,
-      query: { q: 'ايفون' },
-    });
-    expect(market.status).toBe(200);
-    const row = market.body.prices.find((item: any) => item.phoneModel.id === phoneModelId);
-    expect(row).toMatchObject({
-      lowestSellingPrice: 52000,
-      highestSellingPrice: 52000,
-      distributorCount: 1,
-      currency: 'EGP',
-    });
+    const before = await api.get('/api/market-prices', { token: buyer.accessToken, query: { q: 'ايفون' } });
+    expect(before.status).toBe(200);
+    const unpriced = before.body.prices.find((item: any) => item.phoneModel.id === phoneModelId);
+    // The price page shows the platform's prices only: a trader's number is a reference, not the price.
+    expect(unpriced.lowestSellingPrice).toBeNull();
+    expect(unpriced.market).toMatchObject({ lowest: 52000, highest: 52000 });
 
-    const detail = await api.get(`/api/market-prices/${phoneModelId}`, {
-      token: buyer.accessToken,
-    });
+    const priced = await api.put(`/api/admin/prices/${phoneModelId}`, { sellingPrice: 51500 }, { token: pricesToken });
+    expect(priced.status).toBe(200);
+
+    const market = await api.get('/api/market-prices', { token: buyer.accessToken, query: { q: 'ايفون' } });
+    const row = market.body.prices.find((item: any) => item.phoneModel.id === phoneModelId);
+    expect(row).toMatchObject({ lowestSellingPrice: 51500, highestSellingPrice: 51500, distributorCount: 1, currency: 'EGP' });
+
+    const detail = await api.get(`/api/market-prices/${phoneModelId}`, { token: buyer.accessToken });
     expect(detail.status).toBe(200);
-    expect(detail.body.offers[0]).toMatchObject({
-      sellingPrice: 52000,
-      distributor: { companyName: 'الموزع الرئيسي للهواتف' },
-    });
-    expect(detail.body.lowestSellingPrice).toBe(52000);
-    expect(detail.body.highestSellingPrice).toBe(52000);
+    expect(detail.body.offers).toHaveLength(1);
+    expect(detail.body.offers[0]).toMatchObject({ sellingPrice: 51500, distributor: { companyName: 'سوق موبايل' } });
+    expect(detail.body.lowestSellingPrice).toBe(51500);
+    expect(detail.body.highestSellingPrice).toBe(51500);
   });
 
   it('reports a model with no distributor selling price as null', async () => {
@@ -212,7 +209,7 @@ describe('Distributor selling prices and the market view over HTTP', () => {
     });
     expect(adminView.status).toBe(200);
     expect(adminView.body.total).toBeGreaterThanOrEqual(1);
-    expect(adminView.body.prices[0].distributor.companyName).toBe('الموزع الرئيسي للهواتف');
+    expect(adminView.body.prices.some((row: any) => row.distributor.companyName === 'الموزع الرئيسي للهواتف')).toBe(true);
 
     const buyer = await createBuyer(api, '+201000000958');
     const denied = await api.get('/api/admin/distributor-selling-prices', {
@@ -228,7 +225,7 @@ describe('Distributor selling prices and the market view over HTTP', () => {
     expect(wrongPermission.body.error.code).toBe('FORBIDDEN_PERMISSION');
   });
 
-  it('removes a selling price and takes it out of the market view', async () => {
+  it('removes a trader account price and leaves the platform price in the market view', async () => {
     const removed = await api.delete(`/api/distributor/selling-prices/${phoneModelId}`, {
       token: distributor.accessToken,
     });
@@ -238,8 +235,11 @@ describe('Distributor selling prices and the market view over HTTP', () => {
     const detail = await api.get(`/api/market-prices/${phoneModelId}`, {
       token: buyer.accessToken,
     });
-    expect(detail.body.distributorCount).toBe(0);
-    expect(detail.body.lowestSellingPrice).toBeNull();
+    // The trader's number is gone from the reference; the price the admins entered still stands.
+    expect(detail.body.lowestSellingPrice).toBe(51500);
+    const list = await api.get('/api/market-prices', { token: buyer.accessToken, query: { q: 'ايفون' } });
+    const row = list.body.prices.find((item: any) => item.phoneModel.id === phoneModelId);
+    expect(row.market).toBeNull();
 
     const again = await api.delete(`/api/distributor/selling-prices/${phoneModelId}`, {
       token: distributor.accessToken,

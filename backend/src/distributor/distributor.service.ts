@@ -188,7 +188,9 @@ export class DistributorService {
         changedBy: new Types.ObjectId(actorId),
       });
 
-      await this.notifications.priceMoved({
+      // Followers hear about the price the app shows, which is the platform's: a trader account
+      // saving its own number is not a move anybody sees.
+      if (String(sourceId) === String(await this.platformSourceId())) await this.notifications.priceMoved({
         phoneModelId,
         price: dto.sellingPrice,
         previousPrice,
@@ -738,16 +740,15 @@ export class DistributorService {
     const model = await this.catalog.getOne(phoneModelId).catch(() => null);
     if (!model) throw notFound('PHONE_MODEL_NOT_FOUND', 'No phone model with this id');
 
+    // The phone page reads the same prices the price list does: the platform's, entered by the
+    // admins. A trader account's number never stands in for a variant the admins have not priced.
+    const platformId = String(await this.platformSourceId());
     const rows = await this.prices
-      .find({ phoneModel: phoneModelId })
+      .find({ phoneModel: phoneModelId, distributor: new Types.ObjectId(platformId) })
       .sort({ sellingPrice: 1 })
       .populate('distributor', 'name companyName')
       .lean();
 
-    // The same precedence the price list follows: the admin's price is the price shown for the
-    // variants it covers, and the traders' cheapest only stands in for the rest. This page used to
-    // read the cheapest row of everyone, so a trader could undercut the admin on his own model.
-    const platformId = String(await this.platformSourceId());
     const shown = new Map<string, any>();
     for (const row of rows as any[]) {
       const key = `${row.colour ?? ''}|${row.storageGb ?? ''}`;
@@ -813,15 +814,17 @@ export class DistributorService {
    * current price, which is what keeps an unchanged competitor from looking like a move.
    */
   async movesSince(since: Date) {
+    // Moves are moves of the price the app shows, so only the platform's history counts.
+    const platform = new Types.ObjectId(await this.platformSourceId());
     const snapshots = await this.snapshots
-      .find({ recordedAt: { $gte: since } })
+      .find({ recordedAt: { $gte: since }, distributor: platform })
       .sort({ recordedAt: 1 })
       .lean();
     if (!snapshots.length) return [];
 
     const modelIds = [...new Set(snapshots.map((snap) => String(snap.phoneModel)))];
     const current = await this.prices
-      .find({ phoneModel: { $in: modelIds.map((id) => new Types.ObjectId(id)) } })
+      .find({ phoneModel: { $in: modelIds.map((id) => new Types.ObjectId(id)) }, distributor: platform })
       .lean();
 
     const currentByModel = new Map<string, any[]>();
@@ -930,15 +933,16 @@ export class DistributorService {
   async summary() {
     const since = this.startOfDay(new Date());
     // Every change written today, oldest first, so the last row per model is its latest move.
+    const platform = new Types.ObjectId(await this.platformSourceId());
     const rows = await this.snapshots
-      .find({ recordedAt: { $gte: since } })
+      .find({ recordedAt: { $gte: since }, distributor: platform })
       .sort({ recordedAt: 1 })
       .select('phoneModel price previousPrice recordedAt')
       .lean();
     const latest = new Map<string, any>();
     for (const row of rows as any[]) latest.set(String(row.phoneModel), row);
     const moves = [...latest.values()];
-    const last = await this.prices.findOne().sort({ updatedAt: -1 }).lean();
+    const last = await this.prices.findOne({ distributor: platform }).sort({ updatedAt: -1 }).lean();
     return {
       // How many phones had a price change today - the same set screen 18 lists - so a change the
       // admin makes always shows up here, even when it does not become the market low.
@@ -957,6 +961,7 @@ export class DistributorService {
       {
         $match: {
           phoneModel: new Types.ObjectId(phoneModelId),
+          distributor: new Types.ObjectId(await this.platformSourceId()),
           recordedAt: { $gte: since },
         },
       },
@@ -998,10 +1003,10 @@ export class DistributorService {
   /** The current market low per model, including models that did not move today. */
   async marketLowsFor(phoneModelIds: string[]) {
     if (!phoneModelIds.length) return new Map<string, { low: number; currency: string }>();
-    const rows = await this.prices
-      .find({ phoneModel: { $in: phoneModelIds.map((id) => new Types.ObjectId(id)) } })
-      .lean();
     const platformId = String(await this.platformSourceId());
+    const rows = await this.prices
+      .find({ phoneModel: { $in: phoneModelIds.map((id) => new Types.ObjectId(id)) }, distributor: new Types.ObjectId(platformId) })
+      .lean();
     // Same rule as the price page: the admin's price stands for the variants it covers, and the
     // traders' lowest is only the stand-in for the ones it does not.
     const admin = new Map<string, number>();
