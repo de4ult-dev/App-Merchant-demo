@@ -106,7 +106,8 @@ export function Row({
 
 /** The V2 switch: navy when on. */
 export function Toggle({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
-  return <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: v2.color.primary, false: v2.color.borderStrong }} thumbColor="#ffffff" />;
+  // activeThumbColor: react-native-web paints the "on" thumb its own teal otherwise.
+  return <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: v2.color.primary, false: v2.color.borderStrong }} thumbColor="#ffffff" {...({ activeThumbColor: "#ffffff" } as object)} />;
 }
 
 /** An amber price pill: the platform's colour for money, wherever a price is shown small. */

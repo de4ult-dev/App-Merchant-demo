@@ -802,14 +802,24 @@ export class DemoSeedService {
     catalog: Map<string, { id: Types.ObjectId; base: number; storages: number[]; colours: string[] }>,
   ) {
     const round = (value: number) => Math.round(value / 100) * 100;
+    // Models the seeded notifications and news tell a story about: the price page has to tell
+    // the same one. The cheapest variant lands on `from`, it moved by `move`, `hoursAgo` back.
+    const stories: Record<string, { from: number; move: number; hoursAgo: number }> = {
+      'Samsung|Galaxy S24 Ultra': { from: 51500, move: -2000, hoursAgo: 5 },
+    };
     let index = 0;
     for (const [key, model] of catalog) {
+      const story = stories[key];
       const rows: { colour: string | null; storageGb: number | null; price: number }[] = [];
       model.colours.forEach((colour, colourIndex) => {
         model.storages.forEach((storage, storageIndex) => {
           rows.push({ colour, storageGb: storage, price: round(model.base + storageIndex * model.base * 0.14 + colourIndex * 150) });
         });
       });
+      if (story) {
+        const shift = story.from - Math.min(...rows.map((row) => row.price));
+        rows.forEach((row) => (row.price += shift));
+      }
       for (const row of rows) {
         await this.upsertNatural(
           this.prices,
@@ -828,11 +838,11 @@ export class DemoSeedService {
           },
         );
       }
-      if (index % 3 === 0 || index % 5 === 0) {
-        const when = index % 5 === 0 ? ago(20) : ago(3);
+      if (story || index % 3 === 0 || index % 5 === 0) {
+        const when = story ? ago(story.hoursAgo) : index % 5 === 0 ? ago(20) : ago(3);
         for (const row of rows) {
           // Most moves are down, every fourth model went up, so «اتغيّر النهارده» shows both.
-          const previous = round(row.price + (index % 4 === 3 ? -400 : index % 2 === 0 ? 500 : 900));
+          const previous = story ? row.price - story.move : round(row.price + (index % 4 === 3 ? -400 : index % 2 === 0 ? 500 : 900));
           await this.insertOnce(this.snapshots, `platform-snapshot:${key}:${row.colour}:${row.storageGb}`, () => ({
             phoneModel: model.id,
             distributor: platform,
