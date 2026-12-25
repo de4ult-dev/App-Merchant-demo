@@ -12,10 +12,14 @@ import { colors } from "../../theme";
 import { Icon, IconName } from "../../ui/Icon";
 import { Txt } from "../../ui/Txt";
 
+/**
+ * V2: four tabs, and the app opens on the chats. The open market is the room itself now, with its
+ * "offers only" chip, so the old market tab stays as a route (links into it still work) but has
+ * no place on the bar.
+ */
 const TABS: { name: string; icon: IconName; label: string }[] = [
-  { name: "prices", icon: "tag", label: "tabs.prices" },
-  { name: "market", icon: "bag", label: "tabs.market" },
   { name: "messages", icon: "chat", label: "tabs.messages" },
+  { name: "prices", icon: "tag", label: "tabs.prices" },
   { name: "news", icon: "news", label: "tabs.news" },
   { name: "account", icon: "user", label: "tabs.account" },
 ];
@@ -80,6 +84,7 @@ export default function TabsLayout() {
   return (
     <Tabs screenOptions={{ headerShown: false }} tabBar={(p) => (keyboardUp ? null : <TabBar {...p} />)}>
       {TABS.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} />)}
+      <Tabs.Screen name="market" options={{ href: null }} />
     </Tabs>
   );
 }

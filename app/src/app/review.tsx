@@ -24,7 +24,7 @@ export default function Review() {
     setRefreshing(true);
     const fresh = await useAuth.getState().refreshMerchant().catch(() => null);
     setRefreshing(false);
-    if (fresh?.merchant.status === "approved") replace("/prices");
+    if (fresh?.merchant.status === "approved") replace("/messages");
   }
 
   const steps: [string, StepState][] = [

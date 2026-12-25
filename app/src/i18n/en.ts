@@ -182,5 +182,8 @@ const en: Strings = {
   },
   pushNotif: { channel: "Souq Mobile notifications" },
   status: { under_review: "Under review", approved: "Verified", rejected: "Rejected", suspended: "Suspended" },
+  v2: {
+    offerTag: "Offer",
+  },
 };
 export default en;

@@ -181,6 +181,9 @@ const ar = {
   },
   pushNotif: { channel: "إشعارات سوق موبايل" },
   status: { under_review: "بيتراجع", approved: "موثّق", rejected: "مرفوض", suspended: "متوقف" },
+  v2: {
+    offerTag: "بون",
+  },
 };
 export default ar;
 export type Strings = typeof ar;

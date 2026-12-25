@@ -248,7 +248,7 @@ function NoChats() {
       <Txt v="title" align="center" style={{ marginTop: 4 }}>{t("chats.emptyTitle")}</Txt>
       <Txt v="body-sm" color="ink-muted" align="center">{t("chats.emptyBody")}</Txt>
       <View style={{ marginTop: 10, minWidth: 220 }}>
-        <Button kind="primary" icon="bag" label={t("chats.emptyCta")} onPress={() => push("/market")} full />
+        <Button kind="primary" icon="bag" label={t("chats.emptyCta")} onPress={() => push("/room")} full />
       </View>
     </View>
   );
