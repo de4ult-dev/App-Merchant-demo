@@ -472,3 +472,10 @@ export interface SupportMessage {
   body: string;
   createdAt: string;
 }
+
+/** Per-day price history of one model (the platform's prices), newest day first. */
+export interface PriceHistory {
+  phoneModelId: string;
+  days: number;
+  series: { date: string; low: number; high: number; changes: number; lastAt: string }[];
+}

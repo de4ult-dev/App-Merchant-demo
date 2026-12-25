@@ -6,7 +6,7 @@ import type {
   ApplyMerchant, Attachment, AuthTokens, ChangesPage, Chat, ChatHistory, ChatsList, ClosePost, Compare, Following,
   Counters, GroupHistory, GroupInfo, MarketForModel, MarketPage, MarketPost, Me, MyMerchant, MyPostsPage, NewPost,
   NewsCategory, NewsItem, NewsPage, NotificationSettings, NotificationsPage, PhoneModel, PhoneModelsPage, PostsPage,
-  PriceSummary, SavedPage, SupportMessage,
+  PriceHistory, PriceSummary, SavedPage, SupportMessage,
 } from "./types";
 
 export const auth = {
@@ -75,6 +75,7 @@ export const prices = {
   summary: () => api<PriceSummary>("/market-prices/summary"),
   changes: (q: { direction?: "all" | "up" | "down"; page?: number; limit?: number }) => api<ChangesPage>("/market-prices/changes/today", { query: q }),
   forModel: (id: string) => api<MarketForModel>(`/market-prices/${id}`),
+  history: (id: string, days = 14) => api<PriceHistory>(`/market-prices/${id}/history`, { query: { days } }),
 };
 
 export const phoneModels = {

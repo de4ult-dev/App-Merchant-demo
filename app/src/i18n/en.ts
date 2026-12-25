@@ -184,6 +184,14 @@ const en: Strings = {
   status: { under_review: "Under review", approved: "Verified", rejected: "Rejected", suspended: "Suspended" },
   v2: {
     offerTag: "Offer",
+    todayPrice: "Today's price",
+    sinceWeek: "Last two weeks",
+    inRoom: "In the room now",
+    seeAll: "See all",
+    followPrice: "Follow price",
+    followingPrice: "Following price",
+    noOffersModel: "No offers on this model in the room right now",
+    unpriced: "No price today yet",
   },
 };
 export default en;

@@ -8,7 +8,9 @@ import { useTranslation } from "react-i18next";
 import { market } from "../../api/endpoints";
 import { useBrands } from "../../api/hooks";
 import { openPostChat } from "./actions";
-import { OfferListCard } from "./PostCard";
+import { RoomOfferCard } from "./PostCard";
+import { v2 } from "../../theme/v2";
+import { LightChip } from "../../ui/v2";
 import { colors, radius, shadow } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Button, Chip, Segmented, StateView } from "../../ui/kit";
@@ -72,24 +74,24 @@ export function OffersBrowser({ initialQuery, label, focus }: { initialQuery?: s
         </View>
         {total !== undefined ? <Txt v="caption" color="ink-muted">{t("offers.sub", { n: total })}</Txt> : null}
       </View>
-      <View style={{ backgroundColor: colors.surface, paddingHorizontal: 16 }}>
-        <Segmented<Kind> value={kind} onChange={setKind} options={[{ value: "all", label: t("offers.all") }, { value: "sale", label: t("postType.sale") }, { value: "wanted", label: t("postType.wanted") }]} />
-      </View>
-      {modelQ ? null : <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: colors.surface, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
-          <Chip label={t("offers.allBrands")} on={!brand} onPress={() => setBrand(undefined)} />
-          {(brands.data ?? []).map((b) => <Chip key={b} label={b} on={brand === b} onPress={() => setBrand(b)} />)}
+      {/* One chip row, V2: sell / buy first, then the brands (or "all offers" when a model is picked). */}
+      <View style={{ backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: v2.color.border }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 12, flexDirection: "row", direction: rtl ? "rtl" : "ltr" }}>
+          <LightChip label={t("offers.all")} on={kind === "all"} onPress={() => setKind("all")} />
+          <LightChip label={t("postType.sale")} on={kind === "sale"} onPress={() => setKind("sale")} />
+          <LightChip label={t("postType.wanted")} on={kind === "wanted"} onPress={() => setKind("wanted")} />
+          {modelQ ? (
+            <LightChip label={t("offers.seeAll")} onPress={() => { setText(""); setModelQ(undefined); }} />
+          ) : (
+            (brands.data ?? []).map((b) => <LightChip key={b} ltr label={b} on={brand === b} onPress={() => setBrand(brand === b ? undefined : b)} />)
+          )}
         </ScrollView>
-      </View>}
-      {modelQ ? (
-        <View style={{ backgroundColor: colors.surface, paddingHorizontal: 16, paddingVertical: 12, flexDirection: "row" }}>
-          <Chip label={t("offers.seeAll")} onPress={() => setModelQ(undefined)} />
-        </View>
-      ) : null}
+      </View>
       <FlatList
         data={posts}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 100 }}
+        style={{ backgroundColor: v2.color.sunken }}
+        contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 100 }}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
         onEndReached={() => q.hasNextPage && q.fetchNextPage()}
         ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : modelQ ? (
@@ -99,10 +101,10 @@ export function OffersBrowser({ initialQuery, label, focus }: { initialQuery?: s
           </View>
         ) : <StateView kind="empty" title={t("offers.none")} />}
         renderItem={({ item }) => (
-          <OfferListCard
+          <RoomOfferCard
             post={item}
-            onContact={() => openPostChat(item.id)}
-            onClose={() => push({ pathname: "/close/[id]", params: { id: item.id } })}
+            onPrivate={item.isMine ? undefined : () => openPostChat(item.id)}
+            onClose={item.isMine ? () => push({ pathname: "/close/[id]", params: { id: item.id } }) : undefined}
           />
         )}
       />

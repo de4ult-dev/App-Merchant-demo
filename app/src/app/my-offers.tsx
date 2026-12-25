@@ -8,17 +8,18 @@ import { useTranslation } from "react-i18next";
 
 import { market } from "../api/endpoints";
 import type { MarketPost } from "../api/types";
-import { PostTag, postFacts } from "../features/market/PostCard";
-import { ago, money } from "../lib/format";
+import { colourName } from "../lib/colours";
+import { ago, ltr, money } from "../lib/format";
 import { useLang } from "../state/settings";
-import { colors, radius, shadow } from "../theme";
+import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
-import { AppBar, Button, Screen, Segmented, StateView } from "../ui/kit";
+import { AppBar, Screen, StateView } from "../ui/kit";
 import { Txt } from "../ui/Txt";
+import { Line, TabStrip } from "../ui/v2";
 
 type Tab = "open" | "closed";
 
-/** Screen 24 · My offers: my market posts, active and closed, with views and chats. */
+/** Screen 17 · My offers, V2: my market posts as tickets, active and closed, with views and chats. */
 export default function MyOffers() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -40,22 +41,28 @@ export default function MyOffers() {
   const posts = all.filter((p) => p.status === tab);
 
   return (
-    <Screen>
-      <AppBar title={t("myOffers.title")} />
-      <View style={{ backgroundColor: colors.surface, paddingHorizontal: 16, paddingBottom: 12 }}>
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "open", label: t("myOffers.active"), count: counts?.open },
-            { value: "closed", label: t("myOffers.closed"), count: counts?.closed },
-          ]}
-        />
-      </View>
+    <Screen bg="surface-page">
+      <AppBar
+        title={t("myOffers.title")}
+        right={
+          <Pressable onPress={() => push({ pathname: "/post/new", params: { type: "sale" } })} accessibilityRole="button" style={{ height: 40, paddingHorizontal: 14, borderRadius: 12, backgroundColor: v2.color.primary, flexDirection: "row", alignItems: "center", gap: 4, marginEnd: 8 }}>
+            <Icon name="plus" size={18} color="on-primary" />
+            <Txt v="label" weight={600} color="on-primary">{t("offers.post")}</Txt>
+          </Pressable>
+        }
+      />
+      <TabStrip<Tab>
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "open", label: t("myOffers.active"), count: counts?.open },
+          { value: "closed", label: t("myOffers.closed"), count: counts?.closed },
+        ]}
+      />
       <FlatList
         data={posts}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 120 }}
+        contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
         onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && q.fetchNextPage()}
         ListEmptyComponent={
@@ -64,60 +71,75 @@ export default function MyOffers() {
           )
         }
         ListFooterComponent={tab === "open" && posts.length ? (
-          <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 4, paddingTop: 4 }}>
-            <Icon name="info" size={18} color="ink-muted" />
-            <Txt v="caption" color="ink-muted" style={{ flex: 1 }}>{t("myOffers.note")}</Txt>
-          </View>
+          <Txt v="caption" align="center" style={{ color: v2.color.muted, paddingHorizontal: 24, paddingTop: 4 }}>{t("myOffers.note")}</Txt>
         ) : undefined}
         renderItem={({ item }) => <MineCard post={item} />}
       />
-      <Pressable
-        onPress={() => push({ pathname: "/post/new", params: { type: "sale" } })}
-        style={{ position: "absolute", bottom: insets.bottom + 24, end: 16, height: 52, paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", gap: 8, ...shadow.pop }}
-      >
-        <Icon name="plus" color="on-accent" />
-        <Txt v="label" weight={600} color="on-accent">{t("offers.post")}</Txt>
-      </Pressable>
     </Screen>
   );
 }
 
+/**
+ * My offer as a ticket, V2: the phone and its facts on the white half with what it drew (views,
+ * chats), and the price on the amber stub with edit and close. A closed one goes muted and says how
+ * it ended where the buttons were.
+ */
 function MineCard({ post }: { post: MarketPost }) {
   const { t } = useTranslation();
   const lang = useLang();
+  const rtl = lang === "ar";
   const open = post.status === "open";
+  const facts = [
+    post.storage ? ltr(post.storage) : null,
+    post.colour ? colourName(post.colour, lang) : null,
+    post.condition ? t(`condition.${post.condition}`) : null,
+  ].filter(Boolean) as string[];
+  const ink = open ? v2.color.onAccent : "#6f747c";
   return (
-    <View style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 12, gap: 8, ...shadow.card, opacity: open ? 1 : 0.85 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <PostTag post={post} />
-        <Txt v="title" ltr style={{ flex: 1, fontSize: 17, lineHeight: 24 }} numberOfLines={1}>{`${post.brand} ${post.model}`}</Txt>
-        <Txt v="caption" color="ink-muted">{ago(post.createdAt, lang)}</Txt>
+    <View style={{ backgroundColor: v2.color.card, borderRadius: 16, overflow: "hidden" }}>
+      <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10, gap: 6 }}>
+        <Line gap={8}>
+          <Txt v="title" weight={600} ltr numberOfLines={1} style={{ flex: 1, fontSize: 17, lineHeight: 24, color: open ? v2.color.ink : "#6f747c" }}>{`${post.brand} ${post.model}`}</Txt>
+          {open && post.type === "sale" && post.quantity > 1 ? (
+            <View style={{ backgroundColor: v2.color.accentSoft, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}>
+              <Txt v="caption" weight={600} style={{ color: "#8a5a00", fontSize: 12.5, lineHeight: 17 }}>{t("market.pcs", { n: post.quantity })}</Txt>
+            </View>
+          ) : null}
+        </Line>
+        {facts.length ? (
+          <Line gap={6} style={{ flexWrap: "wrap" }}>
+            {facts.map((f) => (
+              <View key={f} style={{ backgroundColor: v2.color.sunken, borderRadius: 6, paddingHorizontal: 8, height: 22, justifyContent: "center" }}>
+                <Txt v="caption" weight={500} style={{ fontSize: 12.5, lineHeight: 17 }}>{f}</Txt>
+              </View>
+            ))}
+          </Line>
+        ) : null}
+        <Line gap={14}>
+          <Line gap={4}><Icon name="eye" size={15} tint={v2.color.muted} /><Txt v="caption" style={{ color: v2.color.muted }}>{t("myOffers.views", { n: post.views })}</Txt></Line>
+          <Line gap={4}><Icon name="chat" size={15} tint={v2.color.muted} /><Txt v="caption" style={{ color: v2.color.muted }}>{post.type === "sale" ? t("myOffers.chats", { n: post.chatCount }) : t("myOffers.replies", { n: post.chatCount })}</Txt></Line>
+          <Txt v="caption" style={{ color: v2.color.subtle }}>{ago(post.createdAt, lang)}</Txt>
+        </Line>
       </View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-        <Txt v="caption" color="ink-muted" style={{ flex: 1 }}>{postFacts(post, lang, t)}</Txt>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
-          <Txt v="caption" color="ink-muted">{post.type === "sale" ? t("market.each") : t("market.upTo")}</Txt>
-          <Txt v="price-row" ltr>{money(post.price)}</Txt>
-          <Txt v="caption" color="ink-muted">{t("common.currency")}</Txt>
-        </View>
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }}>
-        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <Icon name="eye" size={16} color="ink-muted" />
-          <Txt v="caption" color="ink-muted">{t("myOffers.views", { n: post.views })}</Txt>
-          <Txt v="caption" color="ink-subtle">·</Txt>
-          <Icon name="chat" size={16} color="ink-muted" />
-          <Txt v="caption" color="ink-muted">{post.type === "sale" ? t("myOffers.chats", { n: post.chatCount }) : t("myOffers.replies", { n: post.chatCount })}</Txt>
+      <Line gap={8} style={{ backgroundColor: open ? v2.color.accent : "#ece6d8", borderTopWidth: 2, borderStyle: "dashed", borderTopColor: open ? "#a96f03" : "rgba(168,156,132,0.5)", paddingVertical: 8, paddingStart: 14, paddingEnd: 8 }}>
+        <View style={{ flex: 1, flexDirection: "row", direction: "ltr", alignItems: "baseline", gap: 4, justifyContent: rtl ? "flex-end" : "flex-start" }}>
+          {rtl ? <Txt v="caption" weight={600} style={{ color: ink }}>{t("common.currency")}</Txt> : null}
+          <Txt v="price" ltr style={{ color: ink, fontSize: 20, lineHeight: 26 }}>{money(post.price)}</Txt>
+          {rtl ? null : <Txt v="caption" weight={600} style={{ color: ink }}>{t("common.currency")}</Txt>}
         </View>
         {open ? (
-          <>
-            <Button kind="secondary" size="sm" label={t("myOffers.edit")} onPress={() => push({ pathname: "/post/new", params: { edit: post.id } })} />
-            <Button kind="secondary" size="sm" label={t("myOffers.close")} onPress={() => push({ pathname: "/close/[id]", params: { id: post.id } })} />
-          </>
+          <Line gap={6}>
+            <Pressable onPress={() => push({ pathname: "/post/new", params: { edit: post.id } })} accessibilityRole="button" style={{ height: 40, paddingHorizontal: 14, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.65)", justifyContent: "center" }}>
+              <Txt v="label" weight={600} style={{ color: v2.color.onAccent }}>{t("myOffers.edit")}</Txt>
+            </Pressable>
+            <Pressable onPress={() => push({ pathname: "/close/[id]", params: { id: post.id } })} accessibilityRole="button" style={{ height: 40, paddingHorizontal: 14, borderRadius: 10, backgroundColor: v2.color.primary, justifyContent: "center" }}>
+              <Txt v="label" weight={600} color="on-primary">{t("myOffers.close")}</Txt>
+            </Pressable>
+          </Line>
         ) : (
-          <Txt v="caption" color="ink-muted">{post.outcome === "sold" ? t("myOffers.soldUnits", { n: post.outcomeUnits ?? post.quantity }) : t("myOffers.notSold")}</Txt>
+          <Txt v="caption" weight={600} style={{ color: "#6f747c", paddingEnd: 6 }}>{post.outcome === "sold" ? t("myOffers.soldUnits", { n: post.outcomeUnits ?? post.quantity }) : t("myOffers.notSold")}</Txt>
         )}
-      </View>
+      </Line>
     </View>
   );
 }
