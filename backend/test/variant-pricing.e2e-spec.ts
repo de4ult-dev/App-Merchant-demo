@@ -132,6 +132,13 @@ describe('Variant pricing (e2e)', () => {
     // The model price was 22000 at the start of the day and is 22000 now: the drop was
     // on a variant above the headline, so the headline itself did not move.
     expect(row.delta).toBe(0);
+
+    // The price list says the same: its row carries the headline's own previous price, so
+    // the app's «price − previous» is zero, not the cheapest price minus the navy's old one.
+    const list = await api.get('/api/market-prices?q=Galaxy%20A55', { token: merchantToken });
+    const listed = list.body.prices.find((entry: any) => entry.phoneModel.id === modelId);
+    expect(listed.lowestSellingPrice).toBe(22000);
+    expect(listed.previousPrice).toBe(22000);
   });
 
   it('removes one variant without touching the others', async () => {

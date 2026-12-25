@@ -692,13 +692,20 @@ export class DistributorService {
       const latest = list
         .filter((row) => row.changedAt)
         .sort((a, b) => new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime())[0];
+      // The row's previous price is the headline's, not one variant's: the cheapest price as it
+      // stood before the latest day of moves. A variant moved that day counts at its old price,
+      // the rest at their current one, so a move above the cheapest leaves the headline still.
+      const sameDay = (at: unknown) => latest && at && new Date(at as string).toDateString() === new Date(latest.changedAt).toDateString();
+      const before = priced
+        .map((row) => (sameDay(row.changedAt) && row.previousPrice != null ? row.previousPrice : row.lowestSellingPrice))
+        .filter((price) => price !== null && price !== undefined) as number[];
       byModel.set(modelId, {
         lowestSellingPrice: Math.min(...shown),
         highestSellingPrice: highs.length ? Math.max(...highs, ...shown) : Math.max(...shown),
         distributorCount: 1,
         currency: list.find((row) => row.currency)?.currency ?? null,
         updatedAt: list.map((row) => row.updatedAt).filter(Boolean).sort().pop() ?? null,
-        previousPrice: latest?.previousPrice ?? null,
+        previousPrice: latest && before.length ? Math.min(...before) : null,
         changedAt: latest?.changedAt ?? null,
       });
     }
