@@ -28,6 +28,9 @@ import { AuthImage } from "../ui/AuthImage";
 import { IconButton } from "../ui/kit";
 import { Txt } from "../ui/Txt";
 
+/** Offers per page on the board: they are tall cards, so twenty is about ten screens of them. */
+const POSTS_PER_PAGE = 20;
+
 type Item =
   | { kind: "msg"; at: string; key: string; msg: GroupMessage & { pending?: boolean; clientId?: string } }
   | { kind: "post"; at: string; key: string; post: MarketPost }
@@ -55,7 +58,7 @@ function Room() {
 
   const info = useQuery({ queryKey: ["group", "info"], queryFn: group.info, refetchInterval: 60_000 });
   const openCount = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }) });
-  const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", status: "all", limit: 30 }), refetchInterval: 30_000 });
+  const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", status: "all", limit: POSTS_PER_PAGE }), refetchInterval: 30_000 });
   // An offer the room has already shown keeps its place even if the feed stops returning it: a feed
   // that lists open offers only would drop a sold one before it could draw as the stamped ticket.
   // Whatever leaves the feed is re-read by id, so the card still comes from the server and not from
@@ -82,12 +85,46 @@ function Room() {
       .then((rows) => { if (alive) setKept(rows.filter((p): p is MarketPost => !!p)); });
     return () => { alive = false; };
   }, [missingKey]);
+  // The board pages: the query above is the newest page, and the pages under it are asked for by
+  // the id of the oldest offer on screen. Scrolling up walks the whole board, so an offer keeps its
+  // place whether it sold or not, instead of the room holding the newest thirty and no more.
+  const [older, setOlder] = useState<MarketPost[]>([]);
+  const [postsDone, setPostsDone] = useState(false);
+  const loadingOlder = useRef(false);
   const roomPosts = useMemo(() => {
-    const base = feed ?? [];
-    if (!kept.length) return base;
-    const ids = new Set(base.map((p) => p.id));
-    return [...base, ...kept.filter((p) => !ids.has(p.id))];
-  }, [feed, kept]);
+    const seen = new Set<string>();
+    const out: MarketPost[] = [];
+    for (const p of [...(feed ?? []), ...older, ...kept]) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push(p);
+    }
+    return out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }, [feed, older, kept]);
+
+  const loadOlderPosts = useCallback(async () => {
+    if (postsDone || loadingOlder.current) return;
+    const cursor = roomPosts[roomPosts.length - 1]?.id;
+    if (!cursor) return;
+    loadingOlder.current = true;
+    try {
+      const page = await market.list({ type: "all", status: "all", limit: POSTS_PER_PAGE, before: cursor });
+      const known = new Set(roomPosts.map((p) => p.id));
+      const fresh = page.posts.filter((p) => !known.has(p.id));
+      // A backend that does not know `before` hands the newest page back again. Stop there and keep
+      // what is drawn rather than ask forever for offers already on screen.
+      if (!fresh.length) {
+        setPostsDone(true);
+        return;
+      }
+      setOlder((cur) => [...cur, ...fresh]);
+      if (page.posts.length < POSTS_PER_PAGE) setPostsDone(true);
+    } catch {
+      // Keep what is drawn; the next scroll up tries again.
+    } finally {
+      loadingOlder.current = false;
+    }
+  }, [roomPosts, postsDone]);
   const rules = useQuery({ queryKey: ["legal", "market-rules"], queryFn: legal.marketRules });
 
   const [messages, setMessages] = useState<(GroupMessage & { pending?: boolean; clientId?: string })[]>([]);
@@ -117,13 +154,28 @@ function Room() {
     if (rules.data && !rules.data.accepted) push("/rules");
   }, [rules.data]);
 
+  const historyBusy = useRef(false);
+  const lastCursor = useRef<string | null>(null);
   const loadHistory = useCallback(async (before?: string) => {
-    const h = await group.history(before).catch(() => null);
-    if (h) {
-      setMessages((cur) => (before ? [...h.messages, ...cur] : h.messages));
-      setHasMore(h.hasMore);
+    if (historyBusy.current) return;
+    // The same cursor coming back twice means there is nothing older: stop asking, or the room
+    // would keep requesting the same page for as long as the reader stays near the top.
+    if (before && lastCursor.current === before) {
+      setHasMore(false);
+      return;
     }
-    setLoading(false);
+    historyBusy.current = true;
+    try {
+      const h = await group.history(before).catch(() => null);
+      if (h) {
+        if (before && h.messages.length) lastCursor.current = before;
+        setMessages((cur) => (before ? [...h.messages, ...cur] : h.messages));
+        setHasMore(h.hasMore);
+      }
+    } finally {
+      historyBusy.current = false;
+      setLoading(false);
+    }
   }, []);
   useEffect(() => {
     let alive = true;
@@ -311,6 +363,21 @@ function Room() {
     return out.reverse(); // the list is inverted
   }, [messages, roomPosts, t, filter]);
 
+  /**
+   * One page ahead, fetched while the reader is still a screen away from the top. The timeline is
+   * one line of two streams, so the page to fetch is the one that owns the older edge: whichever of
+   * the oldest message and the oldest offer is older is the stream the timeline is missing.
+   */
+  const prefetchOlder = useCallback(() => {
+    const oldestMessage = messages[0]?.createdAt;
+    const oldestPost = roomPosts[roomPosts.length - 1]?.createdAt;
+    const canMessages = hasMore && !!oldestMessage;
+    const canPosts = !postsDone && !!oldestPost;
+    if (!canMessages && !canPosts) return;
+    if (canPosts && (!canMessages || String(oldestPost) <= String(oldestMessage))) void loadOlderPosts();
+    else if (canMessages && messages[0]) void loadHistory(messages[0].id);
+  }, [messages, roomPosts, hasMore, postsDone, loadOlderPosts, loadHistory]);
+
   const g = info.data?.group;
   /** «43 تاجر فاتحين دلوقتي»: the count the room itself reports, and whoever is typing over it. */
   // The count is spoken in the reader's own grammar: one trader, two traders, eleven traders.
@@ -417,8 +484,16 @@ function Room() {
         data={items}
         keyExtractor={(i) => i.key}
         contentContainerStyle={{ paddingVertical: 8 }}
-        onEndReached={() => hasMore && messages[0] && loadHistory(messages[0].id)}
-        onEndReachedThreshold={0.3}
+        onEndReached={prefetchOlder}
+        onEndReachedThreshold={1.2}
+        // The second trigger: a long page can still leave the reader travelling for a while, so the
+        // next page starts loading at 60 percent of the way up and is merged before it is reached.
+        onScroll={(event) => {
+          const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+          const travel = contentSize.height - layoutMeasurement.height;
+          if (travel > 0 && contentOffset.y > travel * 0.6) prefetchOlder();
+        }}
+        scrollEventThrottle={200}
         onScrollToIndexFailed={(info) => {
           listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
           setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 140);
