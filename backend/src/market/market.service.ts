@@ -88,6 +88,8 @@ export class MarketService {
         area: profile?.area ?? null,
         governorate: profile?.governorate ?? null,
         verified: profile?.status === 'approved',
+        /** The merchant page in the dashboard is keyed by the profile, not the account. */
+        merchantId: profile ? String(profile._id) : null,
       });
     }
     return sellers;
@@ -195,11 +197,12 @@ export class MarketService {
    * The feed: open posts by default, newest first, with the seller shown. The room asks for the
    * closed ones too, so an offer that went keeps its place in the timeline with the stamp on it.
    */
-  async feed(user: AuthUser, query: PostsQueryDto) {
+  /** `scope` narrows the feed further; the admin view uses it for one merchant's offers. */
+  async feed(user: AuthUser, query: PostsQueryDto, scope: Record<string, unknown> = {}) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const status = query.status ?? 'open';
-    const filter: Record<string, unknown> = status === 'all' ? {} : { status };
+    const filter: Record<string, unknown> = { ...(status === 'all' ? {} : { status }), ...scope };
     if (query.type && query.type !== 'all') {
       if (!(POST_TYPES as readonly string[]).includes(query.type)) {
         throw badRequest('POST_TYPE_INVALID', 'النوع لازم يكون sale أو wanted');

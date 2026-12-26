@@ -99,6 +99,18 @@ export class GroupsService {
     throw forbidden('FORBIDDEN_ROLE', 'The merchant group is only available to merchants');
   }
 
+  /** For the dashboard home: is the room alive. Messages and distinct senders in the last day. */
+  async adminStats() {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const live = { group: MERCHANT_GROUP, deletedForEveryone: { $ne: true } };
+    const [messagesLast24h, senders, last] = await Promise.all([
+      this.messages.countDocuments({ ...live, createdAt: { $gte: since } }),
+      this.messages.distinct('sender', { ...live, createdAt: { $gte: since } }),
+      this.messages.findOne(live).sort({ createdAt: -1 }).select('createdAt').lean(),
+    ]);
+    return { messagesLast24h, activeMerchantsLast24h: senders.length, lastMessageAt: (last as any)?.createdAt ?? null };
+  }
+
   /** Write access: approved merchants only, so an admin cannot speak as a merchant. */
   async assertCanPost(user: AuthUser): Promise<void> {
     await this.assertCanRead(user);

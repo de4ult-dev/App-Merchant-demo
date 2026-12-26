@@ -239,6 +239,27 @@ export class DistributorService {
    * The platform's prices are kept under one source account, "سوق موبايل", whatever admin enters
    * them: the app then shows one price per model, not one per admin. Created the first time it's needed.
    */
+  /**
+   * For the dashboard home: were the prices kept today. How many models had their platform price
+   * set or changed since midnight, when the last change was, and how many catalog models still
+   * have no platform price at all (those show «لسه ملوش سعر» in the app).
+   */
+  async adminPriceStats() {
+    const source = new Types.ObjectId(await this.platformSourceId());
+    const dayStart = this.startOfDay(new Date());
+    const [today, priced, last, catalog] = await Promise.all([
+      this.prices.distinct('phoneModel', { distributor: source, updatedAt: { $gte: dayStart } }),
+      this.prices.distinct('phoneModel', { distributor: source }),
+      this.prices.findOne({ distributor: source }).sort({ updatedAt: -1 }).select('updatedAt').lean(),
+      this.catalog.search({ page: 1, limit: 1 } as any),
+    ]);
+    return {
+      updatedToday: today.length,
+      unpricedModels: Math.max(0, (catalog.total ?? 0) - priced.length),
+      lastUpdatedAt: (last as any)?.updatedAt ?? null,
+    };
+  }
+
   async platformSourceId(): Promise<string> {
     if (this.platformSourceCache) return this.platformSourceCache;
     const name = 'سوق موبايل';
