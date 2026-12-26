@@ -64,7 +64,8 @@ export default function Account() {
 
   return (
     <View style={{ flex: 1, backgroundColor: v2.color.page }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+        {/* The navy profile block is outside the scroll view, so it stays fixed at the top and a
+            pull only moves the rows under it. */}
         <View
           style={{
             backgroundColor: v2.color.primary,
@@ -118,6 +119,7 @@ export default function Account() {
           </Pressable>
         </View>
 
+      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         <View style={{ paddingHorizontal: 18, paddingTop: 15, gap: 15 }}>
           <Group>
             <Row icon="package" label={t("account.myOffersShort")} value={c ? String(c.rows.postsOpen) : undefined} onPress={() => push("/my-offers")} />

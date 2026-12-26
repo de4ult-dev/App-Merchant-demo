@@ -30,8 +30,11 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const counts = useQuery({ queryKey: ["notifications", "counts"], queryFn: notifications.counts, refetchInterval: 60_000 });
   const unreadMessages = counts.data?.messages ?? 0;
+  // The full home-indicator inset (34 on an iPhone) left a tall white strip under the labels. The
+  // indicator only needs part of it to stay clear of the tabs.
+  const bottomPad = insets.bottom > 0 ? Math.max(insets.bottom - 16, 10) : 0;
   return (
-    <View style={{ flexDirection: "row", backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingBottom: insets.bottom, height: 56 + insets.bottom }}>
+    <View style={{ flexDirection: "row", backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingBottom: bottomPad, height: 56 + bottomPad }}>
       {state.routes.map((route, i) => {
         const tab = TABS.find((x) => x.name === route.name);
         if (!tab) return null;

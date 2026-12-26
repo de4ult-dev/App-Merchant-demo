@@ -1,7 +1,7 @@
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { Image } from "expo-image";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Dimensions, Keyboard, Modal, PanResponder, Platform, Pressable, TextInput, View } from "react-native";
+import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react-native";
@@ -623,7 +623,30 @@ export function Composer({
   ) : null;
   // The way to post an offer is its own amber button, as the frame draws it, so «+» holds only
   // what goes into a message (a photo, the camera, a phone from the catalog).
+  // While he writes (the keyboard is up) the button folds away so the box gets its width, and it
+  // unfolds again when the keyboard goes: width, the gap beside it and opacity move together.
+  const offerAnim = useRef(new Animated.Value(1)).current;
+  const [focused, setFocused] = useState(false);
+  const writing = kbUp || focused;
+  useEffect(() => {
+    Animated.timing(offerAnim, { toValue: writing ? 0 : 1, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+  }, [writing, offerAnim]);
   const offerBtn = onOffer ? (
+    <Animated.View
+      pointerEvents={writing ? "none" : "auto"}
+      // maxWidth rather than a measured width: a width taken before the font loads came out short
+      // and cut the label. The button keeps its own natural width inside and is clipped as it folds.
+      style={{
+        overflow: "hidden",
+        borderRadius: v2.radius.pill,
+        opacity: offerAnim,
+        flexShrink: 0,
+        alignItems: rtl ? "flex-end" : "flex-start",
+        maxWidth: offerAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 260] }),
+        [rtl ? "marginLeft" : "marginRight"]: offerAnim.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }),
+      }}
+    >
+    <View style={{ flexShrink: 0 }}>
     <Pressable
       onPress={onOffer}
       disabled={disabled || busy}
@@ -634,6 +657,8 @@ export function Composer({
       <Icon name="plus" size={18} tint={v2.color.onAccent} strokeWidth={2.4} />
       <Txt v="label" weight={700} numberOfLines={1} style={{ color: v2.color.onAccent, fontSize: 14 }}>{t("v2.postOffer")}</Txt>
     </Pressable>
+    </View>
+    </Animated.View>
   ) : null;
   const plusSheet = (
     <Modal visible={plus} transparent animationType="slide" onRequestClose={() => setPlus(false)}>
@@ -731,6 +756,8 @@ export function Composer({
             }}
             placeholder={placeholder}
             placeholderTextColor={v2.color.subtle}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             multiline
             style={[
               // One line box for both languages, and padding that centres it in the 44-point pill:

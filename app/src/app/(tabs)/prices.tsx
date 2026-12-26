@@ -159,10 +159,13 @@ export default function Prices() {
 
   return (
     <View style={{ flex: 1, backgroundColor: v2.color.page }}>
+      {/* The navy head stays put and only the list scrolls, so pulling to refresh shows the spinner
+          under the head, over the prices, instead of dragging the head down with it. */}
+      {header}
       <FlashList
         data={items}
         keyExtractor={(item) => item.key}
-        ListHeaderComponent={<>{header}{moveBar}</>}
+        ListHeaderComponent={moveBar}
         refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={refresh} />}
         ListEmptyComponent={
           list.isLoading ? <StateView kind="loading" /> : list.isError ? <StateView kind="error" body={errorText(list.error, t("common.network"))} onRetry={refresh} /> : <StateView kind="empty" />

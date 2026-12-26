@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { back, push, replace } from "../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { markRoomSeen } from "../features/market/seen";
 import { useTranslation } from "react-i18next";
@@ -54,6 +54,7 @@ function Room() {
   const myName = useAuth((s) => s.merchant?.merchant.displayName) ?? me?.name ?? "";
   /** Set when he tapped an offer's ticket on the chats tab: the room opens on that offer. */
   const { offer: focusOffer } = useLocalSearchParams<{ offer?: string }>();
+  const [extraPost, setExtraPost] = useState<MarketPost | null>(null);
 
   const info = useQuery({ queryKey: ["group", "info"], queryFn: () => group.info(), refetchInterval: 60_000 });
   const openCount = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }) });
@@ -76,6 +77,16 @@ function Room() {
   const [viewer, setViewer] = useState<string | null>(null);
   /** What the room is showing: everything, the offers only, or one kind of offer. */
   const [filter, setFilter] = useState<"all" | "sale" | "wanted">("all");
+  // Switching chat / sale / wanted: the timeline fades and drops a little, swaps, then rises back
+  // into place, instead of the offers popping in all at once.
+  const swap = useRef(new Animated.Value(1)).current;
+  const chooseFilter = useCallback((next: "all" | "sale" | "wanted") => {
+    if (next === filter) return;
+    Animated.timing(swap, { toValue: 0, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
+      setFilter(next);
+      Animated.timing(swap, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    });
+  }, [filter, swap]);
   /** A photo on the editor's table, before it becomes the attachment. */
   const [editing, setEditing] = useState<PickedImage | null>(null);
 
@@ -265,7 +276,10 @@ function Room() {
     // The chips read the same timeline: «كلّه» is everything, «العروض بس» takes the messages out,
     // and the other two keep one kind of offer. Nothing is re-fetched - the room is one stream.
     const type = filter === "all" ? null : filter;
-    const shownPosts = (posts.data?.posts ?? []).filter((p) => !type || p.type === type);
+    const loaded = posts.data?.posts ?? [];
+    // An older offer opened from the chats tab joins the timeline at its own time.
+    const roomPosts = extraPost && !loaded.some((p) => p.id === extraPost.id) ? [...loaded, extraPost] : loaded;
+    const shownPosts = roomPosts.filter((p) => !type || p.type === type);
     const all: Item[] = [
       ...(filter === "all" ? messages.map((m) => ({ kind: "msg" as const, at: m.createdAt, key: `m-${m.id}`, msg: m })) : []),
       ...shownPosts.map((p) => ({ kind: "post" as const, at: p.createdAt, key: `p-${p.id}`, post: p })),
@@ -281,7 +295,7 @@ function Room() {
       out.push(it);
     }
     return out.reverse(); // the list is inverted
-  }, [messages, posts.data, t, filter]);
+  }, [messages, posts.data, t, filter, extraPost]);
 
   const g = info.data?.group;
   /** «43 تاجر فاتحين دلوقتي»: the count the room itself reports, and whoever is typing over it. */
@@ -330,15 +344,18 @@ function Room() {
     [items],
   );
   // The offer he tapped outside the room: go to it once it is in the timeline. If it is older than
-  // the room has loaded, it is still on the board, so the offers list for that model opens instead.
+  // what the room has loaded, fetch it and put it in the timeline at its own time, then go to it,
+  // so the tap always lands on the offer inside the room.
   const focused = useRef(false);
+  const fetching = useRef(false);
   useEffect(() => {
     if (!focusOffer || focused.current || !posts.data) return;
-    focused.current = true;
     if (items.some((i) => i.kind === "post" && i.post.id === focusOffer)) {
+      focused.current = true;
       timers.current.push(setTimeout(() => jumpToMessage(focusOffer), 300));
-    } else {
-      void market.get(focusOffer).then(({ post }) => push({ pathname: "/offers", params: { q: post.model, label: `${post.brand} ${post.model}` } })).catch(() => undefined);
+    } else if (!fetching.current) {
+      fetching.current = true;
+      void market.get(focusOffer).then(({ post }) => setExtraPost(post)).catch(() => { focused.current = true; });
     }
   }, [focusOffer, posts.data, items, jumpToMessage]);
   return (
@@ -383,7 +400,7 @@ function Room() {
             return (
               <Pressable
                 key={c.key}
-                onPress={() => setFilter(c.key)}
+                onPress={() => chooseFilter(c.key)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={c.label}
@@ -396,6 +413,7 @@ function Room() {
         </View>
       </View>
 
+      <Animated.View style={{ flex: 1, opacity: swap, transform: [{ translateY: swap.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>
       <FlatList
         ref={listRef}
         inverted
@@ -466,6 +484,7 @@ function Room() {
           );
         }}
       />
+      </Animated.View>
 
       <Composer
         variant="room"
