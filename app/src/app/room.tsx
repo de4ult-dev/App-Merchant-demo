@@ -329,18 +329,22 @@ function Room() {
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  // The latest timeline for the jump's later passes: rows that arrive meanwhile shift the index.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const jumpToMessage = useCallback(
     (messageId: string) => {
       // A message or an offer: both are rows of the one timeline, and both flash when reached.
-      const index = items.findIndex((i) => (i.kind === "msg" && i.msg.id === messageId) || (i.kind === "post" && i.post.id === messageId));
-      if (index < 0) return;
+      const find = () => itemsRef.current.findIndex((i) => (i.kind === "msg" && i.msg.id === messageId) || (i.kind === "post" && i.post.id === messageId));
+      if (find() < 0) return;
       timers.current.forEach(clearTimeout);
       timers.current = [];
       // The first scroll is an estimate from the average row height; each pass measures the target
       // and the next pass lands on it exactly.
       let attempt = 0;
       const go = () => {
-        listRef.current?.scrollToIndex({ index, animated: attempt === 0, viewPosition: 0.5 });
+        const index = find();
+        if (index >= 0) listRef.current?.scrollToIndex({ index, animated: attempt === 0, viewPosition: 0.5 });
         attempt += 1;
         if (attempt < 4) timers.current.push(setTimeout(go, 260));
       };
@@ -348,7 +352,7 @@ function Room() {
       timers.current.push(setTimeout(() => setHighlightId(messageId), 820));
       timers.current.push(setTimeout(() => setHighlightId(null), 2600));
     },
-    [items],
+    [],
   );
   // The offer he tapped outside the room: go to it once it is in the timeline. If it is older than
   // what the room has loaded, fetch it and put it in the timeline at its own time, then go to it,
@@ -356,15 +360,17 @@ function Room() {
   const focused = useRef(false);
   const fetching = useRef(false);
   useEffect(() => {
-    if (!focusOffer || focused.current || !posts.data) return;
+    // Wait for the room's messages too: on the phone they land after the offers, and a jump made
+    // before them was undone when they pushed every row up.
+    if (!focusOffer || focused.current || !posts.data || loading) return;
     if (items.some((i) => i.kind === "post" && i.post.id === focusOffer)) {
       focused.current = true;
-      timers.current.push(setTimeout(() => jumpToMessage(focusOffer), 300));
+      timers.current.push(setTimeout(() => jumpToMessage(focusOffer), 450));
     } else if (!fetching.current) {
       fetching.current = true;
       void market.get(focusOffer).then(({ post }) => setExtraPost(post)).catch(() => { focused.current = true; });
     }
-  }, [focusOffer, posts.data, items, jumpToMessage]);
+  }, [focusOffer, posts.data, items, jumpToMessage, loading]);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={kbOffset}>
       {/* RoomHeader: white, the room's name with how many merchants are in it right now, and the
