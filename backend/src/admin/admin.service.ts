@@ -3,7 +3,6 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { User, UserDocument } from '../schemas/user.schema';
-import { MerchantProfileDocument } from '../schemas/merchant-profile.schema';
 import { MerchantsService } from '../merchants/merchants.service';
 import { badRequest, conflict, FieldIssue, notFound } from '../common/api-error';
 import { normalizeMobile } from '../auth/otp/otp.service';
@@ -13,8 +12,9 @@ import { CreateAdminDto, ListMerchantsQueryDto } from './dto/admin.dto';
 import { GroupsService } from '../groups/groups.service';
 import { MarketService } from '../market/market.service';
 import { DistributorService } from '../distributor/distributor.service';
-import { MerchantProfile } from '../schemas/merchant-profile.schema';
-import type { AdminPostsQueryDto } from './admin-market.controller';
+import { AdminPostsQueryDto } from './dto/admin-market.dto';
+
+const ROOM_PAGE = 30;
 
 @Injectable()
 export class AdminService {
@@ -24,47 +24,28 @@ export class AdminService {
     private readonly market: MarketService,
     private readonly distributor: DistributorService,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
-    @InjectModel(MerchantProfile.name) private readonly profiles: Model<MerchantProfileDocument>,
   ) {}
 
-  // --- the market, read-only ---
+  // --- market, read-only ---
 
-  /** The room as the app shows it, with each sender tied to the merchant page the dashboard opens. */
-  async roomMessages(user: AuthUser, query: { limit: number; before?: string }) {
-    const page = await this.groups.history(user, query);
-    const senderIds = [...new Set((page.messages as any[]).map((m) => m.sender?.id).filter(Boolean))];
-    const profiles = senderIds.length
-      ? await this.profiles.find({ user: { $in: senderIds.map((id) => new Types.ObjectId(id)) } }).lean()
-      : [];
-    const byUser = new Map((profiles as any[]).map((p) => [String(p.user), p]));
+  async roomMessages(user: AuthUser, query: { limit?: number; before?: string }) {
+    const page = await this.groups.history(user, { limit: query.limit ?? ROOM_PAGE, before: query.before });
+    const senderIds = [...new Set(page.messages.map((m) => m.sender?.id).filter((id): id is string => !!id))];
+    const briefs = await this.merchants.briefsByUserIds(senderIds);
     return {
       ...page,
-      messages: (page.messages as any[]).map((m) => {
-        const profile = m.sender?.id ? byUser.get(String(m.sender.id)) : null;
-        return {
-          ...m,
-          sender: m.sender
-            ? {
-                ...m.sender,
-                merchantId: profile ? String(profile._id) : null,
-                shopName: profile ? (profile.shopNameAr ?? '').trim() || profile.shopNameEn || profile.contactName || null : null,
-                status: profile?.status ?? null,
-              }
-            : null,
-        };
+      messages: page.messages.map((m) => {
+        const brief = m.sender?.id ? briefs.get(m.sender.id) : undefined;
+        return m.sender
+          ? { ...m, sender: { ...m.sender, merchantId: brief?.merchantId ?? null, shopName: brief?.shopName ?? null, status: brief?.status ?? null } }
+          : m;
       }),
     };
   }
 
-  /** Every offer with its seller; one merchant's when asked (by the merchant page id). */
   async marketPosts(user: AuthUser, query: AdminPostsQueryDto) {
     const { merchant, ...rest } = query;
-    let scope: Record<string, unknown> = {};
-    if (merchant) {
-      const profile = await this.profiles.findById(merchant).select('user').lean();
-      if (!profile) throw notFound('MERCHANT_NOT_FOUND', 'No merchant with this id');
-      scope = { merchant: (profile as any).user };
-    }
+    const scope = merchant ? { merchant: new Types.ObjectId(await this.merchants.userIdOf(merchant)) } : {};
     return this.market.feed(user, rest, scope);
   }
 
@@ -79,11 +60,7 @@ export class AdminService {
     });
   }
 
-  /**
-   * The home numbers. Each block goes to the admin who can act on it: merchant counts and the room
-   * to a reviewer, the price block to a pricer; anyone else gets null rather than numbers they
-   * cannot do anything about. The market numbers are for every admin.
-   */
+  /** Home numbers. Blocks the admin has no permission for are null. */
   async stats(user: AuthUser) {
     const reviews = hasPermission(user, 'merchant_reviews');
     const prices = hasPermission(user, 'prices');

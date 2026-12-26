@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/commo
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { GroupsService } from './groups.service';
-import { GroupHistoryQueryDto, SendGroupMessageDto } from './dto/group.dto';
+import { GroupHistoryQueryDto, GroupOverviewQueryDto, SendGroupMessageDto } from './dto/group.dto';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
 
@@ -24,10 +24,10 @@ export class GroupsController {
   @Get()
   @ApiOperation({
     summary: 'The global merchant group: members, message count, the last message and whether you can post',
-    description: 'Pass since (ISO, when the app last opened the room) to get unreadCount: messages others sent after it.',
+    description: 'since (ISO 8601): also returns unreadCount, messages others sent after it.',
   })
-  overview(@CurrentUser() user: AuthUser, @Query('since') since?: string) {
-    return this.groups.overview(user, since);
+  overview(@CurrentUser() user: AuthUser, @Query() query: GroupOverviewQueryDto) {
+    return this.groups.overview(user, query.since);
   }
 
   @Get('messages')

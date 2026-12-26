@@ -44,3 +44,4 @@ DistributorPriceSchema.index(
   { unique: true },
 );
 DistributorPriceSchema.index({ phoneModel: 1, sellingPrice: 1 });
+DistributorPriceSchema.index({ distributor: 1, updatedAt: -1 });

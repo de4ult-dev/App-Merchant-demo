@@ -19,6 +19,8 @@ import {
   SetSellingPriceDto,
 } from './dto/distributor.dto';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class DistributorService {
   constructor(
@@ -188,15 +190,17 @@ export class DistributorService {
         changedBy: new Types.ObjectId(actorId),
       });
 
-      // Followers hear about the price the app shows, which is the platform's: a trader account
-      // saving its own number is not a move anybody sees.
-      if (String(sourceId) === String(await this.platformSourceId())) await this.notifications.priceMoved({
-        phoneModelId,
-        price: dto.sellingPrice,
-        previousPrice,
-        currency: updated.currency,
-        exceptUserId: actorId,
-      });
+      const isPlatform = String(sourceId) === String(await this.platformSourceId());
+      // Only platform prices are shown in the app, so only they notify followers.
+      if (isPlatform) {
+        await this.notifications.priceMoved({
+          phoneModelId,
+          price: dto.sellingPrice,
+          previousPrice,
+          currency: updated.currency,
+          exceptUserId: actorId,
+        });
+      }
     }
 
     return {
@@ -239,27 +243,6 @@ export class DistributorService {
    * The platform's prices are kept under one source account, "سوق موبايل", whatever admin enters
    * them: the app then shows one price per model, not one per admin. Created the first time it's needed.
    */
-  /**
-   * For the dashboard home: were the prices kept today. How many models had their platform price
-   * set or changed since midnight, when the last change was, and how many catalog models still
-   * have no platform price at all (those show «لسه ملوش سعر» in the app).
-   */
-  async adminPriceStats() {
-    const source = new Types.ObjectId(await this.platformSourceId());
-    const dayStart = this.startOfDay(new Date());
-    const [today, priced, last, catalog] = await Promise.all([
-      this.prices.distinct('phoneModel', { distributor: source, updatedAt: { $gte: dayStart } }),
-      this.prices.distinct('phoneModel', { distributor: source }),
-      this.prices.findOne({ distributor: source }).sort({ updatedAt: -1 }).select('updatedAt').lean(),
-      this.catalog.search({ page: 1, limit: 1 } as any),
-    ]);
-    return {
-      updatedToday: today.length,
-      unpricedModels: Math.max(0, (catalog.total ?? 0) - priced.length),
-      lastUpdatedAt: (last as any)?.updatedAt ?? null,
-    };
-  }
-
   async platformSourceId(): Promise<string> {
     if (this.platformSourceCache) return this.platformSourceCache;
     const name = 'سوق موبايل';
@@ -280,6 +263,24 @@ export class DistributorService {
       .lean();
     this.platformSourceCache = String(source!._id);
     return this.platformSourceCache;
+  }
+
+  /** Dashboard home: today's platform price coverage. */
+  async adminPriceStats() {
+    const source = new Types.ObjectId(await this.platformSourceId());
+    const [today, priced, last, total] = await Promise.all([
+      this.prices.distinct('phoneModel', { distributor: source, updatedAt: { $gte: this.startOfDay(new Date()) } }),
+      this.prices.distinct('phoneModel', { distributor: source }),
+      this.prices.findOne({ distributor: source }).sort({ updatedAt: -1 }).select('updatedAt').lean<{ updatedAt?: Date }>(),
+      this.catalog.countAll(),
+    ]);
+    // Price rows can outlive a deleted model, so only count models still in the catalog.
+    const pricedInCatalog = await this.catalog.countExisting(priced);
+    return {
+      updatedToday: today.length,
+      unpricedModels: Math.max(0, total - pricedInCatalog),
+      lastUpdatedAt: last?.updatedAt ?? null,
+    };
   }
 
   async adminSetPrice(admin: AuthUser, phoneModelId: string, dto: SetSellingPriceDto) {
@@ -669,6 +670,22 @@ export class DistributorService {
     const moveByKey = new Map<string, any>(
       (adminMoves as any[]).map((row) => [variantKey(row._id.phoneModel, row._id.colour, row._id.storageGb), row]),
     );
+    // The price each variant opened its latest day of moves with. Only the last two days matter:
+    // the app shows a change for today only.
+    const recentMoves = ids.length
+      ? await this.snapshots
+          .find({ distributor: platformId, phoneModel: { $in: ids }, recordedAt: { $gte: new Date(Date.now() - 2 * DAY_MS) } })
+          .sort({ recordedAt: 1 })
+          .select('phoneModel colour storageGb previousPrice recordedAt')
+          .lean()
+      : [];
+    const dayOpenByKey = new Map<string, number | null>();
+    for (const snap of recentMoves as any[]) {
+      const key = variantKey(snap.phoneModel, snap.colour, snap.storageGb);
+      const latest = moveByKey.get(key);
+      if (!latest || dayOpenByKey.has(key)) continue;
+      if (this.dayKey(snap.recordedAt) === this.dayKey(new Date(latest.changedAt))) dayOpenByKey.set(key, snap.previousPrice ?? null);
+    }
 
     const variantGroups: any[] = [...adminByKey.entries()].map(([key, admin]) => {
       const move = moveByKey.get(key);
@@ -680,6 +697,7 @@ export class DistributorService {
         currency: admin.currency,
         updatedAt: admin.updatedAt,
         previousPrice: move?.previousPrice ?? null,
+        dayOpenPrice: dayOpenByKey.has(key) ? dayOpenByKey.get(key) : (move?.previousPrice ?? null),
         changedAt: move?.changedAt ?? null,
         source: 'admin',
       };
@@ -713,12 +731,11 @@ export class DistributorService {
       const latest = list
         .filter((row) => row.changedAt)
         .sort((a, b) => new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime())[0];
-      // The row's previous price is the headline's, not one variant's: the cheapest price as it
-      // stood before the latest day of moves. A variant moved that day counts at its old price,
-      // the rest at their current one, so a move above the cheapest leaves the headline still.
-      const sameDay = (at: unknown) => latest && at && new Date(at as string).toDateString() === new Date(latest.changedAt).toDateString();
+      // Headline minimum before the latest day of moves (in the app's time zone).
+      const latestDay = latest ? this.dayKey(new Date(latest.changedAt)) : null;
+      const movedThatDay = (at: unknown) => !!at && this.dayKey(new Date(at as string)) === latestDay;
       const before = priced
-        .map((row) => (sameDay(row.changedAt) && row.previousPrice != null ? row.previousPrice : row.lowestSellingPrice))
+        .map((row) => (movedThatDay(row.changedAt) && row.dayOpenPrice != null ? row.dayOpenPrice : row.lowestSellingPrice))
         .filter((price) => price !== null && price !== undefined) as number[];
       byModel.set(modelId, {
         lowestSellingPrice: Math.min(...shown),
@@ -768,48 +785,31 @@ export class DistributorService {
     const model = await this.catalog.getOne(phoneModelId).catch(() => null);
     if (!model) throw notFound('PHONE_MODEL_NOT_FOUND', 'No phone model with this id');
 
-    // The phone page reads the same prices the price list does: the platform's, entered by the
-    // admins. A trader account's number never stands in for a variant the admins have not priced.
-    const platformId = String(await this.platformSourceId());
+    // Platform prices only, as on the price list.
     const rows = await this.prices
-      .find({ phoneModel: phoneModelId, distributor: new Types.ObjectId(platformId) })
+      .find({ phoneModel: phoneModelId, distributor: new Types.ObjectId(await this.platformSourceId()) })
       .sort({ sellingPrice: 1 })
       .populate('distributor', 'name companyName')
       .lean();
 
-    const shown = new Map<string, any>();
-    for (const row of rows as any[]) {
-      const key = `${row.colour ?? ''}|${row.storageGb ?? ''}`;
-      const isAdmin = String(row.distributor?._id ?? row.distributor) === platformId;
-      const current = shown.get(key);
-      if (!current) {
-        shown.set(key, { colour: row.colour ?? null, storageGb: row.storageGb ?? null, price: row.sellingPrice, admin: isAdmin });
-      } else if (isAdmin) {
-        shown.set(key, { ...current, price: row.sellingPrice, admin: true });
-      }
-    }
-    const pricedRows = [...shown.values()].map((row) => ({
-      colour: row.colour,
-      storageGb: row.storageGb,
-      lowestSellingPrice: row.price,
-      highestSellingPrice: row.price,
-      distributorCount: rows.length,
-      currency: (rows[0] as any)?.currency ?? null,
-      updatedAt: (rows[0] as any)?.updatedAt ?? null,
+    const pricedRows = (rows as any[]).map((row) => ({
+      colour: row.colour ?? null,
+      storageGb: row.storageGb ?? null,
+      lowestSellingPrice: row.sellingPrice,
+      highestSellingPrice: row.sellingPrice,
+      distributorCount: 1,
+      currency: row.currency ?? null,
+      updatedAt: row.updatedAt ?? null,
     }));
-    // Same rule as the list: a model the admin has priced speaks with admin prices only.
-    const adminPriced = [...shown.values()].filter((row) => row.admin).map((row) => row.price);
-    const shownPrices = adminPriced.length
-      ? adminPriced
-      : pricedRows.map((row) => row.lowestSellingPrice).filter((price) => typeof price === 'number');
+    const prices = pricedRows.map((row) => row.lowestSellingPrice);
 
     return {
       phoneModel: (model as any).phoneModel,
       variants: this.variantSummary((model as any).phoneModel, pricedRows as any[]),
-      distributorCount: rows.length,
-      lowestSellingPrice: shownPrices.length ? Math.min(...shownPrices) : null,
-      highestSellingPrice: shownPrices.length ? Math.max(...shownPrices) : null,
-      pricedBy: adminPriced.length ? 'admin' : 'traders',
+      distributorCount: rows.length ? 1 : 0,
+      lowestSellingPrice: prices.length ? Math.min(...prices) : null,
+      highestSellingPrice: prices.length ? Math.max(...prices) : null,
+      pricedBy: rows.length ? 'admin' : null,
       offers: rows.map((row) => ({
         distributor: {
           companyName: (row.distributor as any)?.companyName ?? null,
@@ -842,7 +842,7 @@ export class DistributorService {
    * current price, which is what keeps an unchanged competitor from looking like a move.
    */
   async movesSince(since: Date) {
-    // Moves are moves of the price the app shows, so only the platform's history counts.
+    // Platform history only.
     const platform = new Types.ObjectId(await this.platformSourceId());
     const snapshots = await this.snapshots
       .find({ recordedAt: { $gte: since }, distributor: platform })

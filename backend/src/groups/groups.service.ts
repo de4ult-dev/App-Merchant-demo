@@ -36,6 +36,8 @@ function serializeGroupMessage(message: any, urlFor: (key: string) => string) {
  * The global merchant group: one shared room for every approved merchant. Merchants
  * read and post; admins may read it to moderate, and cannot post in it.
  */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class GroupsService {
   private publisher: GroupPublisher | null = null;
@@ -99,9 +101,9 @@ export class GroupsService {
     throw forbidden('FORBIDDEN_ROLE', 'The merchant group is only available to merchants');
   }
 
-  /** For the dashboard home: is the room alive. Messages and distinct senders in the last day. */
+  /** Dashboard home: room activity over the last day. */
   async adminStats() {
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const since = new Date(Date.now() - DAY_MS);
     const live = { group: MERCHANT_GROUP, deletedForEveryone: { $ne: true } };
     const [messagesLast24h, senders, last] = await Promise.all([
       this.messages.countDocuments({ ...live, createdAt: { $gte: since } }),
@@ -122,21 +124,12 @@ export class GroupsService {
     }
   }
 
-  /**
-   * `since` is when he last had the room open (the app keeps it): with it the room reports how
-   * many messages others sent after that, so the chats list can show the room like a group chat.
-   */
+  /** With `since` (last time the room was opened), also counts messages others sent after it. */
   async overview(user: AuthUser, since?: string) {
     await this.assertCanRead(user);
-    let sinceAt: Date | null = null;
-    if (since !== undefined) {
-      sinceAt = new Date(since);
-      if (!/^\d{4}-\d{2}-\d{2}T/.test(since) || Number.isNaN(sinceAt.getTime())) {
-        throw badRequest('INVALID_SINCE', 'since must be an ISO date');
-      }
-    }
+    const sinceAt = since ? new Date(since) : null;
     const me = new Types.ObjectId(user.id);
-    // His view of the room: what he hid for himself is not in it.
+    // Messages the user hid for themselves are left out.
     const visible = { group: MERCHANT_GROUP, deletedFor: { $ne: me } };
     const [memberCount, messageCount, last, unreadCount] = await Promise.all([
       this.profiles.countDocuments({ status: 'approved' }),

@@ -90,6 +90,15 @@ export class CatalogService {
     return { deleted: true, id };
   }
 
+  /** How many of the given ids are still in the catalog. */
+  async countExisting(ids: unknown[]): Promise<number> {
+    return this.models.countDocuments({ _id: { $in: ids } });
+  }
+
+  countAll(): Promise<number> {
+    return this.models.estimatedDocumentCount();
+  }
+
   async listForAdmin(query: SearchPhoneModelsQueryDto) {
     return this.search(query);
   }

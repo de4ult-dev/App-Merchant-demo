@@ -1,11 +1,6 @@
 import { catalogModel, createAdmin, createMerchant, signInAsSuperAdmin, startServer, TestServer } from './helpers';
 
-/**
- * What the dashboard needs to watch the market the app is built around: the room as admins read
- * it (each sender tied to their merchant page), every offer with its seller (closed ones too, and
- * one merchant's alone), and home numbers that say whether the room is alive and the prices were
- * kept today. Reading only: the room has no moderator delete, by the team's decision.
- */
+/** Admin read-only views of the room and offers, and the home stats blocks. */
 describe('Admin view of the room and the offers (e2e)', () => {
   let server: TestServer;
   let api: TestServer['api'];

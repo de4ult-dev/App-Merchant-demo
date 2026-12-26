@@ -282,15 +282,15 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     return undefined;
   }
 
-  /**
-   * The socket's user as the database has it now. A socket outlives role changes: the app opens
-   * it at sign-in, before the shop form, so the role read at connect time can still be the plain
-   * account's after the merchant is approved. Anything that checks the role reads it here.
-   */
+  /** Re-reads the user: the role can change while the socket is open (e.g. after approval). */
   private async current(socket: Socket): Promise<SocketUser> {
     const cached = socket.data.user as SocketUser;
     const fresh = await this.users.findById(cached.id).select('name role').lean();
-    if (!fresh) return cached;
+    if (!fresh) {
+      // The account is gone: drop the connection and give this last call no privileges.
+      socket.disconnect(true);
+      return { id: cached.id, name: cached.name, role: 'user' };
+    }
     const user = { id: cached.id, name: fresh.name ?? null, role: fresh.role } satisfies SocketUser;
     socket.data.user = user;
     return user;

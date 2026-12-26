@@ -1,25 +1,13 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { IsMongoId, IsOptional } from 'class-validator';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AdminService } from './admin.service';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { GroupHistoryQueryDto } from '../groups/dto/group.dto';
-import { PostsQueryDto } from '../market/dto/market.dto';
+import { AdminPostsQueryDto } from './dto/admin-market.dto';
 
-export class AdminPostsQueryDto extends PostsQueryDto {
-  @ApiPropertyOptional({ example: '65f0c1a2b3c4d5e6f7081920', description: "One merchant's offers (the merchant page id)" })
-  @IsOptional()
-  @IsMongoId({ message: 'merchant must be a merchant id' })
-  merchant?: string;
-}
-
-/**
- * The market as the team watching it sees it: the room and the offers, read-only. The room has no
- * moderator delete by the team's decision; what an admin can do about a merchant (suspend) lives
- * on the merchant page, which every row here links to.
- */
+/** Read-only market views for admins. Actions on a merchant live on the merchant endpoints. */
 @ApiTags('Admin · market')
 @ApiBearerAuth()
 @Controller('admin')
@@ -30,7 +18,7 @@ export class AdminMarketController {
   @Get('room/messages')
   @ApiOperation({ summary: 'The merchant room, oldest first, each sender with their merchant page id, shop name and status' })
   room(@CurrentUser() user: AuthUser, @Query() query: GroupHistoryQueryDto) {
-    return this.admin.roomMessages(user, { limit: query.limit ?? 30, before: query.before });
+    return this.admin.roomMessages(user, query);
   }
 
   @Get('market/posts')

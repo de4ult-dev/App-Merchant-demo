@@ -14,6 +14,7 @@ import { DistributorService } from '../distributor/distributor.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { ClosePostDto, CreatePostDto, PostsQueryDto, UpdatePostDto } from './dto/market.dto';
+import { merchantDisplayName } from '../merchants/display-name';
 
 /** A merchant's words are words: every character a regular expression treats specially is literal. */
 function escapeRegex(value: string): string {
@@ -81,7 +82,7 @@ export class MarketService {
       sellers.set(id, {
         id,
         /** What the card shows: the shop name, or the person's name when there is no shop. */
-        displayName: (profile?.shopNameAr ?? '').trim() || profile?.contactName || merchant.name || null,
+        displayName: merchantDisplayName(profile) ?? merchant.name ?? null,
         shopNameAr: profile?.shopNameAr ?? null,
         shopNameEn: profile?.shopNameEn ?? null,
         name: profile?.contactName ?? merchant.name ?? null,

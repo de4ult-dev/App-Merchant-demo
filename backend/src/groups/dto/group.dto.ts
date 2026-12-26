@@ -1,17 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import {
-  ArrayMaxSize,
-  IsArray,
-  IsInt,
-  IsMongoId,
-  IsOptional,
-  IsString,
-  Matches,
-  Max,
-  MaxLength,
-  Min,
-} from 'class-validator';
+import { ArrayMaxSize, IsArray, IsISO8601, IsInt, IsMongoId, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 export class SendGroupMessageDto {
   @ApiPropertyOptional({
@@ -57,4 +46,11 @@ export class GroupHistoryQueryDto {
   @IsString()
   @Matches(/^[0-9a-fA-F]{24}$/, { message: 'before must be a message id' })
   before?: string;
+}
+
+export class GroupOverviewQueryDto {
+  @ApiPropertyOptional({ description: 'When the room was last opened (ISO 8601); returns unreadCount since then.' })
+  @IsOptional()
+  @IsISO8601({ strict: true }, { message: 'since must be an ISO date' })
+  since?: string;
 }

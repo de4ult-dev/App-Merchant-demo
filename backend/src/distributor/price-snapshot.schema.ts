@@ -49,3 +49,4 @@ export const PriceSnapshotSchema = SchemaFactory.createForClass(PriceSnapshot);
 PriceSnapshotSchema.index({ phoneModel: 1, recordedAt: -1 });
 PriceSnapshotSchema.index({ distributor: 1, phoneModel: 1, recordedAt: -1 });
 PriceSnapshotSchema.index({ recordedAt: -1 });
+PriceSnapshotSchema.index({ distributor: 1, recordedAt: -1 });

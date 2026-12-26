@@ -14,6 +14,13 @@ import { MAX_SHOP_PHOTOS, MERCHANT_STATUSES } from '../common/constants';
 import { ApplyMerchantDto, UpdateMerchantDto, UpdateSettingsDto } from './dto/merchant.dto';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
 import { assertAcceptedImage, UploadedImage, toWebp } from '../storage/image';
+import { merchantDisplayName } from './display-name';
+
+export interface MerchantBrief {
+  merchantId: string;
+  shopName: string | null;
+  status: string;
+}
 
 @Injectable()
 export class MerchantsService {
@@ -41,7 +48,7 @@ export class MerchantsService {
       reviewedBy: profile.reviewedBy ? String(profile.reviewedBy) : null,
       contactName: profile.contactName,
       /** What other merchants see: the shop name if there is one, otherwise the person. */
-      displayName: (profile.shopNameAr ?? '').trim() || profile.contactName,
+      displayName: merchantDisplayName(profile),
       /** A merchant may trade without a shop; nothing about review depends on this. */
       hasShop: Boolean((profile.shopNameAr ?? '').trim()),
       identityDocument: profile.identityDocument ?? null,
@@ -406,6 +413,25 @@ export class MerchantsService {
    * The numbers on the dashboard home: merchants by status, and the market's last 24 hours.
    * Counts only, so it stays cheap enough to refresh every minute.
    */
+  /** Merchant page id, display name and status for each account that has a profile. */
+  async briefsByUserIds(userIds: string[]): Promise<Map<string, MerchantBrief>> {
+    if (!userIds.length) return new Map();
+    const rows = await this.profiles
+      .find({ user: { $in: userIds.map((id) => new Types.ObjectId(id)) } })
+      .select('user shopNameAr contactName status')
+      .lean();
+    return new Map(
+      rows.map((p) => [String(p.user), { merchantId: String(p._id), shopName: merchantDisplayName(p), status: p.status }]),
+    );
+  }
+
+  /** The account behind a merchant page. */
+  async userIdOf(merchantId: string): Promise<string> {
+    const profile = await this.profiles.findById(merchantId).select('user').lean();
+    if (!profile) throw notFound('MERCHANT_NOT_FOUND', 'No merchant with this id');
+    return String(profile.user);
+  }
+
   async statsForAdmin(includeMerchants: boolean) {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);

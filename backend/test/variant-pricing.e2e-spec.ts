@@ -141,6 +141,28 @@ describe('Variant pricing (e2e)', () => {
     expect(listed.previousPrice).toBe(22000);
   });
 
+  it('measures the list move from the price the day opened with, across several moves', async () => {
+    const created = await api.post(
+      '/api/admin/phone-models',
+      { brand: 'Samsung', model: 'Galaxy A26', colours: ['أسود'], specs: { ramGb: 6, storageOptionsGb: [128] } },
+      { token: adminToken },
+    );
+    const id = created.body.phoneModel?.id ?? created.body.model?.id ?? created.body.id;
+    for (const price of [10000, 9000, 8000]) {
+      const res = await api.put(`/api/admin/prices/${id}`, { sellingPrice: price, colour: 'أسود', storageGb: 128 }, { token: adminToken });
+      expect(res.status).toBe(200);
+    }
+    const list = await api.get('/api/market-prices?q=Galaxy%20A26', { token: merchantToken });
+    const row = list.body.prices.find((entry: any) => entry.phoneModel.id === id);
+    expect(row.lowestSellingPrice).toBe(8000);
+    // The first price of the day had no previous one, so the day opened unpriced: no headline move.
+    expect(row.previousPrice).toBe(8000);
+
+    await api.put(`/api/admin/prices/${id}`, { sellingPrice: 7500, colour: 'أسود', storageGb: 128 }, { token: adminToken });
+    const again = await api.get('/api/market-prices?q=Galaxy%20A26', { token: merchantToken });
+    expect(again.body.prices.find((entry: any) => entry.phoneModel.id === id).lowestSellingPrice).toBe(7500);
+  });
+
   it('removes one variant without touching the others', async () => {
     const removed = await api.delete(
       `/api/admin/prices/${modelId}?colour=${encodeURIComponent('كحلي')}&storageGb=256`,

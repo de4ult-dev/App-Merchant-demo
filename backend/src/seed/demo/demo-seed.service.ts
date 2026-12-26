@@ -325,6 +325,10 @@ export interface DemoSeedSummary {
  * show. It writes only rows it can name again (a stable id per row, or the mobile for an
  * account), so running it twice refreshes the demo instead of doubling it.
  */
+/** Demo price shape: each storage step adds 14%, each colour 150 EGP. */
+const STORAGE_STEP = 0.14;
+const COLOUR_STEP = 150;
+
 @Injectable()
 export class DemoSeedService {
   private readonly ids = new Map<string, Types.ObjectId[]>();
@@ -773,11 +777,7 @@ export class DemoSeedService {
     }
   }
 
-  /**
-   * The platform source the app reads prices from, "سوق موبايل". It is found or created the same
-   * way DistributorService.platformSourceId does it, and it is not tracked: a demo reset must not
-   * delete the account a running server already keeps the id of.
-   */
+  /** The platform price source. Not tracked: a demo reset must keep this account. */
   private async platformSource(): Promise<Types.ObjectId> {
     const name = 'سوق موبايل';
     const source = await this.users
@@ -790,20 +790,14 @@ export class DemoSeedService {
     return (source as any)._id;
   }
 
-  /**
-   * Today's prices as the admins enter them: one price for every variant of every model, under the
-   * platform source, because the price page shows the platform's prices only. Storage steps the
-   * price up, so every model has a range across its variants. The same models as the traders'
-   * list moved today or yesterday, with the admin who moved them on the record.
-   */
+  /** One platform price per variant, with recent moves on some models. */
   private async platformPriceList(
     platform: Types.ObjectId,
     admin: Types.ObjectId,
     catalog: Map<string, { id: Types.ObjectId; base: number; storages: number[]; colours: string[] }>,
   ) {
     const round = (value: number) => Math.round(value / 100) * 100;
-    // Models the seeded notifications and news tell a story about: the price page has to tell
-    // the same one. The cheapest variant lands on `from`, it moved by `move`, `hoursAgo` back.
+    // Models the seeded news and notifications mention; their prices must match those stories.
     const stories: Record<string, { from: number; move: number; hoursAgo: number }> = {
       'Samsung|Galaxy S24 Ultra': { from: 51500, move: -2000, hoursAgo: 5 },
     };
@@ -813,7 +807,7 @@ export class DemoSeedService {
       const rows: { colour: string | null; storageGb: number | null; price: number }[] = [];
       model.colours.forEach((colour, colourIndex) => {
         model.storages.forEach((storage, storageIndex) => {
-          rows.push({ colour, storageGb: storage, price: round(model.base + storageIndex * model.base * 0.14 + colourIndex * 150) });
+          rows.push({ colour, storageGb: storage, price: round(model.base * (1 + storageIndex * STORAGE_STEP) + colourIndex * COLOUR_STEP) });
         });
       });
       if (story) {
@@ -841,7 +835,7 @@ export class DemoSeedService {
       if (story || index % 3 === 0 || index % 5 === 0) {
         const when = story ? ago(story.hoursAgo) : index % 5 === 0 ? ago(20) : ago(3);
         for (const row of rows) {
-          // Most moves are down, every fourth model went up, so «اتغيّر النهارده» shows both.
+          // Mostly falls, some rises, so "changed today" shows both.
           const previous = story ? row.price - story.move : round(row.price + (index % 4 === 3 ? -400 : index % 2 === 0 ? 500 : 900));
           await this.insertOnce(this.snapshots, `platform-snapshot:${key}:${row.colour}:${row.storageGb}`, () => ({
             phoneModel: model.id,
