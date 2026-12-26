@@ -1,7 +1,7 @@
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { Image } from "expo-image";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, TextInput, View } from "react-native";
+import { ActivityIndicator, Animated, Dimensions, Keyboard, LayoutAnimation, Modal, PanResponder, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react-native";
@@ -507,8 +507,16 @@ export function Composer({
   useEffect(() => {
     const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
     const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const a = Keyboard.addListener(showEvt, () => setKbUp(true));
-    const b = Keyboard.addListener(hideEvt, () => setKbUp(false));
+    // The layout change rides on the keyboard's own animation: same duration, same curve. The
+    // native side then grows the box and squeezes «نزّل عرض» frame by frame with the keys, instead
+    // of a JS animation racing the keyboard and dropping frames.
+    const follow = (e: { duration?: number; easing?: string }) => {
+      if (Platform.OS === "web") return;
+      const type = (e.easing && (LayoutAnimation.Types as Record<string, string>)[e.easing]) || LayoutAnimation.Types.keyboard;
+      LayoutAnimation.configureNext({ duration: e.duration || 250, update: { type: type as never } });
+    };
+    const a = Keyboard.addListener(showEvt, (e) => { follow(e); setKbUp(true); });
+    const b = Keyboard.addListener(hideEvt, (e) => { follow(e); setKbUp(false); });
     return () => { a.remove(); b.remove(); };
   }, []);
   const rtl = useIsRTL();
@@ -623,29 +631,23 @@ export function Composer({
   ) : null;
   // The way to post an offer is its own amber button, as the frame draws it, so «+» holds only
   // what goes into a message (a photo, the camera, a phone from the catalog).
-  // While he writes (the keyboard is up) the button folds away so the box gets its width, and it
-  // unfolds again when the keyboard goes: width, the gap beside it and opacity move together.
-  const [offerAnim] = useState(() => new Animated.Value(1));
+  // While he writes the button folds away and the box takes its place; when the keyboard goes it
+  // comes back. On the phone the keyboard events drive it through LayoutAnimation (above); the web
+  // has no keyboard events, so focus does it there.
   const [focused, setFocused] = useState(false);
-  const writing = kbUp || focused;
-  useEffect(() => {
-    Animated.timing(offerAnim, { toValue: writing ? 0 : 1, duration: 280, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
-  }, [writing, offerAnim]);
+  const writing = kbUp || (Platform.OS === "web" && focused);
   const offerBtn = onOffer ? (
-    <Animated.View
+    <View
       pointerEvents={writing ? "none" : "auto"}
-      // maxWidth rather than a measured width: a width taken before the font loads came out short
-      // and cut the label. The button keeps its own natural width inside and is clipped as it folds.
+      // Width 0 when folded, its own width otherwise. The button inside keeps its natural width and
+      // is pinned to the outer edge, so the box's edge slides over it: it is pushed out, not faded.
       style={{
         overflow: "hidden",
         borderRadius: v2.radius.pill,
-        // The box grows into the button's place and squeezes it: the button stays solid while it
-        // narrows under the box's edge and only fades in the last sliver, so it reads as pushed out.
-        opacity: offerAnim.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 1, 1] }),
         flexShrink: 0,
         alignItems: rtl ? "flex-end" : "flex-start",
-        maxWidth: offerAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 260] }),
-        [rtl ? "marginLeft" : "marginRight"]: offerAnim.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }),
+        width: writing ? 0 : undefined,
+        [rtl ? "marginLeft" : "marginRight"]: writing ? -8 : 0,
       }}
     >
     <View style={{ flexShrink: 0 }}>
@@ -660,7 +662,7 @@ export function Composer({
       <Txt v="label" weight={700} numberOfLines={1} style={{ color: v2.color.onAccent, fontSize: 14 }}>{t("v2.postOffer")}</Txt>
     </Pressable>
     </View>
-    </Animated.View>
+    </View>
   ) : null;
   const plusSheet = (
     <Modal visible={plus} transparent animationType="slide" onRequestClose={() => setPlus(false)}>
