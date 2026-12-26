@@ -35,11 +35,14 @@ export async function refreshTokens(): Promise<boolean> {
   if (!tokens.refresh) return false;
   refreshing ??= (async () => {
     try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12_000);
       const res = await fetch(`${API_URL}/api/auth/refresh`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ refreshToken: tokens.refresh }),
-      });
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
       if (!res.ok) return false;
       const data = await res.json();
       await tokens.save(data.accessToken, data.refreshToken);
@@ -69,14 +72,21 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
   if (opts.auth !== false && tokens.access) headers.authorization = `Bearer ${tokens.access}`;
 
   let res: Response;
+  // A server the phone cannot reach makes fetch wait about a minute before it fails, and the app
+  // sits on the splash all that time. Give up sooner (uploads get longer) and treat it as offline.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.form ? 60_000 : 12_000);
   try {
     res = await fetch(buildUrl(path, opts.query), {
       method: opts.method ?? "GET",
       headers,
       body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
+      signal: controller.signal,
     });
   } catch {
     throw new ApiError(0, "NETWORK", "network");
+  } finally {
+    clearTimeout(timer);
   }
 
   if (res.status === 401 && opts.auth !== false && !retried) {
