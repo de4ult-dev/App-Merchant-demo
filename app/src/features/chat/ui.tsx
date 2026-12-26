@@ -625,11 +625,11 @@ export function Composer({
   // what goes into a message (a photo, the camera, a phone from the catalog).
   // While he writes (the keyboard is up) the button folds away so the box gets its width, and it
   // unfolds again when the keyboard goes: width, the gap beside it and opacity move together.
-  const offerAnim = useRef(new Animated.Value(1)).current;
+  const [offerAnim] = useState(() => new Animated.Value(1));
   const [focused, setFocused] = useState(false);
   const writing = kbUp || focused;
   useEffect(() => {
-    Animated.timing(offerAnim, { toValue: writing ? 0 : 1, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+    Animated.timing(offerAnim, { toValue: writing ? 0 : 1, duration: 280, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
   }, [writing, offerAnim]);
   const offerBtn = onOffer ? (
     <Animated.View
@@ -639,7 +639,9 @@ export function Composer({
       style={{
         overflow: "hidden",
         borderRadius: v2.radius.pill,
-        opacity: offerAnim,
+        // The box grows into the button's place and squeezes it: the button stays solid while it
+        // narrows under the box's edge and only fades in the last sliver, so it reads as pushed out.
+        opacity: offerAnim.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 1, 1] }),
         flexShrink: 0,
         alignItems: rtl ? "flex-end" : "flex-start",
         maxWidth: offerAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 260] }),

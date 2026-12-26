@@ -77,16 +77,18 @@ function Room() {
   const [viewer, setViewer] = useState<string | null>(null);
   /** What the room is showing: everything, the offers only, or one kind of offer. */
   const [filter, setFilter] = useState<"all" | "sale" | "wanted">("all");
-  // Switching chat / sale / wanted: the timeline fades and drops a little, swaps, then rises back
-  // into place, instead of the offers popping in all at once.
-  const swap = useRef(new Animated.Value(1)).current;
+  // Switching chat / sale / wanted: the rows of the new view drop into place one after another,
+  // from the top of the screen down, instead of all appearing at once. `epoch` remounts the rows,
+  // and only rows mounted in the moment after a switch animate, so a message that arrives later
+  // just appears.
+  const [epoch, setEpoch] = useState(0);
+  const animateUntil = useRef(0);
   const chooseFilter = useCallback((next: "all" | "sale" | "wanted") => {
     if (next === filter) return;
-    Animated.timing(swap, { toValue: 0, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
-      setFilter(next);
-      Animated.timing(swap, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    });
-  }, [filter, swap]);
+    animateUntil.current = Date.now() + 700;
+    setEpoch((e) => e + 1);
+    setFilter(next);
+  }, [filter]);
   /** A photo on the editor's table, before it becomes the attachment. */
   const [editing, setEditing] = useState<PickedImage | null>(null);
 
@@ -413,12 +415,11 @@ function Room() {
         </View>
       </View>
 
-      <Animated.View style={{ flex: 1, opacity: swap, transform: [{ translateY: swap.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>
       <FlatList
         ref={listRef}
         inverted
         data={items}
-        keyExtractor={(i) => i.key}
+        keyExtractor={(i) => `${epoch}-${i.key}`}
         contentContainerStyle={{ paddingVertical: 8 }}
         onEndReached={() => hasMore && messages[0] && loadHistory(messages[0].id)}
         onEndReachedThreshold={0.3}
@@ -427,7 +428,9 @@ function Room() {
           setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 140);
         }}
         ListFooterComponent={loading ? <Txt v="caption" color="ink-muted" align="center">…</Txt> : undefined}
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => (
+          <DropIn index={index} animate={Date.now() < animateUntil.current}>
+          {(() => {
           if (item.kind === "day") return <DayDivider label={item.label} />;
           if (item.kind === "post") {
             return (
@@ -482,9 +485,10 @@ function Room() {
               }
             />
           );
-        }}
+          })()}
+          </DropIn>
+        )}
       />
-      </Animated.View>
 
       <Composer
         variant="room"
@@ -572,6 +576,27 @@ function AttachSheet({ open, instant, onClose, onPick }: { open: boolean; instan
         <Txt v="caption" color="ink-muted" align="center">{t("v2.attachHint")}</Txt>
       </View>
     </Modal>
+  );
+}
+
+/**
+ * A row of the timeline that drops into place after a chip switch. The list is inverted, so index 0
+ * is the newest row at the bottom: the rows on screen go top first, bottom last, a beat apart.
+ */
+const DROP_ROWS = 7;
+function DropIn({ index, animate, children }: { index: number; animate: boolean; children: React.ReactNode }) {
+  const [v] = useState(() => new Animated.Value(animate ? 0 : 1));
+  useEffect(() => {
+    if (!animate) return;
+    const delay = index < DROP_ROWS ? (DROP_ROWS - 1 - index) * 55 : 0;
+    Animated.timing(v, { toValue: 1, duration: 320, delay, easing: Easing.out(Easing.back(1.2)), useNativeDriver: true }).start();
+    // Only on mount: a row that is already there never animates again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <Animated.View style={{ opacity: v.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }), transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [-22, 0] }) }] }}>
+      {children}
+    </Animated.View>
   );
 }
 
