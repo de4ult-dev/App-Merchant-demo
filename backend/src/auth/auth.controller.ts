@@ -9,6 +9,7 @@ import { Request } from 'express';
 
 import { AuthService } from './auth.service';
 import { Public } from '../common/decorators/public.decorator';
+import { StrictLimit } from '../common/decorators/strict-limit.decorator';
 import { CurrentUser, AuthUser } from '../common/decorators/current-user.decorator';
 import {
   DeviceDto,
@@ -27,6 +28,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Public()
+  @StrictLimit()
   @Post('otp/request')
   @ApiOperation({
     summary: 'Ask for a one-time login code',
@@ -40,6 +42,7 @@ export class AuthController {
   }
 
   @Public()
+  @StrictLimit()
   @Post('otp/verify')
   @ApiOperation({
     summary: 'Sign in with the code',

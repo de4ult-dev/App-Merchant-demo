@@ -1,6 +1,8 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ValidationError } from 'class-validator';
+import { NextFunction, Request, Response } from 'express';
+import helmet from 'helmet';
 
 import { AppConfig } from './config/app-config';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -25,9 +27,9 @@ function flattenValidationErrors(errors: ValidationError[], parent = ''): FieldI
 }
 
 /**
- * The same wiring for the real server and for the tests: one global prefix, one
- * validation pipe, one error shape, one CORS policy for REST and sockets, and the
- * Swagger document at /docs.
+ * The same wiring for the real server and for the tests: global prefix, validation, error
+ * shape, security headers, one CORS policy for REST and sockets, and Swagger at /docs
+ * outside production.
  */
 export function configureApp(app: INestApplication, config: AppConfig): void {
   app.setGlobalPrefix('api', { exclude: ['health'] });
@@ -42,11 +44,21 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
   );
 
   app.useGlobalFilters(new AllExceptionsFilter(config));
+  // The API serves JSON and files only, so nothing it returns needs scripts or framing.
+  // Swagger UI runs its own scripts, so /docs keeps the other headers without the CSP.
+  const apiHeaders = helmet({
+    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  });
+  const docsHeaders = helmet({ contentSecurityPolicy: false });
+  app.use((req: Request, res: Response, next: NextFunction) =>
+    (req.path.startsWith('/docs') ? docsHeaders : apiHeaders)(req, res, next),
+  );
   app.useWebSocketAdapter(new ConfiguredIoAdapter(app, config.corsOrigins));
   app.enableCors({ origin: config.corsOrigins, credentials: true });
 
   const express = app.getHttpAdapter().getInstance();
-  express.set('trust proxy', true);
+  express.set('trust proxy', config.trustProxyHops);
   express.disable('x-powered-by');
 
   const document = new DocumentBuilder()
@@ -77,6 +89,7 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
     .addTag('Health')
     .build();
 
+  if (!config.apiDocs) return;
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, document), {
     swaggerOptions: { persistAuthorization: true },
   });

@@ -167,23 +167,29 @@ straight into the closed deal.
 | --- | --- | --- | --- |
 | `NODE_ENV` | no | `development` | `production` changes error logging behaviour |
 | `PORT` | no | `4000` | HTTP and Socket.io port |
-| `CORS_ORIGIN` | no | `*` | Comma separated allowed origins, or `*`. Applies to REST **and** Socket.io |
+| `CORS_ORIGIN` | no | `*` | Comma separated allowed origins, or `*` (refused in production). Applies to REST **and** Socket.io |
+| `TRUST_PROXY_HOPS` | no | `1` | Proxies in front of the server, so `req.ip` and rate limits see the real client |
+| `API_DOCS` | no | on, off in production | Serve Swagger at `/docs` |
+| `THROTTLE_PER_MINUTE` | no | `300` | Requests per IP per minute on every route (off in tests) |
+| `THROTTLE_OTP_PER_MINUTE` | no | `5` | Requests per IP per minute on the login code routes |
 | `MONGO_URI` | no | `mongodb://127.0.0.1:27017/phones_chat` | Connection string; the database name is part of it |
 | `JWT_ACCESS_SECRET` | **yes** | none | Signs access tokens. The server refuses to start without it |
 | `JWT_REFRESH_SECRET` | **yes** | none | Signs refresh tokens. Use a different value |
 | `JWT_ACCESS_TTL` | no | `15m` | Access token lifetime |
 | `JWT_REFRESH_TTL` | no | `30d` | Refresh token lifetime |
+| `JWT_ADMIN_REFRESH_TTL` | no | `12h` | Refresh token lifetime for admin accounts |
 | `OTP_SENDER` | no | `log` | `log` writes the code to the server log; `sms` uses the real adapter |
 | `OTP_FIXED_CODE` | no | `123456` | The code used while `OTP_SENDER=log` |
 | `OTP_TTL_SECONDS` | no | `300` | How long a code stays valid |
 | `OTP_MAX_ATTEMPTS` | no | `5` | Wrong guesses before the code dies |
 | `OTP_RESEND_COOLDOWN_SECONDS` | no | `60` | Wait before another code for the same number |
+| `OTP_DAILY_LIMIT` | no | `10` | Codes one number can request in 24 hours |
 | `ADMIN_NAME` | no | `Platform Admin` | Name of the bootstrapped super admin |
 | `ADMIN_MOBILE` | no | `+201000000000` | Mobile of the bootstrapped super admin |
 | `ADMIN_EMAIL` | no | `admin@phones.local` | Optional email of the bootstrapped super admin |
 | `STORAGE_DRIVER` | no | `local` | `local` today; `r2` is wired but not implemented |
 | `STORAGE_LOCAL_DIR` | no | `./storage` | Where local uploads land |
-| `UPLOAD_MAX_BYTES` | no | `5242880` | Largest accepted upload (5 MB) |
+| `UPLOAD_MAX_BYTES` | no | `12582912` | Largest accepted upload (12 MB) |
 | `PUBLIC_BASE_URL` | no | `http://localhost:$PORT` | Prefix used to build file URLs |
 
 ## Conventions

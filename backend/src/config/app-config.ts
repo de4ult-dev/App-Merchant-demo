@@ -38,6 +38,8 @@ export class AppConfig {
     refreshSecret: string;
     accessTtl: string;
     refreshTtl: string;
+    /** Shorter refresh lifetime for admin accounts, whose tokens live in a browser. */
+    adminRefreshTtl: string;
     accessTtlSeconds: number;
     refreshTtlSeconds: number;
   };
@@ -47,7 +49,19 @@ export class AppConfig {
     ttlSeconds: number;
     maxAttempts: number;
     resendCooldownSeconds: number;
+    /** Codes one number can request in 24 hours. */
+    dailyLimit: number;
   };
+  /** Requests per IP per minute. Off in tests unless THROTTLE_ENABLED=true. */
+  readonly throttle: {
+    enabled: boolean;
+    perMinute: number;
+    otpPerMinute: number;
+  };
+  /** Proxy hops in front of the server, for req.ip. 0 when it faces the internet directly. */
+  readonly trustProxyHops: number;
+  /** Swagger at /docs. Off in production unless API_DOCS=true. */
+  readonly apiDocs: boolean;
   readonly admin: { name: string; mobile: string; email: string };
   /** The app's own clock: the day the price screens count from, and the digest's hour. */
   readonly timezone: string;
@@ -88,6 +102,7 @@ export class AppConfig {
       refreshSecret: required(config, 'JWT_REFRESH_SECRET'),
       accessTtl,
       refreshTtl,
+      adminRefreshTtl: config.get<string>('JWT_ADMIN_REFRESH_TTL') ?? '12h',
       accessTtlSeconds: durationToSeconds(accessTtl),
       refreshTtlSeconds: durationToSeconds(refreshTtl),
     };
@@ -102,7 +117,21 @@ export class AppConfig {
       ttlSeconds: numberFrom(config, 'OTP_TTL_SECONDS', 300),
       maxAttempts: numberFrom(config, 'OTP_MAX_ATTEMPTS', 5),
       resendCooldownSeconds: numberFrom(config, 'OTP_RESEND_COOLDOWN_SECONDS', 60),
+      dailyLimit: numberFrom(config, 'OTP_DAILY_LIMIT', this.isTest ? 1000 : 10),
     };
+
+    const flag = (name: string, fallback: boolean) => {
+      const raw = (config.get<string>(name) ?? '').trim().toLowerCase();
+      if (!raw) return fallback;
+      return raw === 'true' || raw === '1' || raw === 'on';
+    };
+    this.throttle = {
+      enabled: flag('THROTTLE_ENABLED', !this.isTest),
+      perMinute: numberFrom(config, 'THROTTLE_PER_MINUTE', 300),
+      otpPerMinute: numberFrom(config, 'THROTTLE_OTP_PER_MINUTE', 5),
+    };
+    this.trustProxyHops = numberFrom(config, 'TRUST_PROXY_HOPS', 1);
+    this.apiDocs = flag('API_DOCS', !this.isProduction);
 
     this.admin = {
       name: config.get<string>('ADMIN_NAME') ?? 'Platform Admin',
@@ -122,6 +151,7 @@ export class AppConfig {
         if (value.startsWith('change-me') || value.length < 32) problems.push(`${name} is the example value or shorter than 32 characters`);
       }
       if (!config.get<string>('ADMIN_MOBILE') && !demoLogin) problems.push('ADMIN_MOBILE is not set (the default super admin number is public)');
+      if (this.corsOrigins === true) problems.push('CORS_ORIGIN is "*" (list the dashboard and app origins)');
       if (problems.length) {
         throw new Error(`Refusing to start in production:\n- ${problems.join('\n- ')}`);
       }

@@ -190,7 +190,7 @@ describe('Auth over HTTP', () => {
 
   it('lists signed-in devices and revokes one', async () => {
     const first = await signIn(api, '+201000000114', { device: { deviceId: 'phone-a', platform: 'ios' } });
-    await signIn(api, '+201000000114', { device: { deviceId: 'phone-b', platform: 'android' } });
+    const second = await signIn(api, '+201000000114', { device: { deviceId: 'phone-b', platform: 'android' } });
 
     const devices = await api.get('/api/auth/devices', { token: first.accessToken });
     expect(devices.status).toBe(200);
@@ -202,7 +202,9 @@ describe('Auth over HTTP', () => {
 
     const revoked = await api.delete('/api/auth/devices/phone-a', { token: first.accessToken });
     expect(revoked.status).toBe(200);
-    const after = await api.get('/api/auth/devices', { token: first.accessToken });
+    // The revoked device's access token stops working at once.
+    expect((await api.get('/api/auth/devices', { token: first.accessToken })).status).toBe(401);
+    const after = await api.get('/api/auth/devices', { token: second.accessToken });
     expect(after.body.count).toBe(1);
 
     const oldRefresh = await api.post('/api/auth/refresh', { refreshToken: first.refreshToken });

@@ -11,6 +11,8 @@ import { OTP_SENDER, OtpSender } from './otp-sender.interface';
 
 export { normalizeMobile } from '../../common/mobile';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class OtpService {
   constructor(
@@ -31,7 +33,7 @@ export class OtpService {
     resendAfterSeconds: number;
   }> {
     const mobile = normalizeMobile(rawMobile);
-    const { ttlSeconds, resendCooldownSeconds, maxAttempts, sender, fixedCode } = this.config.otp;
+    const { ttlSeconds, resendCooldownSeconds, sender, fixedCode, dailyLimit } = this.config.otp;
 
     const latest = await this.codes.findOne({ mobile }).sort({ createdAt: -1 }).lean();
     if (latest) {
@@ -42,6 +44,12 @@ export class OtpService {
           `A code was just sent. Try again in ${Math.ceil(resendCooldownSeconds - ageSeconds)} seconds`,
         );
       }
+    }
+
+    const since = new Date(Date.now() - DAY_MS);
+    const sentToday = await this.codes.countDocuments({ mobile, createdAt: { $gte: since } });
+    if (sentToday >= dailyLimit) {
+      throw tooManyRequests('OTP_DAILY_LIMIT', 'Too many codes for this number today. Try again tomorrow');
     }
 
     // A new code replaces any code still waiting to be used.

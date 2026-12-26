@@ -85,7 +85,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return { code: 'INVALID_JSON', message: 'Request body is not valid JSON' };
     }
     if (bodyParserType === 'entity.too.large') {
-      return { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is larger than 100kb' };
+      return { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' };
     }
     if (anyError?.name === 'MulterError') {
       if (anyError.code === 'LIMIT_FILE_SIZE') {
@@ -108,7 +108,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       };
     }
     if (anyError?.name === 'CastError') {
-      return { code: 'INVALID_ID', message: `"${anyError.value}" is not a valid id` };
+      return { code: 'INVALID_ID', message: 'Not a valid id' };
     }
     if (anyError?.code === 11000) {
       const fields = Object.keys(anyError.keyPattern ?? anyError.keyValue ?? {});

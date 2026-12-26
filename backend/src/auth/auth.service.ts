@@ -9,8 +9,9 @@ import { AppConfig } from '../config/app-config';
 import { User, UserDocument } from '../schemas/user.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
 import { DeviceSession, DeviceSessionDocument } from '../schemas/device-session.schema';
-import { hasPermission, UserRole } from '../common/constants';
+import { ADMIN_ROLES, hasPermission, UserRole } from '../common/constants';
 import { badRequest, notFound, unauthorized } from '../common/api-error';
+import { SessionEvents } from '../common/session-events';
 import { sha256 } from '../common/utils/sha256';
 import { OtpService, normalizeMobile } from './otp/otp.service';
 import { DeviceDto, UpdateMeDto, VerifyOtpDto } from './dto/auth.dto';
@@ -34,6 +35,7 @@ export class AuthService {
     private readonly config: AppConfig,
     private readonly jwt: JwtService,
     private readonly otp: OtpService,
+    private readonly sessionEvents: SessionEvents,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel(MerchantProfile.name)
     private readonly profiles: Model<MerchantProfileDocument>,
@@ -133,6 +135,7 @@ export class AuthService {
             { _id: payload.sid, user: userId },
             { $set: { revokedAt: new Date() } },
           );
+          this.sessionEvents.revoked(userId, String(payload.sid));
         }
       } catch {
         // An unreadable token still leaves the caller signed out on this device.
@@ -143,6 +146,7 @@ export class AuthService {
       { user: userId, revokedAt: null },
       { $set: { revokedAt: new Date() } },
     );
+    this.sessionEvents.revoked(userId);
     return { revoked: true };
   }
 
@@ -204,13 +208,14 @@ export class AuthService {
   }
 
   async revokeDevice(userId: string, deviceId: string) {
-    const result = await this.sessions.updateOne(
+    const session = await this.sessions.findOneAndUpdate(
       { user: userId, deviceId },
       { $set: { revokedAt: new Date() } },
     );
-    if (result.matchedCount === 0) {
+    if (!session) {
       throw notFound('DEVICE_NOT_FOUND', 'No signed-in device with this id');
     }
+    this.sessionEvents.revoked(userId, String(session._id));
     return { revoked: true, deviceId };
   }
 
@@ -253,12 +258,14 @@ export class AuthService {
 
   private async issueTokens(user: UserDocument, session: DeviceSessionDocument) {
     const accessToken = await this.jwt.signAsync(
-      { sub: String(user._id), role: user.role, typ: 'access' },
+      { sub: String(user._id), sid: String(session._id), role: user.role, typ: 'access' },
       { secret: this.config.jwt.accessSecret, expiresIn: this.config.jwt.accessTtl as unknown as number },
     );
+    const isAdmin = ADMIN_ROLES.includes(user.role as UserRole);
+    const refreshTtl = isAdmin ? this.config.jwt.adminRefreshTtl : this.config.jwt.refreshTtl;
     const refreshToken = await this.jwt.signAsync(
       { sub: String(user._id), sid: String(session._id), typ: 'refresh', jti: randomUUID() },
-      { secret: this.config.jwt.refreshSecret, expiresIn: this.config.jwt.refreshTtl as unknown as number },
+      { secret: this.config.jwt.refreshSecret, expiresIn: refreshTtl as unknown as number },
     );
 
     session.refreshTokenHash = sha256(refreshToken);
@@ -270,7 +277,7 @@ export class AuthService {
       refreshToken,
       tokenType: 'Bearer',
       expiresIn: this.config.jwt.accessTtl,
-      refreshExpiresIn: this.config.jwt.refreshTtl,
+      refreshExpiresIn: refreshTtl,
       user: await this.publicUser(user._id),
     };
   }

@@ -3,11 +3,7 @@ import { HydratedDocument } from 'mongoose';
 
 export type OtpCodeDocument = HydratedDocument<OtpCode>;
 
-/**
- * A one-time login code. Only the hash is stored, and the record dies with the code:
- * a TTL index cleans expired rows up. In a Redis-backed build this collection becomes
- * a key with a TTL and nothing else changes.
- */
+/** A one-time login code. Only the hash is stored; rows are removed a day after sending. */
 @Schema({ timestamps: true, collection: 'otp_codes' })
 export class OtpCode {
   @Prop({ type: String, required: true, index: true })
@@ -27,4 +23,6 @@ export class OtpCode {
 }
 
 export const OtpCodeSchema = SchemaFactory.createForClass(OtpCode);
-OtpCodeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+// Kept for a day after sending, so the daily limit can count them; expiresAt still ends each code.
+OtpCodeSchema.index({ createdAt: 1 }, { expireAfterSeconds: 24 * 60 * 60 });
+OtpCodeSchema.index({ mobile: 1, createdAt: -1 });

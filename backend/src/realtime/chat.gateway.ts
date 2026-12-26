@@ -15,7 +15,9 @@ import { Server, Socket } from 'socket.io';
 
 import { AppConfig } from '../config/app-config';
 import { User, UserDocument } from '../schemas/user.schema';
+import { DeviceSession, DeviceSessionDocument } from '../schemas/device-session.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
+import { SessionEvents } from '../common/session-events';
 import { ChatsService } from '../chats/chats.service';
 import { GroupsService, MERCHANT_GROUP } from '../groups/groups.service';
 import { FeedService, audiencesFor } from '../feed/feed.service';
@@ -50,7 +52,9 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     private readonly feed: FeedService,
     private readonly notifications: NotificationsService,
     private readonly presence: PresenceService,
+    private readonly sessionEvents: SessionEvents,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
+    @InjectModel(DeviceSession.name) private readonly sessions: Model<DeviceSessionDocument>,
     @InjectModel(MerchantProfile.name)
     private readonly profiles: Model<MerchantProfileDocument>,
   ) {}
@@ -67,9 +71,15 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         });
         if (payload.typ !== 'access') return next(new Error('INVALID_TOKEN'));
 
-        const user = await this.users.findById(payload.sub).lean();
+        if (!payload.sid) return next(new Error('INVALID_TOKEN'));
+        const [user, session] = await Promise.all([
+          this.users.findById(payload.sub).lean(),
+          this.sessions.findOne({ _id: payload.sid, user: payload.sub }).select('revokedAt').lean(),
+        ]);
         if (!user) return next(new Error('USER_NOT_FOUND'));
+        if (!session || session.revokedAt) return next(new Error('SESSION_REVOKED'));
 
+        socket.data.sessionId = String(payload.sid);
         socket.data.user = {
           id: String(user._id),
           name: user.name ?? null,
@@ -80,6 +90,11 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         if ((error as Error)?.name === 'TokenExpiredError') return next(new Error('TOKEN_EXPIRED'));
         return next(new Error('INVALID_TOKEN'));
       }
+    });
+
+    // A signed-out device loses its sockets at once, not when its token runs out.
+    this.sessionEvents.onRevoked(({ userId, sessionId }) => {
+      this.server.in(sessionId ? `session:${sessionId}` : `user:${userId}`).disconnectSockets(true);
     });
 
     // REST sends are pushed into the same rooms through this hook.
@@ -123,7 +138,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       const profile = await this.profiles.findOne({ user: user.id }).select('status').lean();
       merchantStatus = profile?.status ?? null;
     }
-    await socket.join(`user:${user.id}`);
+    await socket.join([`user:${user.id}`, `session:${socket.data.sessionId}`]);
     this.presence.add(user.id);
     socket.emit('session', { userId: user.id, role: user.role, merchantStatus });
   }
