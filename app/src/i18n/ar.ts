@@ -196,6 +196,9 @@ const ar = {
     nowStep: "دلوقتي",
     you: "إنت",
     roomQuiet: "مفيش رسايل في الروم لسه. ابدأ إنت.",
+    postOffer: "نزّل عرض",
+    attachHint: "الصور والموبايلات بتتبعت في الشات. العروض من «نزّل عرض».",
+    roomComposer: "اكتب رسالة…",
   },
 };
 export default ar;

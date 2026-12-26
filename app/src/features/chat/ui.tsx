@@ -352,7 +352,9 @@ export function VoiceNote({ url, mine, onLongPress }: { url: string; mine: boole
     if (fetchedUri) return { uri: fetchedUri };
     return { uri: target, headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
   }, [target, local, webUri, fetchedUri]);
-  const player = useAudioPlayer(source);
+  // The player reports its position every 500 ms by default, so the waveform filled in jumps of
+  // half a second. Ten updates a second make it move with the voice.
+  const player = useAudioPlayer(source, { updateInterval: 100 });
   const status = useAudioPlayerStatus(player);
   const problem = status?.error ?? null;
 
@@ -419,7 +421,7 @@ export function VoiceNote({ url, mine, onLongPress }: { url: string; mine: boole
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 2, height: 24 }}>
           {bars.map((h, i) => (
-            <View key={i} style={{ width: 2.5, height: h + 2, borderRadius: 2, backgroundColor: i / bars.length <= progress ? v2.color.primary : v2.color.border }} />
+            <View key={i} style={{ width: 2.5, height: h + 2, borderRadius: 2, backgroundColor: progress > 0 && i / bars.length < progress ? v2.color.primary : v2.color.border }} />
           ))}
         </View>
         {fetchError ? (
@@ -467,7 +469,7 @@ export function useKeyboardLift() {
 export function Composer({
   placeholder, onSend, onAttach, onCamera, onTyping, reply, onCancelReply, disabled, above,
   attachment, onClearAttachment, onEditAttachment, error, busy, onVoice, onError,
-  variant = "chat", onPlus,
+  variant = "chat", onPlus, onOffer,
 }: {
   placeholder: string;
   /** "room" is the market room's shape: the mic, the words, and one amber action on the far side. */
@@ -478,6 +480,8 @@ export function Composer({
   onCamera?: () => void;
   /** A screen with its own sheet behind the «+» (the room lists posting an offer there too). */
   onPlus?: () => void;
+  /** The room only: the amber «نزّل عرض» beside the box, which opens the new-offer sheet. */
+  onOffer?: () => void;
   onTyping?: () => void;
   reply?: { name: string; text: string } | null;
   onCancelReply?: () => void;
@@ -497,6 +501,16 @@ export function Composer({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  // With the keyboard up the home indicator is under the keyboard, so its inset is not ours to keep:
+  // keeping it left a strip of empty white between the box and the keys on iPhone.
+  const [kbUp, setKbUp] = useState(false);
+  useEffect(() => {
+    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const a = Keyboard.addListener(showEvt, () => setKbUp(true));
+    const b = Keyboard.addListener(hideEvt, () => setKbUp(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
   const rtl = useIsRTL();
   const [text, setText] = useState("");
   /** The small emoji row behind the smile in the composer. */
@@ -607,6 +621,20 @@ export function Composer({
       <Icon name="plus" size={26} tint={v2.color.subtle} strokeWidth={2.2} />
     </Pressable>
   ) : null;
+  // The way to post an offer is its own amber button, as the frame draws it, so «+» holds only
+  // what goes into a message (a photo, the camera, a phone from the catalog).
+  const offerBtn = onOffer ? (
+    <Pressable
+      onPress={onOffer}
+      disabled={disabled || busy}
+      accessibilityRole="button"
+      accessibilityLabel={t("v2.postOffer")}
+      style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", alignItems: "center", gap: 4, height: 44, paddingHorizontal: 14, borderRadius: v2.radius.pill, backgroundColor: v2.color.accent, flexShrink: 0 }}
+    >
+      <Icon name="plus" size={18} tint={v2.color.onAccent} strokeWidth={2.4} />
+      <Txt v="label" weight={700} numberOfLines={1} style={{ color: v2.color.onAccent, fontSize: 14 }}>{t("v2.postOffer")}</Txt>
+    </Pressable>
+  ) : null;
   const plusSheet = (
     <Modal visible={plus} transparent animationType="slide" onRequestClose={() => setPlus(false)}>
       <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={() => setPlus(false)} />
@@ -632,7 +660,7 @@ export function Composer({
     </Modal>
   );
   return (
-    <View style={{ backgroundColor: variant === "room" ? v2.color.card : v2.color.sunken, paddingBottom: Math.max(insets.bottom, 8), paddingTop: 6 }}>
+    <View style={{ backgroundColor: variant === "room" ? v2.color.card : v2.color.sunken, paddingBottom: kbUp ? 8 : Math.max(insets.bottom, 8), paddingTop: 6 }}>
       {above}
       {attachment ? (
         <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 6, padding: 6, backgroundColor: v2.color.card, borderRadius: v2.radius.input, gap: 8 }}>
@@ -687,7 +715,7 @@ export function Composer({
           smile and the words on one side, the two ways to add a picture on the other, and the
           voice button outside the box. Pinned left-to-right so no renderer mirrors it twice. */}
       <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60 }}>
-        {rtl ? disc : null}
+        {rtl ? disc : offerBtn}
         <View style={{ direction: "ltr", flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", backgroundColor: variant === "room" ? v2.color.sunken : v2.color.card, borderRadius: v2.radius.pill, paddingHorizontal: 6, minHeight: 44 }}>
           {rtl ? plusBtn : null}
           {rtl ? null : smileBtn}
@@ -714,7 +742,7 @@ export function Composer({
           {rtl ? smileBtn : null}
           {rtl ? null : plusBtn}
         </View>
-        {rtl ? null : disc}
+        {rtl ? offerBtn : disc}
       </View>
       {plusSheet}
     </View>

@@ -469,9 +469,12 @@ function Room() {
 
       <Composer
         variant="room"
-        placeholder={t("market.composer")}
+        // Shorter than the old «اكتب رسالة للسوق…»: beside «نزّل عرض» the box is narrower, and the
+        // long one wrapped onto two lines.
+        placeholder={t("v2.roomComposer")}
         onSend={send}
         onPlus={() => { setAttachInstant(false); setAttachOpen(true); }}
+        onOffer={() => push("/post/new")}
         onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
         onTyping={() => {
           // The moment he writes, the offers-only view steps aside for the room he is writing in.
@@ -527,8 +530,7 @@ function AttachSheet({ open, instant, onClose, onPick }: { open: boolean; instan
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const items: { c: AttachChoice; icon: IconName; label: string; tone: "sale" | "wanted" | "n" }[] = [
-    { c: "sale", icon: "tag", label: t("attach.sale"), tone: "sale" },
-    { c: "wanted", icon: "search", label: t("attach.wanted"), tone: "wanted" },
+    // Sale and wanted moved to the amber «نزّل عرض» beside the box: «+» is what goes in a message.
     { c: "phone", icon: "mobile", label: t("attach.phone"), tone: "n" },
     { c: "photo", icon: "image", label: t("attach.photo"), tone: "n" },
     { c: "camera", icon: "camera", label: t("attach.camera"), tone: "n" },
@@ -548,7 +550,7 @@ function AttachSheet({ open, instant, onClose, onPick }: { open: boolean; instan
             </Pressable>
           ))}
         </View>
-        <Txt v="caption" color="ink-muted" align="center">{t("attach.hint")}</Txt>
+        <Txt v="caption" color="ink-muted" align="center">{t("v2.attachHint")}</Txt>
       </View>
     </Modal>
   );

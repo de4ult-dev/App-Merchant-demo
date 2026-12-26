@@ -197,6 +197,9 @@ const en: Strings = {
     nowStep: "Now",
     you: "You",
     roomQuiet: "No messages in the room yet. Say something.",
+    postOffer: "Post offer",
+    attachHint: "Photos and phones go into the chat. Offers go through «Post offer».",
+    roomComposer: "Message…",
   },
 };
 export default en;
