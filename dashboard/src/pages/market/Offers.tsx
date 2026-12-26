@@ -1,14 +1,15 @@
 import { CloseOutlined, SearchOutlined, ShopOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Card, Flex, Grid, Input, Segmented, Select, Table, Tag, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { market, merchants } from "../../api/endpoints";
 import type { MarketPost } from "../../api/types";
 import type { Lang } from "../../i18n";
-import { ago, when } from "../../lib/format";
+import { ago, money, when } from "../../lib/format";
+import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import { colors } from "../../theme";
 import { ErrorState } from "../../ui/ErrorState";
 import { OfferStatusTag, OfferTypeTag, PricePill, TodayDelta } from "../../ui/market";
@@ -33,17 +34,9 @@ export function Offers() {
   const kind = (KINDS.includes(params.get("type") as Kind) ? params.get("type") : "all") as Kind;
   const merchantId = params.get("merchant") ?? undefined;
   const narrow = !Grid.useBreakpoint().md;
-  const [search, setSearch] = useState("");
-  const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
+  const { search, setSearch, term } = useDebouncedSearch(() => setPage(1));
 
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setTerm(search.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(id);
-  }, [search]);
 
   const setParam = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -100,6 +93,7 @@ export function Offers() {
             allowClear
             prefix={<SearchOutlined />}
             placeholder={t("offers.search")}
+            aria-label={t("offers.search")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{ width: 320, maxWidth: "100%" }}
@@ -147,7 +141,7 @@ export function Offers() {
                     <PricePill value={p.price} muted={p.status !== "open"} />
                     {p.todayPrice != null ? (
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {t("offers.today")} <span className="num" dir="ltr">{p.todayPrice.toLocaleString("en-US")}</span> <TodayDelta post={p} />
+                        {t("offers.today")} <span className="num" dir="ltr">{money(p.todayPrice)}</span> <TodayDelta post={p} />
                       </Typography.Text>
                     ) : null}
                   </Flex>

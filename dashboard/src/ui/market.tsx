@@ -1,15 +1,13 @@
 import { CheckCircleFilled, ClockCircleFilled, MinusCircleFilled, SoundOutlined } from "@ant-design/icons";
 import { Flex, Tag, Typography } from "antd";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { fetchFile } from "../api/client";
 import type { MarketPost } from "../api/types";
+import { money } from "../lib/format";
+import { useProtectedFile } from "../lib/useProtectedFile";
 import { colors } from "../theme";
 
-const money = (n: number) => n.toLocaleString("en-US");
-
-/** Money is the only thing in amber, as in the app: the price as a pill with dark ink on it. */
+/** Price pill; amber is reserved for money. */
 export function PricePill({ value, muted }: { value: number; muted?: boolean }) {
   const { t } = useTranslation();
   return (
@@ -21,12 +19,12 @@ export function PricePill({ value, muted }: { value: number; muted?: boolean }) 
       }}
     >
       <span className="num" style={{ fontSize: 15 }}>{money(value)}</span>
-      <span style={{ fontSize: 11, fontWeight: 600 }}>{t("offers.currency", { defaultValue: "EGP" })}</span>
+      <span style={{ fontSize: 11, fontWeight: 600 }}>{t("pricing.egp")}</span>
     </span>
   );
 }
 
-/** «سعر النهارده» next to an offer: how far the offer sits from the platform price, in the app's colours. */
+/** Difference between the offer and today's platform price. */
 export function TodayDelta({ post }: { post: Pick<MarketPost, "price" | "todayPrice"> }) {
   if (post.todayPrice == null) return null;
   const d = post.price - post.todayPrice;
@@ -39,7 +37,7 @@ export function TodayDelta({ post }: { post: Pick<MarketPost, "price" | "todayPr
   );
 }
 
-/** Sale or wanted, the way the app's tickets mark it. */
+/** Sale or wanted tag. */
 export function OfferTypeTag({ type }: { type: MarketPost["type"] }) {
   const { t } = useTranslation();
   const sale = type === "sale";
@@ -66,26 +64,10 @@ export function OfferStatusTag({ post }: { post: Pick<MarketPost, "status" | "ou
   );
 }
 
-/** A voice note from the room. Like the photos, the file needs the token, so it plays from a blob. */
+/** Room voice note, played from a blob because the file needs the admin token. */
 export function AuthAudio({ url }: { url: string }) {
   const { t } = useTranslation();
-  const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    let objectUrl: string | null = null;
-    fetchFile(url).then(
-      (blob) => {
-        objectUrl = URL.createObjectURL(blob);
-        if (alive) setSrc(objectUrl);
-      },
-      () => alive && setFailed(true),
-    );
-    return () => {
-      alive = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [url]);
+  const { src, failed } = useProtectedFile(url);
   if (failed || !src) {
     return (
       <Flex align="center" gap={6}>

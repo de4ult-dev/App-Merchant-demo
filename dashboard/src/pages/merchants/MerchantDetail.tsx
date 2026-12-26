@@ -2,20 +2,20 @@ import {
   ArrowLeftOutlined, ArrowRightOutlined, CheckOutlined, CloseOutlined, InfoCircleOutlined, MessageOutlined, StopOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Flex, Form, Input, List, Modal, Row, Space, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Descriptions, Flex, Form, Input, Modal, Row, Space, Typography } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../../api/client";
-import { market, merchants } from "../../api/endpoints";
-import { OfferStatusTag, OfferTypeTag, PricePill } from "../../ui/market";
+import { merchants } from "../../api/endpoints";
 import type { Lang } from "../../i18n";
-import { ago, localMobile, when } from "../../lib/format";
+import { localMobile, when } from "../../lib/format";
 import { colors } from "../../theme";
 import { ErrorState, errorText } from "../../ui/ErrorState";
 import { ProtectedImage } from "../../ui/ProtectedImage";
 import { StatusTag } from "../../ui/StatusTag";
+import { MerchantOffers } from "./MerchantOffers";
 
 type Action = "approve" | "reject" | "suspend" | "reinstate";
 
@@ -45,6 +45,9 @@ export function MerchantDetail() {
     onSuccess: (res, { action }) => {
       qc.setQueryData(["merchant", id], { merchant: res.merchant });
       qc.invalidateQueries({ queryKey: ["merchants"] });
+      // The room and offers show each sender's status.
+      qc.invalidateQueries({ queryKey: ["room"] });
+      qc.invalidateQueries({ queryKey: ["offers"] });
       const key = action === "approve" ? "approved" : action === "reject" ? "rejected" : action === "suspend" ? "suspended" : "reinstated";
       message.success(t(`merchant.done.${key}`));
       setReasonFor(null);
@@ -187,8 +190,7 @@ export function MerchantDetail() {
             ) : null}
           </Card>
         </Col>
-        {/* What he does in the market: his latest offers, and the way to all of them. Only for an
-            approved merchant; the others cannot post. */}
+        {/* Only approved (or since suspended) merchants can have offers. */}
         {m.status === "approved" || m.status === "suspended" ? (
           <Col xs={24}>
             <MerchantOffers merchantId={m.id} />
@@ -218,36 +220,5 @@ export function MerchantDetail() {
         </Form>
       </Modal>
     </>
-  );
-}
-
-function MerchantOffers({ merchantId }: { merchantId: string }) {
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language as Lang;
-  const nav = useNavigate();
-  const Arrow = lang === "ar" ? ArrowLeftOutlined : ArrowRightOutlined;
-  const q = useQuery({ queryKey: ["offers", "merchant", merchantId], queryFn: () => market.posts({ status: "all", merchant: merchantId, page: 1, limit: 5 }) });
-  return (
-    <Card
-      title={<>{t("dash.merchantOffers")} {q.data ? <Typography.Text type="secondary" style={{ fontWeight: 400 }}>({q.data.total})</Typography.Text> : null}</>}
-      extra={q.data?.total ? <Button type="link" onClick={() => nav(`/offers?status=all&merchant=${merchantId}`)}>{t("dash.seeOffers")} <Arrow /></Button> : null}
-    >
-      <List
-        loading={q.isLoading}
-        dataSource={q.data?.posts ?? []}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("dash.noMerchantOffers")} /> }}
-        renderItem={(p) => (
-          <List.Item extra={<OfferStatusTag post={p} />}>
-            <Flex align="center" gap={10} wrap>
-              <OfferTypeTag type={p.type} />
-              <Typography.Text strong dir="ltr">{p.brand} {p.model}</Typography.Text>
-              <Typography.Text type="secondary">{[p.storage, p.quantity > 1 ? `×${p.quantity}` : null].filter(Boolean).join(" ")}</Typography.Text>
-              <PricePill value={p.price} muted={p.status !== "open"} />
-              <Typography.Text type="secondary" style={{ fontSize: 13 }}>{ago(p.createdAt, lang)}</Typography.Text>
-            </Flex>
-          </List.Item>
-        )}
-      />
-    </Card>
   );
 }

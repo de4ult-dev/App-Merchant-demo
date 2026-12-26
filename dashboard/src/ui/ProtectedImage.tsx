@@ -1,9 +1,8 @@
 import { FileImageOutlined } from "@ant-design/icons";
 import { Flex, Image, Skeleton, Typography } from "antd";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { fetchFile } from "../api/client";
+import { useProtectedFile } from "../lib/useProtectedFile";
 import { colors } from "../theme";
 
 /**
@@ -12,25 +11,7 @@ import { colors } from "../theme";
  */
 export function ProtectedImage({ url, height = 220, alt }: { url: string | null; height?: number; alt: string }) {
   const { t } = useTranslation();
-  const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (!url) return;
-    let alive = true;
-    let objectUrl: string | null = null;
-    fetchFile(url).then(
-      (blob) => {
-        objectUrl = URL.createObjectURL(blob);
-        if (alive) setSrc(objectUrl);
-      },
-      () => alive && setFailed(true),
-    );
-    return () => {
-      alive = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [url]);
+  const { src, failed } = useProtectedFile(url);
 
   const box = { height, borderRadius: 10, background: colors.sunken, border: `1px dashed ${colors.border}` };
   if (!url || failed) {

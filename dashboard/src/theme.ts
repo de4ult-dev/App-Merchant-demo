@@ -1,10 +1,6 @@
 import type { ThemeConfig } from "antd";
 
-/**
- * Souq Mobile's V2 tokens (app/src/theme/v2.ts), mapped onto Ant Design, so the dashboard reads as
- * the same product as the app: navy and amber, amber only for money, flat cards at 16, inputs at
- * 12, buttons and chips as pills.
- */
+/** The app's design tokens (app/src/theme/v2.ts) mapped onto Ant Design. Amber is for money only. */
 export const colors = {
   page: "#f5f7fa",
   surface: "#ffffff",
@@ -28,15 +24,13 @@ export const colors = {
   dangerSoft: "#fdecea",
   focus: "#1f5fbf",
   /** A fall in price, as the app shows it. */
-  downSoft: "#e3f4f1",
   downInk: "#0f766e",
-  /** The room's bubbles, as the app's chat frame draws them. */
+  /** Room bubble colours, matching the app. */
   bubbleIn: "#e3ebf8",
   saleSoft: "#dff2e6",
   saleInk: "#1f7a43",
   wantedSoft: "#e6e9f7",
   wantedInk: "#4a4f9c",
-  badgeInk: "#7fe0d3",
 };
 
 export const theme: ThemeConfig = {

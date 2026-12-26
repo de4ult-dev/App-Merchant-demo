@@ -11,12 +11,13 @@ import { useNavigate } from "react-router";
 import { market, merchants, stats, support } from "../api/endpoints";
 import type { Lang } from "../i18n";
 import { ago, localMobile } from "../lib/format";
+import { clickable } from "../lib/clickable";
 import { useAuth } from "../state/auth";
 import { colors } from "../theme";
 import { PageHeader } from "../ui/PageHeader";
 import { StatusTag } from "../ui/StatusTag";
 
-/** Screen 11 · Home: what's waiting for this admin today, how the market is moving, and a way into each area. */
+/** Home: pending work for this admin, today's market activity, and shortcuts. */
 export function Home() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
@@ -41,10 +42,10 @@ export function Home() {
   // The first question the page answers: is anything waiting on this admin. Only what they can act
   // on, each one a way straight to where it's done.
   const needs = [
-    reviews && (m?.under_review ?? 0) > 0 && { key: "reviews", text: t("dash.pendingReviews", { count: m!.under_review }), to: "/merchants?status=under_review", icon: <ClockCircleOutlined /> },
-    reviews && awaiting > 0 && { key: "support", text: t("dash.awaitingSupport", { count: awaiting }), to: "/support", icon: <MessageOutlined /> },
-    p && p.unpricedModels > 0 && { key: "unpriced", text: t("dash.unpriced", { count: p.unpricedModels }), to: "/pricing?unpriced=1", icon: <DollarOutlined /> },
-    p && p.updatedToday === 0 && { key: "today", text: t("dash.noPricesToday"), to: "/pricing", icon: <DollarOutlined /> },
+    reviews && (m?.under_review ?? 0) > 0 && { key: "reviews", text: t("home.pendingReviews", { count: m!.under_review }), to: "/merchants?status=under_review", icon: <ClockCircleOutlined /> },
+    reviews && awaiting > 0 && { key: "support", text: t("home.awaitingSupport", { count: awaiting }), to: "/support", icon: <MessageOutlined /> },
+    p && p.unpricedModels > 0 && { key: "unpriced", text: t("home.unpriced", { count: p.unpricedModels }), to: "/pricing?unpriced=1", icon: <DollarOutlined /> },
+    p && p.updatedToday === 0 && { key: "today", text: t("home.noPricesToday"), to: "/pricing", icon: <DollarOutlined /> },
   ].filter(Boolean) as { key: string; text: string; to: string; icon: ReactNode }[];
 
   const shortcuts = [
@@ -62,7 +63,7 @@ export function Home() {
         styles={{ body: { padding: "14px 18px" } }}
       >
         <Typography.Text strong style={{ display: "block", marginBottom: needs.length ? 8 : 0 }}>
-          {needs.length ? t("dash.needs") : <><CheckCircleFilled style={{ color: colors.success }} /> {t("dash.needsNone")}</>}
+          {needs.length ? t("home.needs") : <><CheckCircleFilled style={{ color: colors.success }} /> {t("home.needsNone")}</>}
         </Typography.Text>
         {needs.length ? (
           <Flex gap={10} wrap>
@@ -75,9 +76,9 @@ export function Home() {
         ) : null}
         {p ? (
           <Typography.Text type="secondary" style={{ display: "block", marginTop: 8, fontSize: 13 }}>
-            {p.updatedToday > 0 ? t("dash.pricesToday", { count: p.updatedToday }) : null}
+            {p.updatedToday > 0 ? t("home.pricesToday", { count: p.updatedToday }) : null}
             {p.updatedToday > 0 && p.lastUpdatedAt ? " · " : null}
-            {p.lastUpdatedAt ? t("dash.pricesLast", { t: ago(p.lastUpdatedAt, lang) }) : null}
+            {p.lastUpdatedAt ? t("home.pricesLast", { t: ago(p.lastUpdatedAt, lang) }) : null}
           </Typography.Text>
         ) : null}
       </Card>
@@ -104,7 +105,7 @@ export function Home() {
       </Row>
       ) : null}
 
-      <Typography.Title level={5} style={{ marginTop: 24 }}>{t("dash.today")}</Typography.Title>
+      <Typography.Title level={5} style={{ marginTop: 24 }}>{t("home.today")}</Typography.Title>
       <Row gutter={[16, 16]}>
         {r ? (
           <>
@@ -127,7 +128,7 @@ export function Home() {
                 dataSource={latest.data?.merchants ?? []}
                 locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("home.noPending")} /> }}
                 renderItem={(x) => (
-                  <List.Item style={{ cursor: "pointer" }} onClick={() => nav(`/merchants/${x.id}`)} extra={<StatusTag status={x.status} />}>
+                  <List.Item style={{ cursor: "pointer" }} {...clickable(() => nav(`/merchants/${x.id}`))} extra={<StatusTag status={x.status} />}>
                     <List.Item.Meta
                       title={x.displayName}
                       description={
@@ -148,13 +149,13 @@ export function Home() {
         ) : null}
         {reviews ? (
           <Col xs={24} xl={12}>
-            <Card style={{ height: "100%" }} title={t("dash.latestRoom")} extra={<Button type="link" onClick={() => nav("/room")}>{t("dash.seeRoom")} <Arrow /></Button>}>
+            <Card style={{ height: "100%" }} title={t("home.latestRoom")} extra={<Button type="link" onClick={() => nav("/room")}>{t("home.seeRoom")} <Arrow /></Button>}>
               <List
                 loading={room.isLoading}
                 dataSource={[...(room.data?.messages ?? [])].reverse()}
-                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("dash.roomQuiet")} /> }}
+                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("home.roomQuiet")} /> }}
                 renderItem={(x) => (
-                  <List.Item style={{ cursor: "pointer" }} onClick={() => nav("/room")}>
+                  <List.Item style={{ cursor: "pointer" }} {...clickable(() => nav("/room"))}>
                     <List.Item.Meta
                       title={<span><bdi>{x.sender?.shopName || x.sender?.name || "—"}</bdi> <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{ago(x.createdAt, lang)}</Typography.Text></span>}
                       description={
@@ -191,7 +192,7 @@ function Stat({ icon, label, value, note, onClick, highlight, small }: { icon: R
   return (
     <Card
       hoverable={!!onClick}
-      onClick={onClick}
+      {...clickable(onClick)}
       style={{ background: highlight ? colors.primary : colors.surface, borderColor: highlight ? colors.primary : colors.border, height: "100%" }}
       styles={{ body: { padding: small ? 16 : 20 } }}
     >

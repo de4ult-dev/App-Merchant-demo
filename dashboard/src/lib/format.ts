@@ -36,3 +36,6 @@ export function toLatin(s: string) {
 
 /** Left-to-right isolate, for numbers and Latin names inside Arabic text. */
 export const ltr = (s: string) => `\u2066${s}\u2069`;
+
+/** Whole pounds with Latin digits and thousands separators. */
+export const money = (n: number) => n.toLocaleString("en-US");

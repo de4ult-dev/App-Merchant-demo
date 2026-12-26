@@ -1,7 +1,7 @@
 import { CheckCircleFilled, ExclamationCircleFilled, SearchOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Card, Flex, Grid, Input, Segmented, Select, Space, Table, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -9,6 +9,7 @@ import { merchants } from "../../api/endpoints";
 import type { Merchant, MerchantStatus } from "../../api/types";
 import type { Lang } from "../../i18n";
 import { ago, localMobile, when } from "../../lib/format";
+import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import { colors } from "../../theme";
 import { ErrorState } from "../../ui/ErrorState";
 import { PageHeader } from "../../ui/PageHeader";
@@ -26,18 +27,10 @@ export function MerchantsList() {
   const status = (FILTERS.includes(params.get("status") as Filter) ? params.get("status") : "under_review") as Filter;
   const screens = Grid.useBreakpoint();
   const narrow = !screens.md;
-  const [search, setSearch] = useState("");
-  const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
+  const { search, setSearch, term } = useDebouncedSearch(() => setPage(1));
 
   // Search on the server (name, area, registry number, mobile), a moment after typing stops.
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setTerm(search.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(id);
-  }, [search]);
 
   const q = useQuery({
     queryKey: ["merchants", "list", status, term, page, PAGE],

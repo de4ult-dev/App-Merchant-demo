@@ -1,7 +1,7 @@
 import { ArrowLeftOutlined, ArrowRightOutlined, InfoCircleOutlined, ShopOutlined, SyncOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, Card, Col, Empty, Flex, List, Row, Spin, Tooltip, Typography } from "antd";
-import { useMemo, useState } from "react";
+import { Alert, App, Button, Card, Col, Empty, Flex, Row, Spin, Tooltip, Typography } from "antd";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
@@ -10,7 +10,7 @@ import type { RoomMessage } from "../../api/types";
 import type { Lang } from "../../i18n";
 import { ago, toLatin, when } from "../../lib/format";
 import { colors } from "../../theme";
-import { ErrorState } from "../../ui/ErrorState";
+import { ErrorState, errorText } from "../../ui/ErrorState";
 import { AuthAudio, OfferTypeTag, PricePill } from "../../ui/market";
 import { PageHeader } from "../../ui/PageHeader";
 import { ProtectedImage } from "../../ui/ProtectedImage";
@@ -18,14 +18,13 @@ import { StatusTag } from "../../ui/StatusTag";
 
 const PAGE = 40;
 
-/** A colour per sender, the way the app tells voices apart in the room. */
+/** One colour per sender, as in the app. */
 const VOICES = ["#a04a12", "#1f5fbf", "#0b6e66", "#7a3fa0", "#b42318", "#4a4f9c", "#8a5a00"];
 const voiceOf = (id: string) => VOICES[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % VOICES.length];
 
 /**
- * The room as admins read it: the same timeline the merchants see, oldest at the top, refreshing
- * by itself. Read only (the team decided the room has no moderator delete); every sender's name
- * opens their merchant page, where an account can be suspended.
+ * Read-only view of the merchants' room, oldest first, refreshing on its own. Sender names link to
+ * the merchant page, where an account can be suspended.
  */
 export function Room() {
   const { t, i18n } = useTranslation();
@@ -33,19 +32,20 @@ export function Room() {
   const nav = useNavigate();
   const Arrow = lang === "ar" ? ArrowLeftOutlined : ArrowRightOutlined;
 
-  // The latest page refreshes; older pages, once loaded, stay as they were read.
+  const { message } = App.useApp();
+  // The latest page refreshes; every message seen so far is kept, so loading older pages
+  // never leaves a gap between them and the live page.
   const latest = useQuery({ queryKey: ["room", "latest"], queryFn: () => market.room({ limit: PAGE }), refetchInterval: 20_000 });
-  const [older, setOlder] = useState<RoomMessage[]>([]);
+  const [archive, setArchive] = useState<RoomMessage[]>([]);
   const [olderMore, setOlderMore] = useState<boolean | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const s = useQuery({ queryKey: ["stats"], queryFn: stats.get, refetchInterval: 60_000 });
   const offers = useQuery({ queryKey: ["offers", "room-side"], queryFn: () => market.posts({ status: "open", page: 1, limit: 6 }), refetchInterval: 60_000 });
 
-  const messages = useMemo(() => {
-    const seen = new Set<string>();
-    return [...older, ...(latest.data?.messages ?? [])].filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)));
-  }, [older, latest.data]);
+  const messages = useMemo(() => mergeById([...archive, ...(latest.data?.messages ?? [])]), [archive, latest.data]);
   const hasMore = olderMore ?? latest.data?.hasMore ?? false;
+  // "Today" as of the last refresh, so the day labels stay pure.
+  const todayIso = new Date(latest.dataUpdatedAt || 0).toISOString();
 
   const loadOlder = async () => {
     const first = messages[0];
@@ -53,12 +53,23 @@ export function Room() {
     setLoadingOlder(true);
     try {
       const page = await market.room({ limit: PAGE, before: first.id });
-      setOlder((cur) => [...page.messages, ...cur]);
+      setArchive((cur) => [...page.messages, ...cur, ...(latest.data?.messages ?? [])]);
       setOlderMore(page.hasMore);
+    } catch (e) {
+      message.error(errorText(e, t));
     } finally {
       setLoadingOlder(false);
     }
   };
+
+  // Start at the newest message, once the first page is in.
+  const timeline = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(false);
+  useLayoutEffect(() => {
+    if (scrolled.current || !messages.length || !timeline.current) return;
+    timeline.current.scrollTop = timeline.current.scrollHeight;
+    scrolled.current = true;
+  }, [messages.length]);
 
   if (latest.isError) return <ErrorState error={latest.error} onRetry={() => latest.refetch()} />;
   const room = s.data?.room;
@@ -78,7 +89,7 @@ export function Room() {
       <Row gutter={[20, 20]}>
         <Col xs={24} xl={16}>
           <Card styles={{ body: { padding: 0 } }} style={{ overflow: "hidden" }}>
-            <div style={{ background: colors.sunken, padding: "16px 16px 20px", minHeight: 420, maxHeight: "calc(100vh - 220px)", overflowY: "auto" }}>
+            <div ref={timeline} style={{ background: colors.sunken, padding: "16px 16px 20px", minHeight: 420, maxHeight: "calc(100vh - 220px)", overflowY: "auto" }}>
               {hasMore ? (
                 <Flex justify="center" style={{ marginBottom: 12 }}>
                   <Button size="small" loading={loadingOlder} onClick={loadOlder}>{t("room.older")}</Button>
@@ -95,7 +106,7 @@ export function Room() {
                     const newDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
                     return (
                       <div key={m.id}>
-                        {newDay ? <DayDivider iso={m.createdAt} lang={lang} /> : null}
+                        {newDay ? <DayDivider iso={m.createdAt} todayIso={todayIso} lang={lang} /> : null}
                         <Bubble m={m} lang={lang} onMerchant={(id) => nav(`/merchants/${id}`)} />
                       </div>
                     );
@@ -119,31 +130,32 @@ export function Room() {
                 </Typography.Text>
               ) : null}
             </Card>
-            <Alert type="info" showIcon icon={<InfoCircleOutlined />} message={t("room.readOnly")} />
+            <Alert type="info" showIcon icon={<InfoCircleOutlined />} title={t("room.readOnly")} />
             <Card
-              title={t("dash.seeOffers")}
-              extra={<Button type="link" onClick={() => nav("/offers")}>{t("dash.go")} <Arrow /></Button>}
+              title={t("home.seeOffers")}
+              extra={<Button type="link" onClick={() => nav("/offers")}>{t("home.go")} <Arrow /></Button>}
               styles={{ body: { padding: "4px 16px" } }}
             >
-              <List
-                loading={offers.isLoading}
-                dataSource={offers.data?.posts ?? []}
-                locale={{ emptyText: t("offers.none") }}
-                renderItem={(p) => (
-                  <List.Item style={{ paddingInline: 0 }}>
-                    <Flex justify="space-between" align="center" gap={8} style={{ width: "100%" }}>
-                      <div style={{ minWidth: 0 }}>
-                        <Flex align="center" gap={6}>
-                          <OfferTypeTag type={p.type} />
-                          <Typography.Text strong ellipsis dir="ltr" style={{ maxWidth: 180 }}>{p.brand} {p.model}</Typography.Text>
-                        </Flex>
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>{p.seller?.displayName ?? "—"} · {ago(p.createdAt, lang)}</Typography.Text>
-                      </div>
-                      <PricePill value={p.price} />
-                    </Flex>
-                  </List.Item>
-                )}
-              />
+              {offers.isLoading ? (
+                <Flex justify="center" style={{ padding: 16 }}><Spin size="small" /></Flex>
+              ) : offers.isError ? (
+                <Typography.Text type="secondary" style={{ display: "block", padding: "12px 0" }}>{t("common.error")}</Typography.Text>
+              ) : !offers.data?.posts.length ? (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("offers.none")} />
+              ) : (
+                offers.data.posts.map((p, i) => (
+                  <Flex key={p.id} justify="space-between" align="center" gap={8} style={{ padding: "12px 0", borderTop: i ? `1px solid ${colors.border}` : undefined }}>
+                    <div style={{ minWidth: 0 }}>
+                      <Flex align="center" gap={6}>
+                        <OfferTypeTag type={p.type} />
+                        <Typography.Text strong ellipsis dir="ltr" style={{ maxWidth: 180 }}>{p.brand} {p.model}</Typography.Text>
+                      </Flex>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>{p.seller?.displayName ?? "—"} · {ago(p.createdAt, lang)}</Typography.Text>
+                    </div>
+                    <PricePill value={p.price} />
+                  </Flex>
+                ))
+              )}
             </Card>
           </Flex>
         </Col>
@@ -168,7 +180,7 @@ function Bubble({ m, lang, onMerchant }: { m: RoomMessage; lang: Lang; onMerchan
         ) : (
           <Typography.Text strong style={{ color: colors.inkMuted }}>{who}</Typography.Text>
         )}
-        {/* Anyone who is no longer approved still shows in the room's history: say so. */}
+        {/* Senders who are no longer approved keep their history; flag them. */}
         {m.sender?.status && m.sender.status !== "approved" ? <StatusTag status={m.sender.status} /> : null}
       </Flex>
       {m.replyTo ? (
@@ -202,11 +214,12 @@ function Bubble({ m, lang, onMerchant }: { m: RoomMessage; lang: Lang; onMerchan
   );
 }
 
-function DayDivider({ iso, lang }: { iso: string; lang: Lang }) {
+function DayDivider({ iso, todayIso, lang }: { iso: string; todayIso: string; lang: Lang }) {
   const { t } = useTranslation();
   const d = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date(Date.now() - 86_400_000);
+  const today = new Date(todayIso);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
   const label =
     d.toDateString() === today.toDateString()
       ? t("common.today")
@@ -227,4 +240,10 @@ function Mini({ label, value }: { label: string; value?: number }) {
       <div className="num" style={{ fontSize: 24, fontWeight: 700, lineHeight: "32px" }}>{value ?? "—"}</div>
     </div>
   );
+}
+
+/** Unique by id, oldest first. */
+function mergeById(list: RoomMessage[]) {
+  const byId = new Map(list.map((m) => [m.id, m]));
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }

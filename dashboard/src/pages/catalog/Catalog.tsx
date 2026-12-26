@@ -9,6 +9,7 @@ import { catalog } from "../../api/endpoints";
 import type { PhoneModel, PhoneModelInput } from "../../api/types";
 import type { Lang } from "../../i18n";
 import { ago, when } from "../../lib/format";
+import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import { colors } from "../../theme";
 import { ErrorState, errorText } from "../../ui/ErrorState";
 import { PageHeader } from "../../ui/PageHeader";
@@ -26,19 +27,11 @@ export function Catalog() {
   const lang = i18n.language as Lang;
   const qc = useQueryClient();
   const { message, modal } = App.useApp();
-  const [search, setSearch] = useState("");
-  const [term, setTerm] = useState("");
   const [brand, setBrand] = useState<string | undefined>();
   const [page, setPage] = useState(1);
+  const { search, setSearch, term } = useDebouncedSearch(() => setPage(1));
   const [editing, setEditing] = useState<PhoneModel | "new" | null>(null);
 
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setTerm(search.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(id);
-  }, [search]);
 
   const brands = useQuery({ queryKey: ["catalog", "brands"], queryFn: catalog.brands, staleTime: 5 * 60_000 });
   const q = useQuery({

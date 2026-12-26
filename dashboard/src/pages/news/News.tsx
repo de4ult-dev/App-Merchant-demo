@@ -175,6 +175,12 @@ function Editor({ item, onClose }: { item: Announcement | "new" | null; onClose:
   const [form] = Form.useForm<Values>();
   const existing = item && item !== "new" ? item : null;
   const [coverKey, setCoverKey] = useState<string | null>(null);
+  // Reset the cover when the editor opens for another item.
+  const [openedFor, setOpenedFor] = useState(item);
+  if (openedFor !== item) {
+    setOpenedFor(item);
+    setCoverKey(existing?.coverKey ?? null);
+  }
   const [uploading, setUploading] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
   const watched = Form.useWatch([], form) as Values | undefined;
@@ -188,7 +194,6 @@ function Editor({ item, onClose }: { item: Announcement | "new" | null; onClose:
       audience: existing?.audience ?? "all",
       models: existing?.models ?? [],
     });
-    setCoverKey(existing?.coverKey ?? null);
   }, [item, existing, form]);
 
   const models = useQuery({

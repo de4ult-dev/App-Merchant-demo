@@ -17,7 +17,7 @@ import { colors } from "../theme";
 
 const SIDER_W = 276;
 
-/** The frame every page sits in: navy side menu, a slim top bar, the page in the middle. */
+/** Page shell: navy side menu, top bar, content. */
 export function Shell() {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
@@ -53,7 +53,6 @@ export function Shell() {
       ? [
           { key: "/merchants", icon: <ShopOutlined />, label: row(t("nav.merchants"), pending.data?.total) },
           { key: "/support", icon: <MessageOutlined />, label: row(t("nav.support"), awaiting) },
-          // The market the app is built around: the room and the offers posted in it.
           {
             type: "group" as const,
             label: <span style={{ color: colors.onPrimaryMuted, fontSize: 12, opacity: 0.8 }}>{t("nav.marketSection")}</span>,

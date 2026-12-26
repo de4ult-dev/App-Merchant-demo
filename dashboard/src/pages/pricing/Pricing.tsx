@@ -1,14 +1,15 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Drawer, Empty, Flex, Input, InputNumber, Select, Space, Switch, Table, Timeline, Tooltip, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 
 import { catalog, pricing } from "../../api/endpoints";
 import type { MarketReference, PhoneModel, PlatformPrice } from "../../api/types";
 import type { Lang } from "../../i18n";
-import { ago, localMobile, when } from "../../lib/format";
+import { ago, localMobile, money, when } from "../../lib/format";
+import { useDebouncedSearch } from "../../lib/useDebouncedSearch";
 import { colors } from "../../theme";
 import { ErrorState, errorText } from "../../ui/ErrorState";
 import { PageHeader } from "../../ui/PageHeader";
@@ -16,29 +17,20 @@ import { PageHeader } from "../../ui/PageHeader";
 const PAGE = 20;
 type StorageMarket = { storageGb: number; lowest: number | null; highest: number | null; distributors: number };
 type Row = { phoneModel: PhoneModel; prices: PlatformPrice[]; market: MarketReference | null; storageMarket?: StorageMarket[] };
-const money = (n: number) => n.toLocaleString("en-US");
 const isModelLevel = (p: PlatformPrice) => p.colour === null && p.storageGb === null;
 const variantLabel = (p: { colour: string | null; storageGb: number | null }) => [p.storageGb ? `${p.storageGb}GB` : null, p.colour].filter(Boolean).join(" · ");
 
 /** Pricing: the platform's price per model (and per colour/storage variant), entered by admins with the prices permission. */
 export function Pricing() {
   const { t } = useTranslation();
-  const [search, setSearch] = useState("");
-  const [term, setTerm] = useState("");
   const [brand, setBrand] = useState<string | undefined>();
   const [page, setPage] = useState(1);
-  // The home page's «لسه ملوش سعر» opens this list already filtered.
+  const { search, setSearch, term } = useDebouncedSearch(() => setPage(1));
+  // ?unpriced=1 comes from the home page.
   const [params] = useSearchParams();
   const [unpriced, setUnpriced] = useState(params.get("unpriced") === "1");
   const [historyFor, setHistoryFor] = useState<PhoneModel | null>(null);
 
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setTerm(search.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(id);
-  }, [search]);
 
   const brands = useQuery({ queryKey: ["catalog", "brands"], queryFn: catalog.brands, staleTime: 5 * 60_000 });
   const q = useQuery({
@@ -184,10 +176,16 @@ function MarketCell({ market }: { market: MarketReference | null }) {
 }
 
 /**
- * The row's last change: the model price or any version's, whichever moved last. A model priced
- * only by version used to show «—» here and «لسه ملوش سعر» in the box while merchants already saw
- * its price in the app.
+ * An editable copy of a saved value that resets whenever the saved value changes.
  */
+function useDraft(saved: number | null) {
+  const [draft, setDraft] = useState({ saved, value: saved });
+  if (draft.saved !== saved) setDraft({ saved, value: saved });
+  const setValue = (value: number | null) => setDraft((d) => ({ ...d, value }));
+  return [draft.saved === saved ? draft.value : saved, setValue] as const;
+}
+
+/** The most recent change across the model price and its variants. */
 function latestOf(prices: PlatformPrice[]): PlatformPrice | undefined {
   return [...prices].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0];
 }
@@ -195,9 +193,8 @@ function latestOf(prices: PlatformPrice[]): PlatformPrice | undefined {
 function PriceCell({ row }: { row: Row }) {
   const { t } = useTranslation();
   const current = row.prices.find(isModelLevel);
-  const [value, setValue] = useState<number | null>(current?.sellingPrice ?? null);
+  const [value, setValue] = useDraft(current?.sellingPrice ?? null);
   const { save, pending } = useSavePrice(row.phoneModel.id);
-  useEffect(() => setValue(current?.sellingPrice ?? null), [current?.sellingPrice]);
   const dirty = value !== null && value !== (current?.sellingPrice ?? null);
   const variants = row.prices.filter((p) => !isModelLevel(p));
   // What merchants see on the prices tab: the cheapest of the model price and every version's.
@@ -211,8 +208,8 @@ function PriceCell({ row }: { row: Row }) {
           value={value}
           min={1}
           step={50}
-          placeholder={!current && variants.length ? t("pricing2.from", { p: money(headline!) }) : t("pricing.noPrice")}
-          formatter={(v) => (v ? Number(v).toLocaleString("en-US") : "")}
+          placeholder={!current && variants.length ? t("pricing.from", { p: money(headline!) }) : t("pricing.noPrice")}
+          formatter={(v) => (v ? money(Number(v)) : "")}
           parser={(v) => Number(String(v ?? "").replace(/[^\d.]/g, ""))}
           onChange={(v) => setValue(v)}
           onPressEnter={() => dirty && value && save({ sellingPrice: value }, current?.sellingPrice)}
@@ -225,10 +222,10 @@ function PriceCell({ row }: { row: Row }) {
         </Button>
       </Space.Compact>
       {variants.length ? (
-        <Tooltip title={t("pricing2.fromHint")}>
+        <Tooltip title={t("pricing.fromHint")}>
           <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
             <span style={{ background: colors.accentSoft, color: colors.onAccent, borderRadius: 999, padding: "0 8px", fontWeight: 600 }} className="num">
-              {t("pricing2.from", { p: money(headline!) })}
+              {t("pricing.from", { p: money(headline!) })}
             </span>{" "}
             + {variants.length} {t("pricing.variants")}
           </Typography.Text>
@@ -354,7 +351,7 @@ function Variants({ row }: { row: Row }) {
           min={1}
           step={50}
           placeholder={existing ? money(existing.sellingPrice) : t("pricing.price")}
-          formatter={(v) => (v ? Number(v).toLocaleString("en-US") : "")}
+          formatter={(v) => (v ? money(Number(v)) : "")}
           parser={(v) => Number(String(v ?? "").replace(/[^\d.]/g, ""))}
           onChange={(v) => setPrice(v)}
           style={{ width: 160, direction: "ltr" }}
@@ -385,8 +382,7 @@ function StorageLine({ storageGb, current, market, pending, onSave }: {
   onSave: (value: number) => void;
 }) {
   const { t } = useTranslation();
-  const [value, setValue] = useState<number | null>(current?.sellingPrice ?? null);
-  useEffect(() => setValue(current?.sellingPrice ?? null), [current?.sellingPrice]);
+  const [value, setValue] = useDraft(current?.sellingPrice ?? null);
   const dirty = value !== null && value !== (current?.sellingPrice ?? null);
   const range = market && market.lowest !== null
     ? market.highest !== null && market.highest !== market.lowest
@@ -403,7 +399,7 @@ function StorageLine({ storageGb, current, market, pending, onSave }: {
           min={1}
           step={50}
           placeholder={t("pricing.noPrice")}
-          formatter={(v) => (v ? Number(v).toLocaleString("en-US") : "")}
+          formatter={(v) => (v ? money(Number(v)) : "")}
           parser={(v) => Number(String(v ?? "").replace(/[^\d.]/g, ""))}
           onChange={(v) => setValue(v)}
           onPressEnter={() => dirty && value && onSave(value)}
