@@ -406,6 +406,11 @@ export default function ChatScreen() {
 
   // Tapping a quote goes to the message it answers, and flashes it so the eye finds it.
   const kbLift = useKeyboardLift();
+  // With the keys up, the composer's own home-indicator padding would sit between the box and the
+  // keyboard as a white strip. A negative offset tucks that padding under the keyboard, leaving 8
+  // points, inside the same KeyboardAvoidingView animation: no second layout change to fight it.
+  const kbInsets = useSafeAreaInsets();
+  const kbOffset = Platform.OS === "ios" ? -Math.max(kbInsets.bottom - 8, 0) : 0;
   const listRef = useRef<FlatList<Row>>(null);
   // The list is inverted, so the newest message is offset 0: when the keyboard opens the timeline
   // goes back down to it instead of sitting behind the composer.
@@ -440,7 +445,7 @@ export default function ChatScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: v2.color.sunken , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: v2.color.sunken , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={kbOffset}>
       <View style={{ backgroundColor: v2.color.card, paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: v2.color.border }}>
         <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60 }}>
           {(rtl

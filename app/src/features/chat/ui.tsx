@@ -501,24 +501,6 @@ export function Composer({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  // With the keyboard up the home indicator is under the keyboard, so its inset is not ours to keep:
-  // keeping it left a strip of empty white between the box and the keys on iPhone.
-  const [kbUp, setKbUp] = useState(false);
-  useEffect(() => {
-    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    // The layout change rides on the keyboard's own animation: same duration, same curve. The
-    // native side then grows the box and squeezes «نزّل عرض» frame by frame with the keys, instead
-    // of a JS animation racing the keyboard and dropping frames.
-    const follow = (e: { duration?: number; easing?: string }) => {
-      if (Platform.OS === "web") return;
-      const type = (e.easing && (LayoutAnimation.Types as Record<string, string>)[e.easing]) || LayoutAnimation.Types.keyboard;
-      LayoutAnimation.configureNext({ duration: e.duration || 250, update: { type: type as never } });
-    };
-    const a = Keyboard.addListener(showEvt, (e) => { follow(e); setKbUp(true); });
-    const b = Keyboard.addListener(hideEvt, (e) => { follow(e); setKbUp(false); });
-    return () => { a.remove(); b.remove(); };
-  }, []);
   const rtl = useIsRTL();
   const [text, setText] = useState("");
   /** The small emoji row behind the smile in the composer. */
@@ -631,11 +613,16 @@ export function Composer({
   ) : null;
   // The way to post an offer is its own amber button, as the frame draws it, so «+» holds only
   // what goes into a message (a photo, the camera, a phone from the catalog).
-  // While he writes the button folds away and the box takes its place; when the keyboard goes it
-  // comes back. On the phone the keyboard events drive it through LayoutAnimation (above); the web
-  // has no keyboard events, so focus does it there.
+  // While he writes the button folds away and the box takes its place; it comes back when the box
+  // lets go (the keyboard closing blurs it). Focus drives it, not the keyboard events: the screen's
+  // KeyboardAvoidingView already animates on those, and a second layout change on the same events
+  // fought it and made the box trail the keys. Focus comes first, on the tap, as its own animation.
   const [focused, setFocused] = useState(false);
-  const writing = kbUp || (Platform.OS === "web" && focused);
+  const writing = focused;
+  const fold = (next: boolean) => {
+    if (Platform.OS !== "web") LayoutAnimation.configureNext(LayoutAnimation.create(240, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.scaleX));
+    setFocused(next);
+  };
   const offerBtn = onOffer ? (
     <View
       pointerEvents={writing ? "none" : "auto"}
@@ -689,7 +676,7 @@ export function Composer({
     </Modal>
   );
   return (
-    <View style={{ backgroundColor: variant === "room" ? v2.color.card : v2.color.sunken, paddingBottom: kbUp ? 8 : Math.max(insets.bottom, 8), paddingTop: 6 }}>
+    <View style={{ backgroundColor: variant === "room" ? v2.color.card : v2.color.sunken, paddingBottom: Math.max(insets.bottom, 8), paddingTop: 6 }}>
       {above}
       {attachment ? (
         <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 8, marginBottom: 6, padding: 6, backgroundColor: v2.color.card, borderRadius: v2.radius.input, gap: 8 }}>
@@ -760,8 +747,8 @@ export function Composer({
             }}
             placeholder={placeholder}
             placeholderTextColor={v2.color.subtle}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
+            onFocus={() => fold(true)}
+            onBlur={() => fold(false)}
             multiline
             style={[
               // One line box for both languages, and padding that centres it in the 44-point pill:

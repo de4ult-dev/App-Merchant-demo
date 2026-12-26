@@ -312,6 +312,11 @@ function Room() {
   const canGoBack = () => router.canGoBack();
   // Tapping a quote in the room goes to the message it answers, and flashes it.
   const kbLift = useKeyboardLift();
+  // With the keys up, the composer's own home-indicator padding would sit between the box and the
+  // keyboard as a white strip. A negative offset tucks that padding under the keyboard, leaving 8
+  // points, inside the same KeyboardAvoidingView animation: no second layout change to fight it.
+  const kbInsets = useSafeAreaInsets();
+  const kbOffset = Platform.OS === "ios" ? -Math.max(kbInsets.bottom - 8, 0) : 0;
   const listRef = useRef<FlatList<Item>>(null);
   // The list is inverted, so the newest message is offset 0: when the keyboard opens the timeline
   // goes back down to it instead of sitting behind the composer.
@@ -361,7 +366,7 @@ function Room() {
     }
   }, [focusOffer, posts.data, items, jumpToMessage]);
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={kbOffset}>
       {/* RoomHeader: white, the room's name with how many merchants are in it right now, and the
           way into the offers search. The chips under it read the timeline; the frame draws no
           overflow menu, so the rules keep the entry the first-visit push gives them until he picks
