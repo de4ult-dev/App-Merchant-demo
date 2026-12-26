@@ -6,7 +6,7 @@ export default {
     loading: "بيحمّل…", empty: "مفيش حاجة هنا", error: "حصلت مشكلة", lang: "English", none: "—",
     signOut: "تسجيل الخروج", today: "النهارده", yesterday: "امبارح", copy: "انسخ", copied: "اتنسخ",
   },
-  nav: { home: "الرئيسية", merchants: "التجار", support: "رسايل الدعم", catalog: "كتالوج الموبايلات", pricing: "التسعير", news: "الأخبار", admins: "الأدمنز والصلاحيات", soon: "قريباً" },
+  nav: { marketSection: "السوق", room: "الروم", offers: "العروض", home: "الرئيسية", merchants: "التجار", support: "رسايل الدعم", catalog: "كتالوج الموبايلات", pricing: "التسعير", news: "الأخبار", admins: "الأدمنز والصلاحيات", soon: "قريباً" },
   roles: { super_admin: "مدير النظام", admin: "أدمن" },
   perms: { merchant_reviews: "مراجعة التجار والدعم", prices: "الكتالوج والأسعار", announcements: "الأخبار" },
   login: {
@@ -90,4 +90,8 @@ export default {
   },
   denied: { title: "مش من صلاحياتك", body: "الصفحة دي محتاجة صلاحية «{{perm}}». كلّم مدير النظام لو محتاجها." },
   notFound: "الصفحة دي مش موجودة",
+  room: {"title": "الروم", "sub": "اللي التجار بيقولوه لبعض في الروم، زي ما بيشوفوه في الأبلكيشن. للقراءة بس.", "readOnly": "الروم مفيهوش حذف من الأدمن، ده قرار الفريق. لو تاجر خالف القواعد، افتح صفحته من اسمه ووقّف الحساب.", "older": "رسايل أقدم", "deleted": "الرسالة اتمسحت", "voice": "رسالة صوتية", "image": "صورة", "replyTo": "رد على {{name}}", "empty": "مفيش رسايل في الروم لسه", "openMerchant": "صفحة التاجر", "notMerchant": "مش تاجر", "messages24": "رسايل آخر 24 ساعة", "active24": "تجار اتكلموا", "last": "آخر رسالة", "live": "بيتحدّث لوحده"},
+  offers: {"currency":"ج.م","title": "العروض", "sub": "كل عروض البيع والشرا اللي التجار نزّلوها في الروم.", "search": "دوّر بالموديل أو المنطقة أو الملاحظات", "all": "الكل", "open": "مفتوحة", "closed": "اتقفلت", "sale": "بيع", "wanted": "شرا", "offer": "العرض", "type": "النوع", "price": "السعر", "today": "سعر النهارده", "qty": "الكمية", "seller": "التاجر", "status": "الحالة", "posted": "اتنزل", "sold": "اتباع", "notSold": "اتقفل من غير بيع", "openNow": "مفتوح", "new": "جديد", "used": "مستعمل", "total": "{{n}} عرض", "forMerchant": "عروض {{name}}", "clearMerchant": "كل التجار", "views": "{{n}} مشاهدة", "none": "مفيش عروض بالفلتر ده"},
+  dash: {"needs": "محتاج منك دلوقتي", "needsNone": "مفيش حاجة مستنياك. كله تمام.", "pendingReviews": "{{count}} طلب مستني مراجعة", "awaitingSupport": "{{count}} رسالة دعم مستنية رد", "unpriced": "{{count}} موديل لسه ملوش سعر", "noPricesToday": "الأسعار ماتحدّثتش النهارده", "pricesToday": "اتحدّث سعر {{count}} موديل النهارده", "go": "افتح", "today": "السوق النهارده", "roomCard": "الروم", "roomQuiet": "الروم هادي، مفيش رسايل آخر 24 ساعة", "seeRoom": "افتح الروم", "seeOffers": "كل العروض", "latestRoom": "آخر الكلام في الروم", "pricesLast": "آخر تحديث للأسعار {{t}}", "merchantOffers": "عروض التاجر", "noMerchantOffers": "التاجر مانزّلش عروض لسه"},
+  pricing2: {"from": "من {{p}}", "fromHint": "أرخص نسخة. ده اللي التاجر بيشوفه في تاب الأسعار.", "variantChange": "آخر تغيير في نسخة"},
 };

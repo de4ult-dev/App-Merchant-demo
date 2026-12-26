@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Drawer, Empty, Flex, Input, InputNumber, Select, Space, Switch, Table, Timeline, Tooltip, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 
 import { catalog, pricing } from "../../api/endpoints";
 import type { MarketReference, PhoneModel, PlatformPrice } from "../../api/types";
@@ -26,7 +27,9 @@ export function Pricing() {
   const [term, setTerm] = useState("");
   const [brand, setBrand] = useState<string | undefined>();
   const [page, setPage] = useState(1);
-  const [unpriced, setUnpriced] = useState(false);
+  // The home page's «لسه ملوش سعر» opens this list already filtered.
+  const [params] = useSearchParams();
+  const [unpriced, setUnpriced] = useState(params.get("unpriced") === "1");
   const [historyFor, setHistoryFor] = useState<PhoneModel | null>(null);
 
   useEffect(() => {
@@ -105,9 +108,9 @@ export function Pricing() {
               { title: t("pricing.market"), key: "market",
                 ...centred, width: 190, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <MarketCell market={r.market} /> },
               { title: t("pricing.change"), key: "change",
-                ...centred, width: 150, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ChangeCell price={r.prices.find(isModelLevel)} /> },
+                ...centred, width: 150, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ChangeCell price={latestOf(r.prices)} /> },
               { title: t("pricing.by"), key: "by",
-                ...centred, width: 160, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ByCell price={r.prices.find(isModelLevel) ?? r.prices[0]} /> },
+                ...centred, width: 160, onHeaderCell: headerCell, onCell: bodyCell, render: (_, r) => <ByCell price={latestOf(r.prices)} /> },
               {
                 key: "history",
                 width: 60,
@@ -180,6 +183,15 @@ function MarketCell({ market }: { market: MarketReference | null }) {
   );
 }
 
+/**
+ * The row's last change: the model price or any version's, whichever moved last. A model priced
+ * only by version used to show «—» here and «لسه ملوش سعر» in the box while merchants already saw
+ * its price in the app.
+ */
+function latestOf(prices: PlatformPrice[]): PlatformPrice | undefined {
+  return [...prices].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0];
+}
+
 function PriceCell({ row }: { row: Row }) {
   const { t } = useTranslation();
   const current = row.prices.find(isModelLevel);
@@ -188,6 +200,8 @@ function PriceCell({ row }: { row: Row }) {
   useEffect(() => setValue(current?.sellingPrice ?? null), [current?.sellingPrice]);
   const dirty = value !== null && value !== (current?.sellingPrice ?? null);
   const variants = row.prices.filter((p) => !isModelLevel(p));
+  // What merchants see on the prices tab: the cheapest of the model price and every version's.
+  const headline = row.prices.length ? Math.min(...row.prices.map((p) => p.sellingPrice)) : null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
@@ -197,7 +211,7 @@ function PriceCell({ row }: { row: Row }) {
           value={value}
           min={1}
           step={50}
-          placeholder={t("pricing.noPrice")}
+          placeholder={!current && variants.length ? t("pricing2.from", { p: money(headline!) }) : t("pricing.noPrice")}
           formatter={(v) => (v ? Number(v).toLocaleString("en-US") : "")}
           parser={(v) => Number(String(v ?? "").replace(/[^\d.]/g, ""))}
           onChange={(v) => setValue(v)}
@@ -211,9 +225,14 @@ function PriceCell({ row }: { row: Row }) {
         </Button>
       </Space.Compact>
       {variants.length ? (
-        <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
-          + {variants.length} {t("pricing.variants")}
-        </Typography.Text>
+        <Tooltip title={t("pricing2.fromHint")}>
+          <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
+            <span style={{ background: colors.accentSoft, color: colors.onAccent, borderRadius: 999, padding: "0 8px", fontWeight: 600 }} className="num">
+              {t("pricing2.from", { p: money(headline!) })}
+            </span>{" "}
+            + {variants.length} {t("pricing.variants")}
+          </Typography.Text>
+        </Tooltip>
       ) : null}
     </div>
   );

@@ -18,6 +18,8 @@ import { Admins } from "./pages/admins/Admins";
 import { Catalog } from "./pages/catalog/Catalog";
 import { News } from "./pages/news/News";
 import { Pricing } from "./pages/pricing/Pricing";
+import { Room } from "./pages/market/Room";
+import { Offers } from "./pages/market/Offers";
 import { AuthProvider, useAuth } from "./state/auth";
 import { theme } from "./theme";
 import { Splash } from "./ui/Splash";
@@ -54,6 +56,8 @@ const router = createBrowserRouter([
           { path: "merchants/:id", element: <MerchantDetail /> },
           { path: "support", element: <SupportInbox /> },
           { path: "support/:userId", element: <SupportInbox /> },
+          { path: "room", element: <Room /> },
+          { path: "offers", element: <Offers /> },
         ],
       },
       {

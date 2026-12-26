@@ -90,6 +90,59 @@ export interface Stats {
   /** Null for an admin who may not review merchants: the numbers are a review tool. */
   merchants: Record<MerchantStatus, number> | null;
   market: { openPosts: number; postsLast24h: number; chatsLast24h: number; soldLast7d: number };
+  /** For a reviewer: is the room alive. Null for anyone else. */
+  room: { messagesLast24h: number; activeMerchantsLast24h: number; lastMessageAt: string | null } | null;
+  /** For a pricer: were the prices kept today. Null for anyone else. */
+  prices: { updatedToday: number; unpricedModels: number; lastUpdatedAt: string | null } | null;
+}
+
+/** groups.service.ts → serializeGroupMessage(), with the admin view's merchant link on the sender. */
+export interface RoomMessage {
+  id: string;
+  sender: { id: string; name: string | null; role: Role; merchantId: string | null; shopName: string | null; status: MerchantStatus | null } | null;
+  deleted: boolean;
+  body: string;
+  attachments: { key: string; url: string; mimeType: string; size: number; kind: "image" | "audio" }[];
+  replyTo: { id: string; sender: { id: string; name: string | null } | null; body: string; attachmentKind: "image" | "audio" | null } | null;
+  createdAt: string;
+}
+
+export interface RoomPage {
+  count: number;
+  hasMore: boolean;
+  messages: RoomMessage[];
+}
+
+/** market.service.ts → serialize() */
+export interface MarketPost {
+  id: string;
+  type: "sale" | "wanted";
+  phoneModelId: string | null;
+  brand: string;
+  model: string;
+  storage: string | null;
+  colour: string | null;
+  condition: "new" | "used" | null;
+  quantity: number;
+  price: number;
+  todayPrice: number | null;
+  currency: string;
+  area: string | null;
+  notes: string | null;
+  status: "open" | "closed";
+  outcome: "sold" | "not_sold" | null;
+  outcomeUnits: number | null;
+  closedAt: string | null;
+  views: number;
+  seller: { id: string; displayName: string | null; name: string | null; area: string | null; governorate: string | null; verified: boolean; merchantId: string | null } | null;
+  createdAt: string;
+}
+
+export interface PostPage {
+  page: number;
+  limit: number;
+  total: number;
+  posts: MarketPost[];
 }
 
 /** catalog/catalog.service.ts → serialize() */

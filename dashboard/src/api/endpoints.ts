@@ -2,7 +2,7 @@ import { api } from "./client";
 import { deviceId } from "./tokens";
 import type {
   AdminAccount, Announcement, AnnouncementInput, Merchant, MerchantPage, MerchantStatus, Permission, PhoneModel, PhoneModelInput,
-  PhoneModelPage, PriceBoard, PriceChange, Session, Stats, SupportMessage, SupportThread, User,
+  PhoneModelPage, PostPage, PriceBoard, PriceChange, RoomPage, Session, Stats, SupportMessage, SupportThread, User,
 } from "./types";
 
 export const auth = {
@@ -33,6 +33,13 @@ export const support = {
 };
 
 export const stats = { get: () => api<Stats>("/admin/stats") };
+
+/** The market as admins watch it: the room and the offers, read only. */
+export const market = {
+  room: (q: { limit: number; before?: string }) => api<RoomPage>("/admin/room/messages", { query: q }),
+  posts: (q: { status: "open" | "closed" | "all"; type?: "sale" | "wanted" | "all"; q?: string; merchant?: string; page: number; limit: number }) =>
+    api<PostPage>("/admin/market/posts", { query: { ...q, q: q.q || undefined, merchant: q.merchant || undefined } }),
+};
 
 export const catalog = {
   list: (q: { q?: string; brand?: string; page: number; limit: number }) => api<PhoneModelPage>("/admin/phone-models", { query: q }),

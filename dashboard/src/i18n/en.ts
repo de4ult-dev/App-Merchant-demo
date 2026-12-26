@@ -8,7 +8,7 @@ const en: typeof ar = {
     loading: "Loading…", empty: "Nothing here", error: "Something went wrong", lang: "العربية", none: "—",
     signOut: "Sign out", today: "Today", yesterday: "Yesterday", copy: "Copy", copied: "Copied",
   },
-  nav: { home: "Home", merchants: "Merchants", support: "Support inbox", catalog: "Phone catalog", pricing: "Pricing", news: "News", admins: "Admins & permissions", soon: "Soon" },
+  nav: { marketSection: "Market", room: "Room", offers: "Offers", home: "Home", merchants: "Merchants", support: "Support inbox", catalog: "Phone catalog", pricing: "Pricing", news: "News", admins: "Admins & permissions", soon: "Soon" },
   roles: { super_admin: "Super admin", admin: "Admin" },
   perms: { merchant_reviews: "Merchant reviews & support", prices: "Catalog & prices", announcements: "News" },
   login: {
@@ -92,5 +92,9 @@ const en: typeof ar = {
   },
   denied: { title: "Not in your permissions", body: "This page needs the “{{perm}}” permission. Ask the super admin if you need it." },
   notFound: "This page doesn't exist",
+  room: {"title": "Room", "sub": "What merchants say to each other in the room, as they see it in the app. Read only.", "readOnly": "Admins can't delete in the room; that's the team's decision. If a merchant breaks the rules, open their page from their name and suspend the account.", "older": "Older messages", "deleted": "Message deleted", "voice": "Voice note", "image": "Photo", "replyTo": "Reply to {{name}}", "empty": "No messages in the room yet", "openMerchant": "Merchant page", "notMerchant": "Not a merchant", "messages24": "Messages, last 24h", "active24": "Merchants who spoke", "last": "Last message", "live": "Updates by itself"},
+  offers: {"currency":"EGP","title": "Offers", "sub": "Every sale and wanted offer merchants posted in the room.", "search": "Search model, area or notes", "all": "All", "open": "Open", "closed": "Closed", "sale": "Sale", "wanted": "Wanted", "offer": "Offer", "type": "Type", "price": "Price", "today": "Today's price", "qty": "Qty", "seller": "Merchant", "status": "Status", "posted": "Posted", "sold": "Sold", "notSold": "Closed, not sold", "openNow": "Open", "new": "New", "used": "Used", "total": "{{n}} offers", "forMerchant": "{{name}}'s offers", "clearMerchant": "All merchants", "views": "{{n}} views", "none": "No offers for this filter"},
+  dash: {"needs": "Needs you now", "needsNone": "Nothing is waiting for you. All good.", "pendingReviews": "{{count}} sign-ups waiting for review", "awaitingSupport": "{{count}} support messages waiting for a reply", "unpriced": "{{count}} models still have no price", "noPricesToday": "Prices weren't updated today", "pricesToday": "{{count}} models repriced today", "go": "Open", "today": "Market today", "roomCard": "Room", "roomQuiet": "The room is quiet: no messages in the last 24h", "seeRoom": "Open the room", "seeOffers": "All offers", "latestRoom": "Latest in the room", "pricesLast": "Prices last updated {{t}}", "merchantOffers": "Merchant's offers", "noMerchantOffers": "This merchant hasn't posted offers yet"},
+  pricing2: {"from": "From {{p}}", "fromHint": "The cheapest version. It's what merchants see on the prices tab.", "variantChange": "Last change on a version"},
 };
 export default en;

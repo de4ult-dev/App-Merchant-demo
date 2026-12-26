@@ -1,10 +1,14 @@
 import type { ThemeConfig } from "antd";
 
-/** Souq Mobile design tokens (app/src/theme/tokens.json), mapped onto Ant Design. */
+/**
+ * Souq Mobile's V2 tokens (app/src/theme/v2.ts), mapped onto Ant Design, so the dashboard reads as
+ * the same product as the app: navy and amber, amber only for money, flat cards at 16, inputs at
+ * 12, buttons and chips as pills.
+ */
 export const colors = {
   page: "#f5f7fa",
   surface: "#ffffff",
-  sunken: "#eaeef3",
+  sunken: "#eef1f5",
   border: "#d5dce5",
   borderStrong: "#8a96a8",
   ink: "#0f1b2d",
@@ -23,6 +27,16 @@ export const colors = {
   danger: "#b42318",
   dangerSoft: "#fdecea",
   focus: "#1f5fbf",
+  /** A fall in price, as the app shows it. */
+  downSoft: "#e3f4f1",
+  downInk: "#0f766e",
+  /** The room's bubbles, as the app's chat frame draws them. */
+  bubbleIn: "#e3ebf8",
+  saleSoft: "#dff2e6",
+  saleInk: "#1f7a43",
+  wantedSoft: "#e6e9f7",
+  wantedInk: "#4a4f9c",
+  badgeInk: "#7fe0d3",
 };
 
 export const theme: ThemeConfig = {
@@ -57,7 +71,12 @@ export const theme: ThemeConfig = {
       darkItemHoverBg: colors.primaryTile,
       itemHeight: 44,
     },
-    Table: { headerBg: colors.sunken, headerColor: colors.ink, rowSelectedBg: colors.primarySoft, fontSize: 14 },
+    Table: { headerBg: colors.sunken, headerColor: colors.ink, rowSelectedBg: colors.primarySoft, fontSize: 14, headerBorderRadius: 16 },
+    Button: { borderRadius: 999, borderRadiusLG: 999, borderRadiusSM: 999, fontWeight: 600, primaryShadow: "none", defaultShadow: "none" },
+    Input: { borderRadius: 12 },
+    Select: { borderRadius: 12 },
+    Segmented: { borderRadius: 999, borderRadiusSM: 999, itemSelectedBg: colors.primary, itemSelectedColor: "#ffffff", trackBg: colors.sunken },
+    Tag: { borderRadiusSM: 8 },
     Card: { headerFontSize: 17 },
     Alert: { colorInfoBg: colors.primarySoft, colorInfoBorder: "#c8d6ea", colorInfo: colors.primary },
   },

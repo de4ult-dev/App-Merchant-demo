@@ -1,5 +1,5 @@
 import {
-  AppstoreOutlined, MobileOutlined, DollarOutlined, HomeOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, ReadOutlined,
+  AppstoreOutlined, CommentOutlined, MobileOutlined, TagsOutlined, DollarOutlined, HomeOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, ReadOutlined,
   ShopOutlined, TeamOutlined, TranslationOutlined, UserOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -53,6 +53,15 @@ export function Shell() {
       ? [
           { key: "/merchants", icon: <ShopOutlined />, label: row(t("nav.merchants"), pending.data?.total) },
           { key: "/support", icon: <MessageOutlined />, label: row(t("nav.support"), awaiting) },
+          // The market the app is built around: the room and the offers posted in it.
+          {
+            type: "group" as const,
+            label: <span style={{ color: colors.onPrimaryMuted, fontSize: 12, opacity: 0.8 }}>{t("nav.marketSection")}</span>,
+            children: [
+              { key: "/room", icon: <CommentOutlined />, label: t("nav.room") },
+              { key: "/offers", icon: <TagsOutlined />, label: t("nav.offers") },
+            ],
+          },
         ]
       : []),
     ...(can("prices")

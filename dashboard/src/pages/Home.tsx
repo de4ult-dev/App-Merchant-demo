@@ -1,6 +1,6 @@
 import {
-  AppstoreOutlined, ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, ClockCircleOutlined, DollarOutlined, MessageOutlined,
-  ReadOutlined, ShoppingOutlined, StopOutlined, TagsOutlined, TeamOutlined,
+  AppstoreOutlined, ArrowLeftOutlined, ArrowRightOutlined, CheckCircleFilled, CheckCircleOutlined, ClockCircleOutlined, CommentOutlined,
+  DollarOutlined, MessageOutlined, ReadOutlined, ShoppingOutlined, StopOutlined, TagsOutlined, TeamOutlined, UserOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Card, Col, Empty, Flex, List, Row, Typography } from "antd";
@@ -8,7 +8,7 @@ import { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
-import { merchants, stats, support } from "../api/endpoints";
+import { market, merchants, stats, support } from "../api/endpoints";
 import type { Lang } from "../i18n";
 import { ago, localMobile } from "../lib/format";
 import { useAuth } from "../state/auth";
@@ -31,9 +31,21 @@ export function Home() {
   });
   const threads = useQuery({ queryKey: ["support", "threads"], queryFn: support.threads, enabled: reviews });
   const awaiting = threads.data?.threads.filter((x) => x.lastFrom === "merchant").length ?? 0;
+  const room = useQuery({ queryKey: ["room", "home"], queryFn: () => market.room({ limit: 5 }), enabled: reviews, refetchInterval: 30_000 });
   const Arrow = lang === "ar" ? ArrowLeftOutlined : ArrowRightOutlined;
   const m = s.data?.merchants;
   const k = s.data?.market;
+  const r = s.data?.room;
+  const p = s.data?.prices;
+
+  // The first question the page answers: is anything waiting on this admin. Only what they can act
+  // on, each one a way straight to where it's done.
+  const needs = [
+    reviews && (m?.under_review ?? 0) > 0 && { key: "reviews", text: t("dash.pendingReviews", { count: m!.under_review }), to: "/merchants?status=under_review", icon: <ClockCircleOutlined /> },
+    reviews && awaiting > 0 && { key: "support", text: t("dash.awaitingSupport", { count: awaiting }), to: "/support", icon: <MessageOutlined /> },
+    p && p.unpricedModels > 0 && { key: "unpriced", text: t("dash.unpriced", { count: p.unpricedModels }), to: "/pricing?unpriced=1", icon: <DollarOutlined /> },
+    p && p.updatedToday === 0 && { key: "today", text: t("dash.noPricesToday"), to: "/pricing", icon: <DollarOutlined /> },
+  ].filter(Boolean) as { key: string; text: string; to: string; icon: ReactNode }[];
 
   const shortcuts = [
     can("prices") && { to: "/pricing", icon: <DollarOutlined />, label: t("nav.pricing") },
@@ -45,6 +57,30 @@ export function Home() {
   return (
     <>
       <PageHeader title={t("home.hello", { name: user?.name ?? localMobile(user?.mobile) })} sub={t("home.sub")} />
+      <Card
+        style={{ marginBottom: 20, borderColor: needs.length ? colors.accent : colors.border, background: needs.length ? colors.accentSoft : colors.surface }}
+        styles={{ body: { padding: "14px 18px" } }}
+      >
+        <Typography.Text strong style={{ display: "block", marginBottom: needs.length ? 8 : 0 }}>
+          {needs.length ? t("dash.needs") : <><CheckCircleFilled style={{ color: colors.success }} /> {t("dash.needsNone")}</>}
+        </Typography.Text>
+        {needs.length ? (
+          <Flex gap={10} wrap>
+            {needs.map((n) => (
+              <Button key={n.key} icon={n.icon} onClick={() => nav(n.to)} style={{ background: colors.surface, borderColor: colors.border }}>
+                {n.text} <Arrow />
+              </Button>
+            ))}
+          </Flex>
+        ) : null}
+        {p ? (
+          <Typography.Text type="secondary" style={{ display: "block", marginTop: 8, fontSize: 13 }}>
+            {p.updatedToday > 0 ? t("dash.pricesToday", { count: p.updatedToday }) : null}
+            {p.updatedToday > 0 && p.lastUpdatedAt ? " · " : null}
+            {p.lastUpdatedAt ? t("dash.pricesLast", { t: ago(p.lastUpdatedAt, lang) }) : null}
+          </Typography.Text>
+        ) : null}
+      </Card>
       {reviews ? (
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} xl={6}>
@@ -68,18 +104,24 @@ export function Home() {
       </Row>
       ) : null}
 
-      <Typography.Title level={5} style={{ marginTop: 24 }}>{t("home.market")}</Typography.Title>
+      <Typography.Title level={5} style={{ marginTop: 24 }}>{t("dash.today")}</Typography.Title>
       <Row gutter={[16, 16]}>
-        <Col xs={12} xl={6}><Stat small icon={<TagsOutlined />} label={t("home.openPosts")} value={k?.openPosts} /></Col>
-        <Col xs={12} xl={6}><Stat small icon={<TagsOutlined />} label={t("home.posts24")} value={k?.postsLast24h} /></Col>
-        <Col xs={12} xl={6}><Stat small icon={<MessageOutlined />} label={t("home.chats24")} value={k?.chatsLast24h} /></Col>
-        <Col xs={12} xl={6}><Stat small icon={<ShoppingOutlined />} label={t("home.sold7")} value={k?.soldLast7d} /></Col>
+        {r ? (
+          <>
+            <Col xs={12} xl={4}><Stat small icon={<CommentOutlined />} label={t("room.messages24")} value={r.messagesLast24h} onClick={() => nav("/room")} /></Col>
+            <Col xs={12} xl={4}><Stat small icon={<UserOutlined />} label={t("room.active24")} value={r.activeMerchantsLast24h} onClick={() => nav("/room")} /></Col>
+          </>
+        ) : null}
+        <Col xs={12} xl={r ? 4 : 6}><Stat small icon={<TagsOutlined />} label={t("home.openPosts")} value={k?.openPosts} onClick={reviews ? () => nav("/offers") : undefined} /></Col>
+        <Col xs={12} xl={r ? 4 : 6}><Stat small icon={<TagsOutlined />} label={t("home.posts24")} value={k?.postsLast24h} onClick={reviews ? () => nav("/offers") : undefined} /></Col>
+        <Col xs={12} xl={r ? 4 : 6}><Stat small icon={<MessageOutlined />} label={t("home.chats24")} value={k?.chatsLast24h} /></Col>
+        <Col xs={12} xl={r ? 4 : 6}><Stat small icon={<ShoppingOutlined />} label={t("home.sold7")} value={k?.soldLast7d} onClick={reviews ? () => nav("/offers?status=closed") : undefined} /></Col>
       </Row>
 
       <Row gutter={[16, 16]} style={{ marginTop: 20 }}>
         {reviews ? (
-          <Col xs={24} xl={shortcuts.length ? 16 : 24}>
-            <Card title={t("home.latest")} extra={<Button type="link" onClick={() => nav("/merchants")}>{t("home.review")} <Arrow /></Button>}>
+          <Col xs={24} xl={12}>
+            <Card style={{ height: "100%" }} title={t("home.latest")} extra={<Button type="link" onClick={() => nav("/merchants")}>{t("home.review")} <Arrow /></Button>}>
               <List
                 loading={latest.isLoading}
                 dataSource={latest.data?.merchants ?? []}
@@ -104,12 +146,35 @@ export function Home() {
             </Card>
           </Col>
         ) : null}
+        {reviews ? (
+          <Col xs={24} xl={12}>
+            <Card style={{ height: "100%" }} title={t("dash.latestRoom")} extra={<Button type="link" onClick={() => nav("/room")}>{t("dash.seeRoom")} <Arrow /></Button>}>
+              <List
+                loading={room.isLoading}
+                dataSource={[...(room.data?.messages ?? [])].reverse()}
+                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("dash.roomQuiet")} /> }}
+                renderItem={(x) => (
+                  <List.Item style={{ cursor: "pointer" }} onClick={() => nav("/room")}>
+                    <List.Item.Meta
+                      title={<span><bdi>{x.sender?.shopName || x.sender?.name || "—"}</bdi> <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{ago(x.createdAt, lang)}</Typography.Text></span>}
+                      description={
+                        <Typography.Text type="secondary" ellipsis dir="auto" style={{ maxWidth: 460, display: "block", textAlign: "start" }}>
+                          {x.deleted ? t("room.deleted") : x.body || (x.attachments[0]?.kind === "audio" ? t("room.voice") : t("room.image"))}
+                        </Typography.Text>
+                      }
+                    />
+                  </List.Item>
+                )}
+              />
+            </Card>
+          </Col>
+        ) : null}
         {shortcuts.length ? (
-          <Col xs={24} xl={reviews ? 8 : 24}>
+          <Col xs={24}>
             <Card title={t("home.shortcuts")}>
-              <Flex vertical gap={8}>
+              <Flex gap={10} wrap>
                 {shortcuts.map((x) => (
-                  <Button key={x.to} size="large" icon={x.icon} onClick={() => nav(x.to)} style={{ justifyContent: "flex-start" }} block>
+                  <Button key={x.to} size="large" icon={x.icon} onClick={() => nav(x.to)}>
                     {x.label}
                   </Button>
                 ))}
