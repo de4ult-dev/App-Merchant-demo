@@ -42,7 +42,7 @@ function writeLocal(s: S) {
   else SecureStore.setItemAsync(KEY, raw).catch(() => undefined);
 }
 
-/** Screen 28 · Notification settings. Every change is saved straight away. */
+/** Notification settings. Every change is saved straight away. */
 export default function NotificationSettingsScreen() {
   const { t } = useTranslation();
   const lang = useLang();

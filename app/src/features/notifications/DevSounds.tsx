@@ -9,7 +9,7 @@ import { Txt } from "../../ui/Txt";
 import { ensureChannels, raiseLocal } from "./local";
 
 /**
- * Development only: hear both notification sounds without needing someone to message him.
+ * Development only: hear both notification sounds on demand.
  *
  * It fires one notification on the followed channel and, a second later, one on the other, so the
  * two tones can be compared in the shade. Gated on __DEV__ at the call site, so a release build

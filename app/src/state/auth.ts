@@ -13,7 +13,7 @@ interface AuthState {
   user: User | null;
   /** null = signed in but no shop profile yet (go to 15). */
   merchant: MyMerchant | null;
-  /** The mobile number between screen 13 and 14. */
+  /** The number entered on login, kept for the OTP step. */
   pendingMobile: string | null;
   bootstrap: () => Promise<void>;
   setPendingMobile: (m: string | null) => void;
@@ -90,6 +90,6 @@ setSignedOutHandler(() => useAuth.setState({ status: "signedOut", user: null, me
 export function homeFor(merchant: MyMerchant | null): "/register" | "/review" | "/messages" {
   if (!merchant) return "/register";
   if (merchant.merchant.status !== "approved") return "/review";
-  // V2: the chats are the heart of the app, so that is where a merchant lands.
+  //: the chats are the heart of the app, so that is where a merchant lands.
   return "/messages";
 }

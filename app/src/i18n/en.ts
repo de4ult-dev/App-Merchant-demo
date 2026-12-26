@@ -10,6 +10,7 @@ const en: Strings = {
   tabs: { prices: "Prices", market: "Market", messages: "Messages", news: "News", account: "Account" },
   splash: { tagline: "Merchant prices and market in one place" },
   login: {
+    merchantsOnly: "Souq Mobile is for merchants only. We'll ask for your commercial registry or ID, and review it the same day.",
     title: "Welcome to Souq Mobile", sub: "Sign in with your mobile number. We'll text you a code.",
     mobile: "Mobile number", mobilePh: "01X XXXX XXXX", send: "Send code",
     terms: "By signing in you accept the market rules.", invalid: "Enter a valid Egyptian mobile (11 digits starting with 01).",
@@ -33,6 +34,7 @@ const en: Strings = {
     send: "Send for review", required: "Required", needPhoto: "Upload the photo first",
   },
   review: {
+    nowStep: "Now",
     title: "We're reviewing your details", sub: "Reviews usually take one working day. We'll text you as soon as your account is active.",
     step1: "Phone number confirmed", step2: "Details received", step3: "Reviewing your registry", step3Id: "Reviewing your ID", step4: "Account active, join the market",
     sent: "What you sent", edit: "Edit", meanwhile: "Meanwhile, you can browse today's prices.", cta: "See today's prices",
@@ -40,10 +42,18 @@ const en: Strings = {
     rejected: "Your application was rejected", suspended: "Your account is suspended", reason: "Reason", check: "Check status now",
   },
   prices: {
+    unpricedToday: "No price today yet",
     title: "Today's prices", updated: "Updated {{t}}", search: "Search a phone, e.g. A55",
     changed: "Changed", up: "Up", down: "Down", all: "All phones", followedSection: "Followed", allSection: "All phones", models: "models", from: "from", noPrice: "No price yet",
   },
   phone: {
+    noOffersModel: "No offers on this model in the room right now",
+    followingPrice: "Following price",
+    followPrice: "Follow price",
+    seeAll: "See all",
+    inRoom: "In the room now",
+    sinceWeek: "Last two weeks",
+    todayPrice: "Today's price",
     title: "Phone details", lowest: "Lowest price today", range: "{{lo}} to {{hi}}", distributors: "{{n}} distributors",
     storage: "Storage", colour: "Colour", specs: "Specs", compare: "Compare", follow: "Follow price", following: "Following",
     market: "Market offers", screen: "Screen", chipset: "Chipset", ram: "RAM", battery: "Battery", camera: "Camera",
@@ -55,7 +65,7 @@ const en: Strings = {
     missTitle: "Can't find the phone you want?", missSub: "Ask for it in the market and merchants will reply", missCta: "Ask in the market",
     hint: "Type a model or brand, in Arabic or English", recent: "Recent searches", clear: "Clear", brands: "Browse by brand",
   },
-  changes: { title: "Changed today", sub: "{{n}} prices since this morning", biggest: "Biggest moves first", was: "Was {{p}} · {{t}}", none: "No price moved today yet" },
+  changes: { title: "Changed today", sub: "{{n}} prices since this morning", biggest: "Biggest moves first", was: "Was {{p}} at {{t}}", none: "No price moved today yet" },
   notifications: { title: "Notifications", markAll: "Mark all read", all: "All", prices: "Prices", messages: "Messages", offers: "Offers", news: "News", none: "No notifications" },
   devSounds: {
     title: "Test the notification sounds",
@@ -78,6 +88,7 @@ const en: Strings = {
     followedShort: "Phones I follow", support: "Support",
   },
   market: {
+    roomComposer: "Message…",
     soldStamp: "Sold", markSold: "Mark this offer as sold",
     roomTitle: "Room", roomOnline: "{{n}} merchants open now",
     roomOnline_one: "1 merchant open now", roomOnline_two: "{{n}} merchants open now", roomOnline_few: "{{n}} merchants open now", roomOnline_many: "{{n}} merchants open now", roomOnline_other: "{{n}} merchants open now", roomAll: "Chat", roomSale: "For sale", roomWanted: "Wanted", postOffer: "Post an offer", privateChat: "Message", replyInRoom: "Reply in room", todayPrice: "Today's price",     room: "Room", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
@@ -95,7 +106,7 @@ const en: Strings = {
     fromPrices: "Today's price list: {{p}} EGP",
   },
   offers: { title: "Open offers", sub: "General market · {{n}} offers", all: "All", contact: "Message", post: "Post", allBrands: "All brands", none: "No open offers right now", ago: "{{t}} ago", forModel: "Offers for {{m}}", noneModel: "No offers on this model right now", askModel: "Ask in the market", seeAll: "All offers", searchPh: "Search a model, a brand or words in the offer", searchClear: "Clear the search" },
-  attach: { sale: "Sell offer", wanted: "Request", phone: "Phone from prices", photo: "Photo", camera: "Camera", hint: "Offers and requests also show in “Open offers”" },
+  attach: { chatHint: "Photos and phones go into the chat. Offers go through «Post offer».", sale: "Sell offer", wanted: "Request", phone: "Phone from prices", photo: "Photo", camera: "Camera", hint: "Offers and requests also show in “Open offers”" },
   menu: {
     hide: "Remove from my side",
     delete: "Delete message", reply: "Reply", replyPrivately: "Reply privately", copy: "Copy", close: "Close offer", copied: "Copied" },
@@ -106,6 +117,8 @@ const en: Strings = {
   },
   contacts: {"title": "Contacts", "allow": "Connect your contacts", "allowBody": "We check which of your numbers are on the app. The numbers themselves are never stored on the server.", "denied": "Contacts are not allowed", "deniedBody": "Allow contacts for the app in the phone settings, then tap connect again.", "syncing": "Looking through your contacts…", "none": "Nobody from your contacts is on the app yet.", "webOnly": "Contacts work on the phone app only.", "failed": "We could not read your contacts. Try again.", "searchPh": "Search your contacts", "searchNone": "No contact with that name.", "newTitle": "New chat", "newHint": "Write the first message; the chat appears in Messages after that.", "newSend": "Send", "newFailed": "The message did not send, try again", "noneBody": "Allow contacts and everyone you know on the app shows up here"},
   chats: {
+    roomQuiet: "No messages in the room yet. Say something.",
+    you: "You",
    header: "Chats", heading: "Your chats", enterRoom: "Enter the room", badgeSale: "Sell", badgeWanted: "Buy", newForYou: "{{n}} new offers on your models", newForYou_one: "1 new offer on your models", newForYou_two: "{{n}} new offers on your models", newForYou_few: "{{n}} new offers on your models", newForYou_many: "{{n}} new offers on your models", newForMe: "new offers on your models", newForYou_other: "{{n}} new offers on your models",
     actionFailed: "That action did not work, try again",
     mute: "Mute notifications", unmute: "Unmute", pin: "Pin chat", unpin: "Unpin chat",
@@ -182,24 +195,5 @@ const en: Strings = {
   },
   pushNotif: { channel: "Souq Mobile notifications" },
   status: { under_review: "Under review", approved: "Verified", rejected: "Rejected", suspended: "Suspended" },
-  v2: {
-    offerTag: "Offer",
-    todayPrice: "Today's price",
-    sinceWeek: "Last two weeks",
-    inRoom: "In the room now",
-    seeAll: "See all",
-    followPrice: "Follow price",
-    followingPrice: "Following price",
-    noOffersModel: "No offers on this model in the room right now",
-    unpriced: "No price today yet",
-    was: "Was {{p}} at {{t}}",
-    loginNote: "Souq Mobile is for merchants only. We'll ask for your commercial registry or ID, and review it the same day.",
-    nowStep: "Now",
-    you: "You",
-    roomQuiet: "No messages in the room yet. Say something.",
-    postOffer: "Post offer",
-    attachHint: "Photos and phones go into the chat. Offers go through «Post offer».",
-    roomComposer: "Message…",
-  },
 };
 export default en;

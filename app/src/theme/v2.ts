@@ -1,10 +1,4 @@
-/**
- * Souq Mobile V2 tokens, straight from the design file.
- *
- * They live beside the first design system rather than replacing it: the screens move to V2 one at
- * a time, so a screen that has not been redone keeps reading `colors` from the old module and only
- * the redone screens read from here. When the last screen has moved, the old module goes.
- */
+/** Design tokens for the current look. Screens still on `colors` move here over time. */
 export const v2 = {
   color: {
     primary: "#14325c",
@@ -24,9 +18,9 @@ export const v2 = {
     subtle: "#6b7789",
     danger: "#b42318",
     dangerSoft: "#fdecea",
-    /** The verified badge: a mint check and label, read off the frame; the pill under it is white 10%. */
+    /** Verified badge: mint check and label on a 10% white pill. */
     badgeInk: "#7fe0d3",
-    /** A fall in price: the frame's mint pill and its teal text. */
+    /** Price drop: mint pill, teal text. */
     downSoft: "#e3f4f1",
     downInk: "#0f766e",
     /** The thread: what the other side sent, and what I sent, read off the chat frame. */

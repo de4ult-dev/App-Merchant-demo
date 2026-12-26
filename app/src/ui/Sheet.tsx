@@ -8,7 +8,7 @@ import { useSettings } from "../state/settings";
 import { colors, radius } from "../theme";
 import { ChevronForward, Icon, IconName } from "./Icon";
 import { Txt } from "./Txt";
-import { Toggle } from "./v2";
+import { Toggle } from "./layout";
 
 type C = keyof typeof colors;
 
@@ -148,7 +148,7 @@ export function ListRow({
   );
 }
 
-/** A label/sub row with a switch at the end (screen 28). */
+/** A label/sub row with a switch at the end. */
 export function ToggleRow({ label, sub, value, onChange, last, children }: { label: string; sub?: string; value: boolean; onChange: (v: boolean) => void; last?: boolean; children?: ReactNode }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, minHeight: 60, paddingVertical: 10, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border }}>

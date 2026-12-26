@@ -10,20 +10,16 @@ import { ApiError } from "../../api/client";
 import { market, phoneModels, prices } from "../../api/endpoints";
 import type { Condition, PhoneModel, PostType } from "../../api/types";
 import { colourName } from "../../lib/colours";
-import { ltr, money } from "../../lib/format";
+import { money } from "../../lib/format";
 import { useLang } from "../../state/settings";
-import { colors } from "../../theme";
+
 import { fontFamily } from "../../theme/type";
 import { v2 } from "../../theme/v2";
 import { Icon } from "../../ui/Icon";
 import { TextField } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 
-/**
- * Screen 05 · New post, drawn as the frame draws it: a sheet over the room, the type as a two-part
- * control, the model as a field with today's price under it, the facts as chips, and one row that
- * holds the quantity and the price. With ?edit=<id> it edits one of my posts instead.
- */
+/** New post sheet over the room. With ?edit=<id> it edits one of my posts. */
 export default function NewPost() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -42,8 +38,7 @@ export default function NewPost() {
   const shrunk = Math.max(0, tallest.current - winH);
   const lift = kb > 0 ? Math.max(0, kb - shrunk) : 0;
   const cap = kb > 0 ? Math.max(240, winH - lift - insets.top - 8) : Math.round(winH * 0.92);
-  // The field he is typing in is brought into view by the body itself, not by a wrapper that has
-  // no height to give.
+  // The scroll body brings the focused field into view.
   const body = useRef<ElementRef<typeof ScrollView>>(null);
   const yOf = useRef<Record<string, number>>({});
   const reveal = (key: string) => {
@@ -268,7 +263,7 @@ export default function NewPost() {
               </View>
             </View>
 
-            {/* الكمية and السعر للقطعة on one row, the stepper reading + 5 − as the frame draws it */}
+            {/* Quantity stepper and unit price on one row */}
             <View style={{ direction: "ltr", flexDirection: "row", alignItems: "flex-end", gap: 12 }} onLayout={(ev) => { yOf.current.price = ev.nativeEvent.layout.y; }}>
               <View style={{ flex: 1, gap: 6 }}>
                 <View style={{ alignItems: rtl ? "flex-end" : "flex-start" }}>{label(t("newPost.quantity"))}</View>
@@ -289,8 +284,7 @@ export default function NewPost() {
                   <TextInput
                     value={price}
                     onChangeText={(v) => {
-                      // The field shows the amount the way the rest of the app writes it - 18,200 - and
-                      // keeps only the digits underneath, so the separators are ours, not his typing.
+                      // Shown with separators (18,200); only digits are stored.
                       const digits = v.replace(/[^\d]/g, "").replace(/^0+(?=\d)/, "");
                       setPrice(digits ? money(Number(digits)) : "");
                     }}

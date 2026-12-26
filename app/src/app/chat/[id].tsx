@@ -10,11 +10,11 @@ import { useTranslation } from "react-i18next";
 import { ApiError, apiHost, errorTag } from "../../api/client";
 import { chats, market, PickedImage, uploads } from "../../api/endpoints";
 import { preparePhoto, readBase64 } from "../../lib/media";
-import { contactNameFor, loadContactMap } from "../../features/contacts/store";
+import { contactNameFor } from "../../features/contacts/store";
 import type { ChatMessage, ClosePost } from "../../api/types";
 import { PhotoEditor } from "../../features/chat/PhotoEditor";
 import { SoldButton } from "../../features/market/PostCard";
-import { useKeyboardLift,  Bubble, Composer, DayDivider, senderColour } from "../../features/chat/ui";
+import { useKeyboardLift, Bubble, Composer, DayDivider } from "../../features/chat/ui";
 import { isToday, isYesterday, money } from "../../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/socket";
 import { useAuth } from "../../state/auth";
@@ -27,7 +27,7 @@ import { Txt } from "../../ui/Txt";
 
 type Row = { kind: "msg"; key: string; msg: ChatMessage } | { kind: "day"; key: string; label: string };
 
-/** Screen 07 · Private chat between two merchants, usually about one market post. */
+/** Private chat between two merchants, usually about one market post. */
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, i18n } = useTranslation();
@@ -48,9 +48,8 @@ export default function ChatScreen() {
   const postFull = useQuery({ queryKey: ["market", "post", post?.id], queryFn: () => market.get(post!.id), enabled: !!post?.id });
   const mine = postFull.data?.post.isMine;
   const open = (postFull.data?.post.status ?? post?.status) === "open";
-  // «اتباع» is what became of the offer. The seller can say it from the card: one tap closes the
-  // offer as sold to the merchant he is talking to, the button fills in, and the thread says
-  // «اتباع» in the list as well. A buyer only sees the filled word once the offer is gone.
+  // The seller can mark the offer sold to this chat's merchant from the card. Buyers only see
+  // the sold state after the offer closes.
   const sold = (postFull.data?.post.status ?? post?.status) === "closed";
   const [closing, setClosing] = useState(false);
   const markSold = async () => {
@@ -172,23 +171,7 @@ export default function ChatScreen() {
   /** A photo on the editor's table, before it becomes the attachment. */
   const [editing, setEditing] = useState<PickedImage | null>(null);
 
-  /** Ask for the permission the picker needs, and say so if it is refused instead of doing nothing. */
-  async function pickImage(fromCamera: boolean) {
-    setSendError(null);
-    const perm = fromCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setSendError(t("chat.permission"));
-      return;
-    }
-    // base64 rides along so the upload does not depend on the phone building a multipart body.
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, base64: true };
-    const res = fromCamera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-    if (res.canceled || !res.assets?.[0]) return;
-    const a = res.assets[0];
-    const picked = { uri: a.uri, name: a.fileName ?? `photo-${Date.now()}.jpg`, type: a.mimeType ?? "image/jpeg", base64: a.base64 ?? null, width: a.width, height: a.height };
-    // The photo goes to the editor first: crop it or write on it, or keep it as it is.
-    setEditing(await preparePhoto(picked));
-  }
+
 
   /**
    * The camera, straight from the thread: take the photo and it is on its way, no gallery step
@@ -289,7 +272,7 @@ export default function ChatScreen() {
   }
 
 
-  /** His own message, gone for both of them once he confirms. */
+  /** Own message, deleted for both sides after confirmation. */
   function confirmDelete(message: ChatMessage) {
     const mine = message.sender?.id === me?.id;
     Alert.alert(t(mine ? "chat.deleteTitle" : "chat.hideTitle"), t(mine ? "chat.deleteBody" : "chat.hideBody"), [
@@ -694,10 +677,7 @@ function MenuItem({ icon, label, onPress, danger }: { icon: "tag" | "pin" | "bel
 }
 
 /** Full-screen photo: tap anywhere to close. */
-/**
- * The pictures of this conversation, one page each: swipe left and right to move between them,
- * the way a gallery does. The counter on top says where he is; tapping the picture closes it.
- */
+/** Swipeable gallery of the chat's photos with a position counter; tap to close. */
 function ImageViewer({
   urls, at, onChange, onClose,
 }: {
@@ -713,7 +693,7 @@ function ImageViewer({
 
   useEffect(() => {
     if (!open) return;
-    // Opening on the picture he tapped, not on the first one.
+    // Open on the tapped photo.
     const id = setTimeout(() => list.current?.scrollToIndex({ index: Math.min(at ?? 0, urls.length - 1), animated: false }), 0);
     return () => clearTimeout(id);
   }, [open, at, urls.length]);

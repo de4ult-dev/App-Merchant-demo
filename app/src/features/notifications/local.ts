@@ -9,7 +9,7 @@ import { Platform } from "react-native";
  * does nothing to a channel the phone has already created. The only way to change it is a new
  * channel id, which is why each id carries a version - bump the version when a sound changes and
  * the phone creates the channel again with the new sound. The old channel stays behind in the
- * phone's settings until he deletes it there; nothing in the app can remove it for him.
+ * phone's settings until the user deletes it.
  */
 const CHANNEL_VERSION = 1;
 export const CHANNEL = {

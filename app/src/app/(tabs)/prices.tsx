@@ -20,15 +20,14 @@ import { Txt } from "../../ui/Txt";
 type Move = "all" | "changed" | "up" | "down";
 
 /**
- * Screen 01 · Today's prices, to the V2 frame and his rule.
+ * Today's prices.
  *
  * Only the admin's prices are phones' prices here: a model the platform has not priced reads as
  * unpriced, and a trader's number never stands in for it. The move under a price is the admin's own
  * change recorded today, and the three counters count exactly the rows that carry one, so a counter
  * and the pills under it can never disagree.
  *
- * The frame groups the list: what he follows first, then everything else, with a grey label over
- * each group. Rows are 70dp inside one white block divided by hairlines, not separate cards.
+ * Followed phones are listed first, then the rest, each group under a grey label.
  */
 export default function Prices() {
   const { t, i18n } = useTranslation();
@@ -40,7 +39,7 @@ export default function Prices() {
   const list = useQuery({ queryKey: ["prices", "list", brand], queryFn: () => prices.list({ brand, limit: 50 }) });
   const summary = useQuery({ queryKey: ["prices", "summary"], queryFn: prices.summary });
   const brands = useBrands();
-  // The star and the first group are what he follows: the same list the follow screen reads.
+  // Same followed list as the following screen.
   const follows = useQuery({ queryKey: ["following"], queryFn: following.list });
   const followedIds = new Set((follows.data?.models ?? []).map((row) => row.phoneModel.id));
 
@@ -50,8 +49,7 @@ export default function Prices() {
 
   const deltaOf = (row: MarketPrice) => todayDelta(row);
 
-  // The counters count what the brand chip shows, never what the move filter shows, so tapping one
-  // does not renumber the others out from under him.
+  // Counters follow the brand chip, not the move filter, so tapping one doesn't change the others.
   const allRows = list.data?.prices ?? [];
   const moves = { changed: 0, up: 0, down: 0 };
   for (const row of allRows) {
@@ -83,9 +81,7 @@ export default function Prices() {
   }
 
   const titleBlock = (
-    // The block hugs the reading edge by layout, not by text alignment: on Android an RTL paragraph
-    // resolves "right" as left, which is how the title drifted to the middle on his phone while the
-    // web build looked correct. A content-width column pinned to the edge cannot drift.
+    // Aligned by layout, not textAlign: Android resolves "right" as left in an RTL paragraph.
     <View style={{ flex: 1, alignItems: rtl ? "flex-end" : "flex-start" }}>
       <Txt v="title" weight={600} color="on-primary" align="start">{t("prices.title")}</Txt>
       <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", gap: 8 }}>
@@ -135,11 +131,9 @@ export default function Prices() {
         )}
       </View>
 
-      {/* The day's two moves open the row as icon-only counters, then the chips: «اتغيّر» narrows to
-          everything that moved, «كل الموبيلات» and the brands do what they always did. */}
+      {/* Up/down counters, then the "changed", "all" and brand chips. */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row", direction: rtl ? "rtl" : "ltr" }}>
-        {/* One white chip at a time: the row is a single choice. Choosing a brand drops «اتغيّر»,
-            and choosing «اتغيّر» shows every brand that moved. */}
+        {/* Single choice: a brand clears "changed", and "changed" spans all brands. */}
         <Chip label={t("prices.all")} on={!brand && move === "all"} onPress={() => { setBrand(undefined); setMove("all"); }} />
         <Chip label={t("prices.changed")} on={move !== "all"} onPress={() => { setBrand(undefined); setMove(move === "all" ? "changed" : "all"); }} />
         {(brands.data ?? []).map((b) => <Chip key={b} label={b} on={brand === b && move === "all"} onPress={() => { setBrand(b); setMove("all"); }} />)}
@@ -147,8 +141,7 @@ export default function Prices() {
     </View>
   );
 
-  // While «اتغيّر» is the active chip the two arrows come back at the top of the list, and here they
-  // are controls: one narrows to the risers or the fallers, tapping it again clears.
+  // Under "changed", the up/down buttons filter to risers or fallers; tap again to clear.
   const moveBar =
     move !== "all" ? (
       <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingTop: 12 }}>
@@ -291,10 +284,7 @@ function PriceCard({ row, lang, followed, delta }: { row: MarketPrice; lang: "ar
   );
 }
 
-/**
- * One of the two moves, inside the «اتغيّر» view: a wide button with the arrow, the word and the
- * count. Selected it fills navy; tapping it again goes back to everything that changed.
- */
+/** Up or down filter in the "changed" view; filled navy when selected. */
 function MoveButton({ name, label, value, tone, on, onPress }: { name: "arrow-up" | "arrow-down"; label: string; value: number; tone: "up" | "down"; on: boolean; onPress: () => void }) {
   const ink = tone === "up" ? "#b93815" : v2.color.downInk;
   return (

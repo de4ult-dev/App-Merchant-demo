@@ -16,7 +16,7 @@ import { v2 } from "../theme/v2";
 
 const LENGTH = 6;
 
-/** Screen 14 · OTP: six boxes, a resend timer, and "change number" back to 13. */
+/** OTP: six boxes, a resend timer, and "change number" back to 13. */
 export default function Otp() {
   const { t } = useTranslation();
   const mobile = useAuth((s) => s.pendingMobile);

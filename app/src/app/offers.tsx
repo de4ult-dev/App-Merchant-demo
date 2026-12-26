@@ -5,7 +5,7 @@ import { OffersBrowser } from "../features/market/OffersBrowser";
 import { AppBar, Screen } from "../ui/kit";
 
 /**
- * Screen 20 · Open offers: the market's posts without the chat, filterable by type and brand.
+ * Open offers: the market's posts without the chat, filterable by type and brand.
  * 20b: /offers?q=<model>&label=<brand model>, opened from a phone's page, shows that model only.
  * 20c: /offers?focus=1, opened from the search mark, starts in the search box.
  */

@@ -5,7 +5,7 @@ import { colors, radius } from "../theme";
 import { Icon } from "./Icon";
 import { Txt } from "./Txt";
 
-/** The small "English / عربي" switch on the login screen (screen 31 will be the full sheet). */
+/** The small "English / عربي" switch on the login screen. */
 export function LangToggle() {
   const lang = useSettings((s) => s.lang);
   const setLang = useSettings((s) => s.setLang);

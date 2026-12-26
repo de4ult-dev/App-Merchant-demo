@@ -74,7 +74,7 @@ export function newsWhen(item: Pick<NewsItem, "publishedAt" | "createdAt">, lang
   return ago(at, lang);
 }
 
-/** The first story is a big card with the cover on top; the rest are compact rows (screen 08). */
+/** The first story is a big card with the cover on top; the rest are compact rows. */
 export function NewsCard({ item, hero, onPress }: { item: NewsItem; hero?: boolean; onPress: () => void }) {
   const { t } = useTranslation();
   const lang = useLang();

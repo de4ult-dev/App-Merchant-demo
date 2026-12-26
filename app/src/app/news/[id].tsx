@@ -13,9 +13,9 @@ import { AppBar, IconButton, Screen, StateView } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 import { money } from "../../lib/format";
 import { v2 } from "../../theme/v2";
-import { Group, PricePill, Row } from "../../ui/v2";
+import { Group, PricePill, Row } from "../../ui/layout";
 
-/** Screen 09 · Article: cover, the story, and the phones it mentions with today's lowest price. */
+/** Article: cover, the story, and the phones it mentions with today's lowest price. */
 export default function Article() {
   const { t } = useTranslation();
   const lang = useLang();
@@ -65,7 +65,7 @@ export default function Article() {
             ))}
           </View>
           {a.models.length ? (
-            // V2: the phones the story is about, at today's price in the amber pill, each one a
+            //: the phones the story is about, at today's price in the amber pill, each one a
             // tap away from its own page.
             <Group title={t("article.models")} style={{ backgroundColor: v2.color.page, paddingBottom: 16 }}>
               {a.models.map((m, i) => {
@@ -76,7 +76,7 @@ export default function Article() {
                     first={i === 0}
                     title={<Txt v="label" weight={600} ltr style={{ color: v2.color.ink }}>{[m.brand, m.model].filter(Boolean).join(" ")}</Txt>}
                     sub={delta ? <Txt v="caption" weight={600} ltr style={{ color: delta < 0 ? v2.color.downInk : v2.color.danger }}>{`${delta < 0 ? "↓" : "↑"} ${money(Math.abs(delta))}`}</Txt> : undefined}
-                    end={m.lowestSellingPrice != null ? <PricePill value={m.lowestSellingPrice} /> : <Txt v="caption" style={{ color: v2.color.muted }}>{t("v2.unpriced")}</Txt>}
+                    end={m.lowestSellingPrice != null ? <PricePill value={m.lowestSellingPrice} /> : <Txt v="caption" style={{ color: v2.color.muted }}>{t("prices.unpricedToday")}</Txt>}
                     onPress={() => push({ pathname: "/phone/[id]", params: { id: m.id } })}
                   />
                 );

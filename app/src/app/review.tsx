@@ -11,9 +11,9 @@ import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
 import { Button, Screen } from "../ui/kit";
 import { Txt } from "../ui/Txt";
-import { Group, Line, Row } from "../ui/v2";
+import { Group, Line, Row } from "../ui/layout";
 
-/** Screen 16 · Under review. Also shows rejected / suspended with the admin's reason. */
+/** Under review. Also shows rejected / suspended with the admin's reason. */
 export default function Review() {
   const { t } = useTranslation();
   const mine = useAuth((s) => s.merchant);
@@ -40,7 +40,7 @@ export default function Review() {
 
   return (
     <Screen top={false} bg="surface-page">
-      {/* V2: the state of the application is the header itself, in the room's navy. */}
+      {/*: the state of the application is the header itself, in the room's navy. */}
       <View style={{ backgroundColor: v2.color.primary, paddingTop: insets.top + 28, paddingBottom: 22, paddingHorizontal: 20, gap: 10 }}>
         <View style={{ width: 56, height: 56, borderRadius: 16, backgroundColor: blocked ? v2.color.dangerSoft : v2.color.primaryTile, alignItems: "center", justifyContent: "center" }}>
           <Icon name={blocked ? "info" : "clock"} size={28} tint={blocked ? v2.color.danger : v2.color.accent} />
@@ -66,7 +66,7 @@ export default function Review() {
                     {done ? <Icon name="check" size={15} tint="#ffffff" strokeWidth={3} /> : now ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.accent }} /> : null}
                   </View>
                   <Txt v="label" weight={now ? 600 : 500} style={{ flex: 1, color: s === "pending" ? v2.color.muted : v2.color.ink }}>{label}</Txt>
-                  {now ? <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: v2.color.accentSoft }}><Txt v="caption" weight={600} style={{ color: "#8a5a00" }}>{t("v2.nowStep")}</Txt></View> : null}
+                  {now ? <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: v2.color.accentSoft }}><Txt v="caption" weight={600} style={{ color: "#8a5a00" }}>{t("review.nowStep")}</Txt></View> : null}
                 </Line>
               );
             })}

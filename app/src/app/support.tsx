@@ -12,11 +12,11 @@ import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
 import { Screen, StateView } from "../ui/kit";
 import { Txt } from "../ui/Txt";
-import { NavyHeader } from "../ui/v2";
+import { NavyHeader } from "../ui/layout";
 
 type Thread = { count: number; messages: SupportMessage[] };
 
-/** "Message us in the app" from screen 30: the merchant's thread with the platform team. */
+/** The merchant's in-app thread with the platform team. */
 export default function Support() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -43,7 +43,7 @@ export default function Support() {
 
   return (
     <Screen top={false} bg="surface-chat">
-      {/* V2: the team's thread wears the room's navy header, so it reads as a chat, not a form. */}
+      {/*: the team's thread wears the room's navy header, so it reads as a chat, not a form. */}
       <NavyHeader back title={t("support.title")} sub={t("support.sub")} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <FlatList

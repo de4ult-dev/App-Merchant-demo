@@ -103,7 +103,7 @@ export const notifications = {
 // ---------------------------------------------------------------- phase 2
 
 export const group = {
-  /** `since`: when he last had the room open, so the answer can say how many messages are new. */
+  /** `since`: last time the room was open; the reply then includes unreadCount. */
   info: (since?: string) => api<GroupInfo>("/groups/merchant", { query: { since } }),
   history: (before?: string) => api<GroupHistory>("/groups/merchant/messages", { query: { limit: 30, before } }),
   send: (body: string, attachments?: string[]) => api<{ message: unknown }>("/groups/merchant/messages", { method: "POST", body: { body, attachments } }),

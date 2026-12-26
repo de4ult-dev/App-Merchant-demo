@@ -11,11 +11,8 @@ import { contactsSupported, permissionGranted, SyncState, syncContacts } from ".
 import { loadContactMap, matchedContacts } from "../features/contacts/store";
 
 /**
- * Screen: the people in his address book who are on the app.
- *
- * A list he can scroll, with a search field on top of it. Tapping someone opens a blank
- * thread; nothing is written and nothing reaches Messages until he sends a message there,
- * so this screen is never a second way to create an empty chat.
+ * Address-book contacts who use the app, with search. Tapping one opens a draft thread; no chat
+ * is created until a message is sent.
  */
 export default function ContactsScreen() {
   const { t } = useTranslation();

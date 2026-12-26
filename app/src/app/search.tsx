@@ -15,11 +15,11 @@ import { colors, radius } from "../theme";
 import { fontFamily } from "../theme/type";
 import { Icon } from "../ui/Icon";
 import { Button, Card, PriceRow, Screen, StateView } from "../ui/kit";
-import { LightChip } from "../ui/v2";
+import { LightChip } from "../ui/layout";
 import { Txt } from "../ui/Txt";
 
 /**
- * Screen 17 · Search. Also used to pick a phone for compare (03):
+ * Search. Also used to pick a phone for compare (03):
  * /search?pick=compare&ids=<already chosen> sends the choice back to /compare,
  * /search?pick=follow follows the phone and goes back to /following (25).
  */

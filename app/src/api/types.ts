@@ -196,7 +196,7 @@ export type NotificationType =
   | "daily_digest";
 export type NotificationCategory = "prices" | "messages" | "offers" | "news" | "account" | "mentions";
 export interface AppNotification {
-  /** True for something he follows: a followed model or brand, his own request, a pinned chat. */
+  /** True for a followed model or brand, the user's own request, or a pinned chat. */
   followed?: boolean;
   id: string;
   type: NotificationType;
@@ -245,7 +245,7 @@ export interface GroupMessage {
 export interface GroupInfo {
   group: {
     id: string; name: string; memberCount: number; onlineCount: number; messageCount: number; lastMessageAt: string | null; canPost: boolean;
-    /** The newest message in his view of the room. */
+    /** Newest message visible to this user. */
     lastMessage?: GroupMessage | null;
     /** Messages others sent after `since`; null when no `since` was passed. */
     unreadCount?: number | null;
@@ -281,7 +281,7 @@ export interface MarketPost {
   condition: Condition | null;
   quantity: number;
   price: number;
-  /** «سعر النهارده»: what the platform prices this phone at today, null when it has no price. */
+  /** Today's platform price for this phone, or null when unpriced. */
   todayPrice?: number | null;
   currency: string;
   area: string | null;

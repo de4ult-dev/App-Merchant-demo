@@ -10,7 +10,7 @@ import { ChevronForward, Icon, IconName } from "../ui/Icon";
 import { Screen } from "../ui/kit";
 import { ListRow, Sheet } from "../ui/Sheet";
 import { Txt } from "../ui/Txt";
-import { Group, Line, NavyHeader, Row } from "../ui/v2";
+import { Group, Line, NavyHeader, Row } from "../ui/layout";
 
 /** Set EXPO_PUBLIC_SUPPORT_PHONE (e.g. 19XXX or 201XXXXXXXXX) once the client gives the number. */
 const SUPPORT_PHONE = process.env.EXPO_PUBLIC_SUPPORT_PHONE ?? "";
@@ -28,7 +28,7 @@ function isOpenNow() {
   }
 }
 
-/** Screen 30 · Contact us: in-app message, call, and common questions. */
+/** Contact us: in-app message, call, and common questions. */
 export default function Contact() {
   const { t } = useTranslation();
   const [openQ, setOpenQ] = useState<number | null>(null);
@@ -40,7 +40,7 @@ export default function Contact() {
 
   return (
     <Screen top={false} bg="surface-page">
-      {/* V2: whether someone answers right now is the first thing said, in the navy header. */}
+      {/*: whether someone answers right now is the first thing said, in the navy header. */}
       <NavyHeader back title={t("contact.title")} sub={t("contact.hours")}>
         <Line gap={8} style={{ height: 32, paddingHorizontal: 12, borderRadius: v2.radius.pill, backgroundColor: v2.color.primaryTile }}>
           <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: open ? v2.color.badgeInk : v2.color.subtle }} />

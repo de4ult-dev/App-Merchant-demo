@@ -15,12 +15,11 @@ import { useLang } from "../../state/settings";
 import { v2 } from "../../theme/v2";
 import { AppBar, Button, IconButton, PriceChange, Screen, StateView } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
-import { Group, LightChip, Line, PricePill, Row } from "../../ui/v2";
+import { Group, LightChip, Line, PricePill, Row } from "../../ui/layout";
 
 /**
- * Screen 06 · Phone page, V2. Today's price is the amber card at the top - the platform's price for
- * the variant he picked, how it moved today and a bar per day of the last two weeks. Under it the
- * offers on this model that are in the room right now, then the specs, then compare and follow.
+ * Phone page: today's platform price for the selected variant with its recent history, open room
+ * offers on this model, specs, then compare and follow.
  */
 export default function PhoneDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -64,8 +63,8 @@ export default function PhoneDetails() {
   // Only offers on this very model: the text search also matches neighbours ("A55" in "A55s").
   const roomOffers = (offers.data?.posts ?? []).filter((p) => !p.phoneModelId || p.phoneModelId === id);
 
-  // Oldest day first, so the bars read in time from the reading edge; the newest is drawn darker.
-  const days = [...(history.data?.series ?? [])].reverse().slice(-10);
+  // Oldest day first; the newest bar is drawn darker.
+  const days = [...(history.data?.series ?? [])].reverse();
   const lows = days.map((d) => d.low);
   const min = lows.length ? Math.min(...lows) : 0;
   const max = lows.length ? Math.max(...lows) : 0;
@@ -84,7 +83,7 @@ export default function PhoneDetails() {
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         {/* Today's price: the amber card. */}
         <View style={{ backgroundColor: v2.color.accent, borderRadius: 16, marginHorizontal: 16, marginTop: 14, padding: 16, gap: 2 }}>
-          <Txt v="label" weight={500} style={{ color: v2.color.onAccent }}>{t("v2.todayPrice")}</Txt>
+          <Txt v="label" weight={500} style={{ color: v2.color.onAccent }}>{t("phone.todayPrice")}</Txt>
           {price !== null && price !== undefined ? (
             <View style={{ flexDirection: "row", direction: "ltr", alignItems: "baseline", gap: 6, alignSelf: rtl ? "flex-end" : "flex-start" }}>
               {rtl ? <Txt v="label" weight={700} style={{ color: v2.color.onAccent }}>{t("common.currency")}</Txt> : null}
@@ -92,11 +91,11 @@ export default function PhoneDetails() {
               {rtl ? null : <Txt v="label" weight={700} style={{ color: v2.color.onAccent }}>{t("common.currency")}</Txt>}
             </View>
           ) : (
-            <Txt v="title" weight={600} style={{ color: v2.color.onAccent }}>{t("v2.unpriced")}</Txt>
+            <Txt v="title" weight={600} style={{ color: v2.color.onAccent }}>{t("prices.unpricedToday")}</Txt>
           )}
           <Line gap={8}>
             <PriceChange delta={delta} size="sm" />
-            {days.length > 1 ? <Txt v="caption" style={{ color: v2.color.onAccent }}>{t("v2.sinceWeek")}</Txt> : null}
+            {days.length > 1 ? <Txt v="caption" style={{ color: v2.color.onAccent }}>{t("phone.sinceWeek")}</Txt> : null}
           </Line>
           {days.length > 1 ? (
             <Line gap={5} align="flex-end" style={{ height: 40, marginTop: 8 }}>
@@ -107,7 +106,7 @@ export default function PhoneDetails() {
           ) : null}
         </View>
 
-        {/* The variant he is looking at. */}
+        {/* Selected variant. */}
         {model.specs.storageOptionsGb.length > 1 || model.colours.length > 1 ? (
           <View style={{ paddingHorizontal: 16, paddingTop: 14, gap: 10 }}>
             {model.specs.storageOptionsGb.length > 1 ? (
@@ -130,11 +129,11 @@ export default function PhoneDetails() {
 
         {/* What the room has on this model right now. */}
         <Group
-          title={t("v2.inRoom")}
+          title={t("phone.inRoom")}
           style={{ marginTop: 4 }}
         >
           {roomOffers.length === 0 ? (
-            <Txt v="caption" style={{ color: v2.color.muted, padding: 16 }}>{offers.isLoading ? "…" : t("v2.noOffersModel")}</Txt>
+            <Txt v="caption" style={{ color: v2.color.muted, padding: 16 }}>{offers.isLoading ? "…" : t("phone.noOffersModel")}</Txt>
           ) : (
             roomOffers.slice(0, 3).map((p, i) => (
               <Row
@@ -149,7 +148,7 @@ export default function PhoneDetails() {
             ))
           )}
           {roomOffers.length > 3 ? (
-            <Row title={<Txt v="label" weight={600} style={{ color: v2.color.primary }}>{t("v2.seeAll")}</Txt>} onPress={() => push({ pathname: "/offers", params: { q: model.model, label: title } })} />
+            <Row title={<Txt v="label" weight={600} style={{ color: v2.color.primary }}>{t("phone.seeAll")}</Txt>} onPress={() => push({ pathname: "/offers", params: { q: model.model, label: title } })} />
           ) : null}
         </Group>
 
@@ -168,7 +167,7 @@ export default function PhoneDetails() {
           <Button
             icon="bell"
             kind={isFollowing ? "secondary" : "primary"}
-            label={isFollowing ? t("v2.followingPrice") : t("v2.followPrice")}
+            label={isFollowing ? t("phone.followingPrice") : t("phone.followPrice")}
             loading={toggleFollow.isPending}
             onPress={() => toggleFollow.mutate()}
             full

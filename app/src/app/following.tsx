@@ -16,7 +16,7 @@ import { Button, Card, PhoneThumb, PriceChange, Screen, SectionHeader, StateView
 import { Sheet, SheetOption } from "../ui/Sheet";
 import { Txt } from "../ui/Txt";
 import { v2 } from "../theme/v2";
-import { LightChip } from "../ui/v2";
+import { LightChip } from "../ui/layout";
 
 type Brand = FollowingData["brands"][number];
 type Pick = { kind: "model"; row: FollowedModel } | { kind: "brand"; row: Brand } | { kind: "add" } | null;
@@ -28,7 +28,7 @@ function levelOf(m: FollowedModel): "off" | "any" | "500" | "1000" {
   return m.alertThreshold >= 1000 ? "1000" : "500";
 }
 
-/** Screen 25 · Following: whole brands and single phones, each with its own alert setting. */
+/** Following: whole brands and single phones, each with its own alert setting. */
 export default function FollowingScreen() {
   const { t } = useTranslation();
   const lang = useLang();

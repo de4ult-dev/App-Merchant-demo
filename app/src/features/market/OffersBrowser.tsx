@@ -10,7 +10,7 @@ import { useBrands } from "../../api/hooks";
 import { openPostChat } from "./actions";
 import { RoomOfferCard } from "./PostCard";
 import { v2 } from "../../theme/v2";
-import { LightChip } from "../../ui/v2";
+import { LightChip } from "../../ui/layout";
 import { colors, radius, shadow } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Button, StateView } from "../../ui/kit";
@@ -22,10 +22,8 @@ type Kind = "all" | "sale" | "wanted";
 
 /**
  * The market's open offers: the search box, the type switch, the brand chips and the list.
- *
- * It is the whole of screen 20, and it is also what the market tab shows now that the room has
- * moved to the messages list - so it takes its starting point from a prop rather than from the
- * route, and each screen brings its own header.
+ * Used by the offers screen and the market tab, so it takes its query from props and leaves the
+ * header to the screen.
  */
 export function OffersBrowser({ initialQuery, label, focus }: { initialQuery?: string; label?: string; focus?: boolean }) {
   const { t } = useTranslation();
@@ -74,7 +72,7 @@ export function OffersBrowser({ initialQuery, label, focus }: { initialQuery?: s
         </View>
         {total !== undefined ? <Txt v="caption" color="ink-muted">{t("offers.sub", { n: total })}</Txt> : null}
       </View>
-      {/* One chip row, V2: sell / buy first, then the brands (or "all offers" when a model is picked). */}
+      {/* One chip row: sell / buy first, then the brands (or "all offers" when a model is picked). */}
       <View style={{ backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: v2.color.border }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 12, flexDirection: "row", direction: rtl ? "rtl" : "ltr" }}>
           <LightChip label={t("offers.all")} on={kind === "all"} onPress={() => setKind("all")} />

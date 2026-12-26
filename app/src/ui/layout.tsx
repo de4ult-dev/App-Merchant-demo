@@ -13,10 +13,8 @@ import { ChevronForward, Icon, IconName } from "./Icon";
 import { Txt } from "./Txt";
 
 /**
- * The V2 building blocks the redone screens share, so every screen draws a header, a group of rows,
- * a price pill or a tab strip the same way. Rows set their own direction and write their order out
- * per language, the way the rest of the V2 screens do: Android takes alignment from the paragraph,
- * so nothing here relies on a direction inherited from an ancestor.
+ * Shared layout pieces: headers, grouped rows, price pills, tab strips. Each row sets its own
+ * direction because Android takes alignment from the paragraph, not from an ancestor.
  */
 
 /** A row whose children run from the reading edge: start first in both languages. */
@@ -104,7 +102,7 @@ export function Row({
   return onPress ? <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ backgroundColor: pressed ? v2.color.sunken : "transparent" })}>{body}</Pressable> : body;
 }
 
-/** The V2 switch: navy when on. */
+/** Switch, navy when on. */
 export function Toggle({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   // activeThumbColor: react-native-web paints the "on" thumb its own teal otherwise.
   return <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: v2.color.primary, false: v2.color.borderStrong }} thumbColor="#ffffff" {...({ activeThumbColor: "#ffffff" } as object)} />;
@@ -157,15 +155,5 @@ export function Note({ children, tone = "info", style }: { children: ReactNode; 
         {typeof children === "string" ? <Txt v="caption" style={{ color: v2.color.ink, lineHeight: 20 }}>{children}</Txt> : children}
       </View>
     </Line>
-  );
-}
-
-/** The small "Offer" tag that marks an offer in a list or a chat preview. */
-export function OfferTag() {
-  const { t } = useTranslation();
-  return (
-    <View style={{ height: 20, paddingHorizontal: 6, borderRadius: 5, backgroundColor: v2.color.accentSoft, alignItems: "center", justifyContent: "center" }}>
-      <Txt v="caption" weight={600} style={{ color: "#8a5a00", fontSize: 12, lineHeight: 16 }}>{t("v2.offerTag")}</Txt>
-    </View>
   );
 }

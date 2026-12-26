@@ -14,11 +14,7 @@ import { Txt } from "../../ui/Txt";
 
 /**
  * The thread with someone from the address book, before it exists anywhere.
- *
- * It is the real conversation screen as far as he can tell: his name on top, an empty
- * thread, the composer ready at the bottom. The chat itself is only written when the first
- * message is sent, so opening this and leaving without writing leaves nothing behind and
- * nothing appears in Messages.
+ * The chat is only created when the first message is sent, so leaving without writing leaves nothing.
  */
 export default function NewChatScreen() {
   const { t } = useTranslation();
@@ -33,7 +29,7 @@ export default function NewChatScreen() {
     setBusy(true);
     setError(null);
     try {
-      // Written here, at the moment there is something to say, not when he picked the name.
+      // Create the chat on first send, not when the contact is picked.
       const { chat } = await contacts.chat(userId);
       const ack = await emitAck("chat:message", { chatId: chat.id, body: body.trim(), clientId: newClientId() });
       if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");

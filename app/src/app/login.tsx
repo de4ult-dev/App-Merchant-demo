@@ -12,9 +12,9 @@ import { Button, Screen } from "../ui/kit";
 import { LangToggle } from "../ui/LangToggle";
 import { AppMark } from "../ui/AppMark";
 import { Txt } from "../ui/Txt";
-import { Note } from "../ui/v2";
+import { Note } from "../ui/layout";
 
-/** Screen 13 · Login: one screen for sign in and sign up; the backend knows if the number is new. */
+/** Login: one screen for sign in and sign up; the backend knows if the number is new. */
 export default function Login() {
   const { t } = useTranslation();
   const [mobile, setMobile] = useState(useAuth.getState().pendingMobile?.replace(/^\+20/, "0") ?? "");
@@ -75,8 +75,8 @@ export default function Login() {
             {error ? <Txt v="caption" color="danger">{error}</Txt> : null}
           </View>
           <View style={{ flex: 1 }} />
-          {/* V2: who the market is for, said before the first tap, not after a rejection. */}
-          <Note>{t("v2.loginNote")}</Note>
+          {/*: who the market is for, said before the first tap, not after a rejection. */}
+          <Note>{t("login.merchantsOnly")}</Note>
           <Button label={t("login.send")} onPress={send} loading={busy} disabled={!valid} full />
           <Txt v="caption" color="ink-muted" align="center">{t("login.terms")}</Txt>
         </ScrollView>

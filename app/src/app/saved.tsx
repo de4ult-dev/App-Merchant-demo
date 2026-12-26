@@ -12,13 +12,13 @@ import { useLang } from "../state/settings";
 import { colors, radius, shadow } from "../theme";
 import { Icon } from "../ui/Icon";
 import { AppBar, Button, Screen, StateView } from "../ui/kit";
-import { PricePill, TabStrip } from "../ui/v2";
+import { PricePill, TabStrip } from "../ui/layout";
 import { Txt } from "../ui/Txt";
 
 type Tab = "offer" | "announcement";
 
 /**
- * Screen 26 · Saved. Two kinds, as the backend keeps them: stories from the news (09)
+ * Saved. Two kinds, as the backend keeps them: stories from the news (09)
  * and offers. A saved "offer" in the backend is an offer on a buyer request, not a market post.
  */
 export default function Saved() {

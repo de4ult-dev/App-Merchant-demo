@@ -1,6 +1,6 @@
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { Image } from "expo-image";
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ComponentRef, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Dimensions, Keyboard, LayoutAnimation, Modal, PanResponder, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -51,7 +51,7 @@ export function Bubble({
   replyTo, onSwipeReply, onPressReply, highlight,
 }: {
   mine: boolean;
-  /** The room frame draws the fills the other way round: my messages tinted, theirs white. */
+  /** Room colouring: own messages tinted, others white. */
   invert?: boolean;
   senderName?: string;
   senderId?: string | null;
@@ -77,10 +77,9 @@ export function Bubble({
   const { t } = useTranslation();
   const rtl = useIsRTL();
   const { quote, text } = splitQuote(body);
-  // Swipe to answer: the whole row is the handle, the way a chat app behaves - the empty gutter
-  // beside a bubble answers too, not only the bubble itself. The offset is written straight to the
-  // animated node and nothing re-renders while the finger moves, so the bubble tracks it exactly.
-  const shift = useRef(new Animated.Value(0)).current;
+  // Swipe the whole row to reply. The offset goes straight to the animated value, so nothing
+  // re-renders while dragging.
+  const [shift] = useState(() => new Animated.Value(0));
   const replyHint = shift.interpolate({ inputRange: [-96, 0, 96], outputRange: [1, 0, 1], extrapolate: "clamp" });
   const pan = useMemo(
     () =>
@@ -97,8 +96,8 @@ export function Bubble({
       }),
     [onSwipeReply, shift],
   );
-  // A jump lands on this message: flash it once so the merchant sees which one it was.
-  const flash = useRef(new Animated.Value(0)).current;
+  // Flash once when a jump lands on this message.
+  const [flash] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!highlight) return;
     flash.setValue(0);
@@ -116,9 +115,7 @@ export function Bubble({
       style={{
         direction: "ltr",
         flexDirection: "row",
-        // My messages sit at the reading end: right in English, left in Arabic, which is the side
-        // the frame draws them on. The row is pinned ltr and each side is named, so no renderer
-        // mirrors it a second time.
+        // Own messages sit at the reading end. Pinned ltr with explicit sides so nothing mirrors twice.
         justifyContent: mine ? (rtl ? "flex-start" : "flex-end") : rtl ? "flex-end" : "flex-start",
         paddingHorizontal: 12,
         marginVertical: 3,
@@ -345,13 +342,13 @@ export function VoiceNote({ url, mine, onLongPress }: { url: string; mine: boole
       alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [url, local]);
+  }, [target, local]);
   const source = useMemo(() => {
     if (local) return { uri: url };
     if (Platform.OS === "web") return webUri ? { uri: webUri } : null;
     if (fetchedUri) return { uri: fetchedUri };
     return { uri: target, headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : undefined };
-  }, [target, local, webUri, fetchedUri]);
+  }, [url, target, local, webUri, fetchedUri]);
   // The player reports its position every 500 ms by default, so the waveform filled in jumps of
   // half a second. Ten updates a second make it move with the voice.
   const player = useAudioPlayer(source, { updateInterval: 100 });
@@ -391,7 +388,6 @@ export function VoiceNote({ url, mine, onLongPress }: { url: string; mine: boole
   const progress = total ? Math.min(1, (status?.currentTime || 0) / total) : 0;
   const playing = !!status?.playing;
   const loading = !status?.isLoaded && !problem && !stalled;
-  const tint = mine ? colors.primary : colors.primary;
   return (
     <View style={{ direction: "ltr", flexDirection: rtl ? "row-reverse" : "row", alignItems: "center", gap: 10, minWidth: 200, paddingVertical: 2 }}>
       <Pressable
@@ -440,11 +436,7 @@ const EMOJIS = ["\u{1F44D}", "\u{1F64F}", "\u2705", "\u{1F525}", "\u{1F60A}", "\
 /** WhatsApp-like composer: attach, text, send. A reply shows above it. */
 /**
  * The lift the composer needs when the phone does not resize the window for the keyboard.
- *
- * A build set to adjustResize shrinks the window itself, and then this stays at zero so the two do
- * not fight and the composer does not rise twice. A build that pans, or does nothing - which is the
- * APK he is holding today, because the native setting only lands in a new build - leaves the
- * composer behind the keyboard, and this moves it up by the keyboard's own height instead.
+ * Stays 0 when the build uses adjustResize; otherwise lifts by the keyboard height.
  */
 export function useKeyboardLift() {
   const [lift, setLift] = useState(0);
@@ -478,9 +470,9 @@ export function Composer({
   onAttach?: () => void;
   /** Takes a photo with the camera and sends it without a trip through the gallery. */
   onCamera?: () => void;
-  /** A screen with its own sheet behind the «+» (the room lists posting an offer there too). */
+  /** Replaces the built-in "+" sheet with the screen's own. */
   onPlus?: () => void;
-  /** The room only: the amber «نزّل عرض» beside the box, which opens the new-offer sheet. */
+  /** Shows the post-offer button beside the box (room only). */
   onOffer?: () => void;
   onTyping?: () => void;
   reply?: { name: string; text: string } | null;
@@ -505,7 +497,7 @@ export function Composer({
   const [text, setText] = useState("");
   /** The small emoji row behind the smile in the composer. */
   const [emoji, setEmoji] = useState(false);
-  /** The «+» sheet, for a screen that has no sheet of its own. */
+  /** Handlers for the built-in "+" sheet. */
   const [plus, setPlus] = useState(false);
   const lastTyping = useRef(0);
   const canSend = !!text.trim() || !!attachment;
@@ -592,9 +584,7 @@ export function Composer({
       {busy ? <ActivityIndicator color={v2.color.card} /> : <Icon name="send" size={20} tint={v2.color.card} />}
     </Pressable>
   );
-  // The smile sits at the reading edge in both languages, and one «+» now holds what the paperclip
-  // and the camera used to: the frame draws a single button there. A screen with its own sheet (the
-  // room, which also posts an offer from it) hands the button its handler through onPlus.
+  // One "+" holds photo and camera. A screen with its own sheet passes onPlus instead.
   const smileBtn = (
     <Pressable onPress={() => setEmoji((v) => !v)} disabled={disabled} accessibilityLabel={t("chat.emoji")} style={{ width: 36, height: 44, alignItems: "center", justifyContent: "center" }}>
       <Icon name="smile" size={23} tint={emoji ? v2.color.primary : v2.color.subtle} />
@@ -611,23 +601,25 @@ export function Composer({
       <Icon name="plus" size={26} tint={v2.color.subtle} strokeWidth={2.2} />
     </Pressable>
   ) : null;
-  // The way to post an offer is its own amber button, as the frame draws it, so «+» holds only
-  // what goes into a message (a photo, the camera, a phone from the catalog).
-  // While he writes the button folds away and the box takes its place; it comes back when the box
-  // lets go (the keyboard closing blurs it). Focus drives it, not the keyboard events: the screen's
-  // KeyboardAvoidingView already animates on those, and a second layout change on the same events
-  // fought it and made the box trail the keys. Focus comes first, on the tap, as its own animation.
-  const [focused, setFocused] = useState(false);
-  const writing = focused;
+  // The offer button folds away while the box has focus. Focus drives it rather than keyboard
+  // events, which the screen's KeyboardAvoidingView already animates on.
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const [writing, setWriting] = useState(false);
   const fold = (next: boolean) => {
     if (Platform.OS !== "web") LayoutAnimation.configureNext(LayoutAnimation.create(240, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.scaleX));
-    setFocused(next);
+    setWriting(next);
   };
+  // Android's back button closes the keyboard without blurring the box.
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidHide", () => {
+      if (inputRef.current?.isFocused()) inputRef.current.blur();
+    });
+    return () => sub.remove();
+  }, []);
   const offerBtn = onOffer ? (
     <View
       pointerEvents={writing ? "none" : "auto"}
-      // Width 0 when folded, its own width otherwise. The button inside keeps its natural width and
-      // is pinned to the outer edge, so the box's edge slides over it: it is pushed out, not faded.
+      // Collapses to width 0 with the button pinned to the outer edge, so the box slides over it.
       style={{
         overflow: "hidden",
         borderRadius: v2.radius.pill,
@@ -642,11 +634,11 @@ export function Composer({
       onPress={onOffer}
       disabled={disabled || busy}
       accessibilityRole="button"
-      accessibilityLabel={t("v2.postOffer")}
+      accessibilityLabel={t("market.postOffer")}
       style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", alignItems: "center", gap: 4, height: 44, paddingHorizontal: 14, borderRadius: v2.radius.pill, backgroundColor: v2.color.accent, flexShrink: 0 }}
     >
       <Icon name="plus" size={18} tint={v2.color.onAccent} strokeWidth={2.4} />
-      <Txt v="label" weight={700} numberOfLines={1} style={{ color: v2.color.onAccent, fontSize: 14 }}>{t("v2.postOffer")}</Txt>
+      <Txt v="label" weight={700} numberOfLines={1} style={{ color: v2.color.onAccent, fontSize: 14 }}>{t("market.postOffer")}</Txt>
     </Pressable>
     </View>
     </View>
@@ -727,9 +719,7 @@ export function Composer({
           ))}
         </View>
       ) : null}
-      {/* The composer is the same shape in both languages, exactly as the frame draws it: the
-          smile and the words on one side, the two ways to add a picture on the other, and the
-          voice button outside the box. Pinned left-to-right so no renderer mirrors it twice. */}
+      {/* Same layout in both languages, pinned ltr so nothing mirrors it twice. */}
       <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60 }}>
         {rtl ? disc : offerBtn}
         <View style={{ direction: "ltr", flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", backgroundColor: variant === "room" ? v2.color.sunken : v2.color.card, borderRadius: v2.radius.pill, paddingHorizontal: 6, minHeight: 44 }}>
@@ -747,12 +737,12 @@ export function Composer({
             }}
             placeholder={placeholder}
             placeholderTextColor={v2.color.subtle}
+            ref={inputRef}
             onFocus={() => fold(true)}
             onBlur={() => fold(false)}
             multiline
             style={[
-              // One line box for both languages, and padding that centres it in the 44-point pill:
-              // the icons and the words then share one axis instead of each centring on its own box.
+              // Fixed single-line height so text and icons share one centre line.
               { flex: 1, height: 44, minHeight: 44, maxHeight: 44, paddingVertical: 12, paddingHorizontal: 4, fontFamily: fontFamily[400], fontSize: 15, lineHeight: 20, textAlignVertical: "center", color: v2.color.ink, textAlign: rtl ? "right" : "left" },
               Platform.OS === "web" && ({ outlineStyle: "none" } as object),
             ]}

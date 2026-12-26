@@ -6,7 +6,7 @@ import { ShopForm } from "../features/ShopForm";
 import { useAuth } from "../state/auth";
 import { AppBar, Screen } from "../ui/kit";
 
-/** Editing what was sent for review ("عدّل" on screen 16). Reuses the form of screen 15. */
+/** Edit the shop details sent for review; reuses the registration form. */
 export default function EditShop() {
   const { t } = useTranslation();
   const merchant = useAuth((s) => s.merchant);

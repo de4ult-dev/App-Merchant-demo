@@ -6,7 +6,7 @@ import { ComingSoon } from "../../features/ComingSoon";
 import { AppBar, Screen } from "../../ui/kit";
 
 /**
- * Screen 04 · The market. The room moved to the messages list, where conversations live, so the
+ * The market. The room moved to the messages list, where conversations live, so the
  * tab is what the market is for browsing: the open offers, with the search box and the filters.
  */
 export default function MarketTab() {

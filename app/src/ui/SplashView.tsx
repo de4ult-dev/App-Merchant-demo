@@ -5,7 +5,7 @@ import { colors } from "../theme";
 import { AppMark } from "./AppMark";
 import { Txt } from "./Txt";
 
-/** Screen 12 · Splash, shown while the saved session is checked. */
+/** Splash, shown while the saved session is checked. */
 export function SplashView() {
   const { t } = useTranslation();
   return (

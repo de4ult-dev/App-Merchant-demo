@@ -12,7 +12,7 @@ import type { PhoneModel } from "../api/types";
 import { clock, ltr, money } from "../lib/format";
 import { radius } from "../theme";
 import { Card, PriceRow, Screen, SectionHeader, StateView } from "../ui/kit";
-import { NavyChip, NavyHeader } from "../ui/v2";
+import { NavyChip, NavyHeader } from "../ui/layout";
 import { Txt } from "../ui/Txt";
 
 type Dir = "all" | "up" | "down";
@@ -23,7 +23,7 @@ function errorText(error: unknown, network: string) {
   return (error as Error).message || network;
 }
 
-/** Screen 18 · Changed today, biggest move first. Opens on the tile tapped on 01. */
+/** Changed today, biggest move first. Opens on the tile tapped on 01. */
 export default function Changes() {
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ direction?: Dir }>();
@@ -59,7 +59,7 @@ export default function Changes() {
                   delta={item.delta}
                   colour={m.colours?.[0]}
                   last={last}
-                  extra={<Txt v="caption" color="ink-muted">{t("v2.was", { p: ltr(money(item.openPrice)), t: ltr(clock(item.changedAt)) })}</Txt>}
+                  extra={<Txt v="caption" color="ink-muted">{t("changes.was", { p: ltr(money(item.openPrice)), t: ltr(clock(item.changedAt)) })}</Txt>}
                   onPress={() => push({ pathname: "/phone/[id]", params: { id: m.id } })}
                 />
               </Card>

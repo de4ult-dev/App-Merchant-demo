@@ -17,13 +17,7 @@ import { Button } from "../../ui/kit";
 import { Sheet, SheetOption } from "../../ui/Sheet";
 import { Txt } from "../../ui/Txt";
 
-/**
- * Screen 09 · Account, to the V2 frame.
- *
- * Measured off the frame at 394dp wide: page margin 18, the navy header 220 tall with the merchant
- * card 100 tall inside it ending 16 above the header's bottom edge, cards of 56dp rows, 15 between
- * cards, a 40dp icon circle, and the shop details behind the card rather than in a row of its own.
- */
+/** Account tab: merchant card over the navy header, then grouped settings rows. */
 export default function Account() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();

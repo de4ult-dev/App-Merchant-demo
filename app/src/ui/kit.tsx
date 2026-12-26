@@ -10,7 +10,7 @@ import { colors, radius, shadow } from "../theme";
 import { fontFamily } from "../theme/type";
 import { useIsRTL, useLang } from "../state/settings";
 import { colourHex } from "../lib/colours";
-import { money, moneyK, signed } from "../lib/format";
+import { moneyK, signed } from "../lib/format";
 import { Icon, IconName } from "./Icon";
 import { Txt } from "./Txt";
 

@@ -4,9 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { back, push, replace } from "../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { markRoomSeen } from "../features/market/seen";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, apiHost, errorTag } from "../api/client";
@@ -14,18 +13,20 @@ import { group, legal, market, PickedImage, uploads } from "../api/endpoints";
 import { preparePhoto, readBase64 } from "../lib/media";
 import type { GroupMessage, MarketPost } from "../api/types";
 import { PhotoEditor } from "../features/chat/PhotoEditor";
-import { useKeyboardLift,  Bubble, Composer, DayDivider, makeQuote } from "../features/chat/ui";
+import { Bubble, Composer, DayDivider, makeQuote, useKeyboardLift } from "../features/chat/ui";
 import { ComingSoon } from "../features/ComingSoon";
 import { openPostChat, useShareQueue } from "../features/market/actions";
 import { RoomOfferCard } from "../features/market/PostCard";
+import { markRoomSeen } from "../features/market/seen";
+import { AttachSheet } from "../features/room/AttachSheet";
+import { DropIn } from "../features/room/DropIn";
 import { isToday, isYesterday, money } from "../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../realtime/socket";
 import { useAuth } from "../state/auth";
 import { colors, radius, shadow } from "../theme";
 import { v2 } from "../theme/v2";
-import { ChevronForward, Icon, IconName } from "../ui/Icon";
+import { Icon, IconName } from "../ui/Icon";
 import { AuthImage } from "../ui/AuthImage";
-import { IconButton } from "../ui/kit";
 import { Txt } from "../ui/Txt";
 
 type Item =
@@ -34,7 +35,7 @@ type Item =
   | { kind: "day"; at: string; key: string; label: string };
 
 /**
- * Screen 04 · The general market room: chat and trade posts in one timeline, WhatsApp-style.
+ * The general market room: chat and trade posts in one timeline, WhatsApp-style.
  *
  * It used to be the market tab. It is a conversation, so it lives where conversations live: the
  * first row of the messages list, and its own screen with no tab bar under it.
@@ -52,7 +53,7 @@ function Room() {
   const insets = useSafeAreaInsets();
   const me = useAuth((s) => s.user);
   const myName = useAuth((s) => s.merchant?.merchant.displayName) ?? me?.name ?? "";
-  /** Set when he tapped an offer's ticket on the chats tab: the room opens on that offer. */
+  /** Offer to scroll to, when opened from a ticket on the chats tab. */
   const { offer: focusOffer } = useLocalSearchParams<{ offer?: string }>();
   const [extraPost, setExtraPost] = useState<MarketPost | null>(null);
 
@@ -68,35 +69,28 @@ function Room() {
   const [reply, setReply] = useState<{ id?: string; name: string; text: string } | null>(null);
   const [menuFor, setMenuFor] = useState<Item | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
-  // When a tap on the attach sheet opens a screen, the sheet must be gone at once: its slide would
-  // otherwise play on top of the screen that is coming in, and the tap reads as a pause.
-  const [attachInstant, setAttachInstant] = useState(false);
   const [attachment, setAttachment] = useState<PickedImage | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState<string | null>(null);
   /** What the room is showing: everything, the offers only, or one kind of offer. */
   const [filter, setFilter] = useState<"all" | "sale" | "wanted">("all");
-  // Switching chat / sale / wanted: the rows of the new view drop into place one after another,
-  // from the top of the screen down, instead of all appearing at once. `epoch` remounts the rows,
-  // and only rows mounted in the moment after a switch animate, so a message that arrives later
-  // just appears.
-  const [epoch, setEpoch] = useState(0);
-  const animateUntil = useRef(0);
+  // Rows drop in one after another after a chip switch; rows that arrive later just appear.
+  const [switchedAt, setSwitchedAt] = useState(0);
   const chooseFilter = useCallback((next: "all" | "sale" | "wanted") => {
     if (next === filter) return;
-    animateUntil.current = Date.now() + 700;
-    setEpoch((e) => e + 1);
+    setSwitchedAt(Date.now());
     setFilter(next);
   }, [filter]);
   /** A photo on the editor's table, before it becomes the attachment. */
   const [editing, setEditing] = useState<PickedImage | null>(null);
 
-  // First visit: the market rules (screen 29) must be accepted before writing.
-  // Opening the room is what makes the offers in it seen.
-  // Seen when he opens the room and again when he leaves it, so what came in while he was reading
-  // is not counted as new on the chats tab.
-  useEffect(() => { void markRoomSeen(); return () => { void markRoomSeen(); }; }, []);
+  // First visit: the market rules must be accepted before writing.
+  // Marked seen on open and on leave, so messages read in the room don't count as new.
+  useEffect(() => {
+    markRoomSeen();
+    return () => markRoomSeen();
+  }, []);
 
   useEffect(() => {
     if (rules.data && !rules.data.accepted) push("/rules");
@@ -138,7 +132,7 @@ function Room() {
     const mine = messages.some((m) => m.id === id && m.sender?.id === me?.id);
     try {
       await group.deleteMessage(id);
-      // His own message leaves a marker for the room; someone else's just leaves his view.
+      // Own message: deleted for everyone. Others': hidden for this user.
       setMessages((cur) => (mine ? cur.map((m) => (m.id === id ? { ...m, body: "", attachments: [], deleted: true } : m)) : cur.filter((m) => m.id !== id)));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "NETWORK";
@@ -164,13 +158,14 @@ function Room() {
     setTimeout(() => setTyping(null), 3500);
   });
 
-  // A phone shared from the search screen ("موبايل من الأسعار").
+  // A phone shared from the search screen.
   const shared = useShareQueue((s) => s.text);
   useEffect(() => {
     if (shared) {
       useShareQueue.getState().set(null);
       send(shared);
     }
+    // Runs only when a new share arrives; `send` changes every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared]);
 
@@ -275,8 +270,7 @@ function Room() {
 
   // One timeline: messages and posts by time, with day dividers. Newest last.
   const items = useMemo(() => {
-    // The chips read the same timeline: «كلّه» is everything, «العروض بس» takes the messages out,
-    // and the other two keep one kind of offer. Nothing is re-fetched - the room is one stream.
+    // Chips filter the loaded timeline client-side; nothing is re-fetched.
     const type = filter === "all" ? null : filter;
     const loaded = posts.data?.posts ?? [];
     // An older offer opened from the chats tab joins the timeline at its own time.
@@ -300,7 +294,7 @@ function Room() {
   }, [messages, posts.data, t, filter, extraPost]);
 
   const g = info.data?.group;
-  /** «43 تاجر فاتحين دلوقتي»: the count the room itself reports, and whoever is typing over it. */
+  /** Online count from the room, replaced by who is typing. */
   // The count is spoken in the reader's own grammar: one trader, two traders, eleven traders.
   const online = g?.onlineCount ?? 0;
   const subtitle = typing ? `${typing} ${t("chat.typing")}` : t("market.roomOnline", { count: online, n: online.toLocaleString("en-US") });
@@ -354,9 +348,7 @@ function Room() {
     },
     [],
   );
-  // The offer he tapped outside the room: go to it once it is in the timeline. If it is older than
-  // what the room has loaded, fetch it and put it in the timeline at its own time, then go to it,
-  // so the tap always lands on the offer inside the room.
+  // Scroll to the requested offer. If it is older than the loaded page, fetch it and insert it.
   const focused = useRef(false);
   const fetching = useRef(false);
   useEffect(() => {
@@ -373,10 +365,7 @@ function Room() {
   }, [focusOffer, posts.data, items, jumpToMessage, loading]);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={kbOffset}>
-      {/* RoomHeader: white, the room's name with how many merchants are in it right now, and the
-          way into the offers search. The chips under it read the timeline; the frame draws no
-          overflow menu, so the rules keep the entry the first-visit push gives them until he picks
-          where they live. */}
+      {/* Header: room name, who is online, offers search; filter chips underneath. */}
       <View style={{ backgroundColor: v2.color.card, paddingTop: insets.top + 4, borderBottomWidth: 1, borderBottomColor: v2.color.border }}>
         <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 }}>
           {(rtl
@@ -430,7 +419,7 @@ function Room() {
         ref={listRef}
         inverted
         data={items}
-        keyExtractor={(i) => `${epoch}-${i.key}`}
+        keyExtractor={(i) => i.key}
         contentContainerStyle={{ paddingVertical: 8 }}
         onEndReached={() => hasMore && messages[0] && loadHistory(messages[0].id)}
         onEndReachedThreshold={0.3}
@@ -440,7 +429,7 @@ function Room() {
         }}
         ListFooterComponent={loading ? <Txt v="caption" color="ink-muted" align="center">…</Txt> : undefined}
         renderItem={({ item, index }) => (
-          <DropIn index={index} animate={Date.now() < animateUntil.current}>
+          <DropIn index={index} switchedAt={switchedAt}>
           {(() => {
           if (item.kind === "day") return <DayDivider label={item.label} />;
           if (item.kind === "post") {
@@ -503,15 +492,14 @@ function Room() {
 
       <Composer
         variant="room"
-        // Shorter than the old «اكتب رسالة للسوق…»: beside «نزّل عرض» the box is narrower, and the
-        // long one wrapped onto two lines.
-        placeholder={t("v2.roomComposer")}
+        // Short placeholder: the box is narrow next to the offer button.
+        placeholder={t("market.roomComposer")}
         onSend={send}
-        onPlus={() => { setAttachInstant(false); setAttachOpen(true); }}
+        onPlus={() => setAttachOpen(true)}
         onOffer={() => push("/post/new")}
         onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
         onTyping={() => {
-          // The moment he writes, the offers-only view steps aside for the room he is writing in.
+          // Typing switches back from an offers-only filter.
           setFilter("all");
           getTypingEmit();
         }}
@@ -532,14 +520,11 @@ function Room() {
       />
 
       <AttachSheet
-        instant={attachInstant}
         open={attachOpen}
         onClose={() => setAttachOpen(false)}
         onPick={(what) => {
-          if (what === "sale" || what === "wanted") setAttachInstant(true);
           setAttachOpen(false);
-          if (what === "sale" || what === "wanted") push({ pathname: "/post/new", params: { type: what } });
-          else if (what === "phone") push({ pathname: "/search", params: { pick: "share" } });
+          if (what === "phone") push({ pathname: "/search", params: { pick: "share" } });
           else void pickImage(what === "camera");
         }}
       />
@@ -558,60 +543,6 @@ function getTypingEmit() {
   emitAck("group:typing", {}, 1000).catch(() => undefined);
 }
 
-// ---------------------------------------------------------------- Screen 21 · Attach sheet
-type AttachChoice = "sale" | "wanted" | "phone" | "photo" | "camera";
-function AttachSheet({ open, instant, onClose, onPick }: { open: boolean; instant?: boolean; onClose: () => void; onPick: (c: AttachChoice) => void }) {
-  const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
-  const items: { c: AttachChoice; icon: IconName; label: string; tone: "sale" | "wanted" | "n" }[] = [
-    // Sale and wanted moved to the amber «نزّل عرض» beside the box: «+» is what goes in a message.
-    { c: "phone", icon: "mobile", label: t("attach.phone"), tone: "n" },
-    { c: "photo", icon: "image", label: t("attach.photo"), tone: "n" },
-    { c: "camera", icon: "camera", label: t("attach.camera"), tone: "n" },
-  ];
-  return (
-    <Modal visible={open} transparent animationType={instant ? "none" : "slide"} onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={onClose} />
-      <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 16, paddingBottom: insets.bottom + 16, gap: 16, ...shadow.sheet }}>
-        <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 16 }}>
-          {items.map((i) => (
-            <Pressable key={i.c} onPress={() => onPick(i.c)} style={{ width: "33.33%", alignItems: "center", gap: 6 }}>
-              <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: i.tone === "sale" ? colors.accent : i.tone === "wanted" ? colors.primary : colors["surface-sunken"] }}>
-                <Icon name={i.icon} color={i.tone === "sale" ? "on-accent" : i.tone === "wanted" ? "on-primary" : "ink"} />
-              </View>
-              <Txt v="caption" align="center">{i.label}</Txt>
-            </Pressable>
-          ))}
-        </View>
-        <Txt v="caption" color="ink-muted" align="center">{t("v2.attachHint")}</Txt>
-      </View>
-    </Modal>
-  );
-}
-
-/**
- * A row of the timeline that drops into place after a chip switch. The list is inverted, so index 0
- * is the newest row at the bottom: the rows on screen go top first, bottom last, a beat apart.
- */
-const DROP_ROWS = 7;
-function DropIn({ index, animate, children }: { index: number; animate: boolean; children: React.ReactNode }) {
-  const [v] = useState(() => new Animated.Value(animate ? 0 : 1));
-  useEffect(() => {
-    if (!animate) return;
-    const delay = index < DROP_ROWS ? (DROP_ROWS - 1 - index) * 55 : 0;
-    Animated.timing(v, { toValue: 1, duration: 320, delay, easing: Easing.out(Easing.back(1.2)), useNativeDriver: true }).start();
-    // Only on mount: a row that is already there never animates again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return (
-    <Animated.View style={{ opacity: v.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }), transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [-22, 0] }) }] }}>
-      {children}
-    </Animated.View>
-  );
-}
-
-// ---------------------------------------------------------------- Screen 22 · Long-press menu
 function MessageMenu({ item, myId, onClose, onReply, onDelete }: { item: Item | null; myId?: string; onClose: () => void; onReply: (name: string, text: string) => void; onDelete: (id: string) => void }) {
   const { t } = useTranslation();
   if (!item || item.kind === "day") return null;

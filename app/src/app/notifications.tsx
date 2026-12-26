@@ -11,13 +11,13 @@ import { useLang } from "../state/settings";
 import { colors } from "../theme";
 import { Icon, IconName } from "../ui/Icon";
 import { Card, Screen, SectionHeader, StateView } from "../ui/kit";
-import { NavyChip, NavyHeader } from "../ui/v2";
+import { NavyChip, NavyHeader } from "../ui/layout";
 import { Txt } from "../ui/Txt";
 import { target } from "../features/notifications/target";
 
 type Cat = "all" | "prices" | "messages" | "offers" | "news";
 
-/** Screen 15 · Notifications, V2: the navy header with the kinds as chips, grouped by day. */
+/** Notifications: the navy header with the kinds as chips, grouped by day. */
 export default function Notifications() {
   const { t } = useTranslation();
   const lang = useLang();

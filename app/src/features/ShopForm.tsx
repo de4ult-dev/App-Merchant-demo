@@ -16,7 +16,7 @@ import { colors, radius, shadow } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Button, TextField } from "../ui/kit";
 import { v2 } from "../theme/v2";
-import { Line } from "../ui/v2";
+import { Line } from "../ui/layout";
 import { Txt } from "../ui/Txt";
 
 const schema = z.object({
@@ -118,7 +118,7 @@ export function ShopForm({ existing, onDone }: { existing?: Merchant; onDone: ()
         <Txt v="title-lg">{hasShop ? t("register.title") : t("register.titleNoShop")}</Txt>
         <Txt v="body-sm" color="ink-muted" style={{ marginTop: -8 }}>{t("register.sub")}</Txt>
 
-        {/* V2: the two ways in as two cards side by side, the chosen one outlined in navy. */}
+        {/*: the two ways in as two cards side by side, the chosen one outlined in navy. */}
         <Line gap={10}>
           {([["shop", "store", t("register.hasShop")], ["noshop", "user", t("register.noShop")]] as const).map(([key, icon, label]) => {
             const on = (key === "shop") === hasShop;

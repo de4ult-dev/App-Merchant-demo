@@ -32,7 +32,7 @@ export function Icon({
   color?: keyof typeof colors;
   strokeWidth?: number;
   filled?: boolean;
-  /** A raw colour, for a screen that has moved to the V2 palette and no longer reads the old one. */
+  /** A raw colour instead of a theme key. */
   tint?: string;
 }) {
   const rtl = useIsRTL();

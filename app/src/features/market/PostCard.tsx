@@ -14,7 +14,7 @@ import { Button } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 
 
-/** The red a sold offer is written in, on every surface that says «اتباع». */
+/** Colour of the "sold" label everywhere. */
 const SOLD_INK = "#b42318";
 const SOLD_SOFT = "#fee4e2";
 
@@ -28,10 +28,7 @@ const SAVING_BG = "#ffd6a2";
 const SAVING_INK = "#165737";
 const PILL_BG = "#eaeef1";
 
-/**
- * «اتباع» - the offer went. The room stamps it across the card the way a sold ticket is marked;
- * in a chat card the same word rides small and inline, because a stamp there would sit on the price.
- */
+/** "Sold" label: a stamp on room cards, a small inline tag in chat cards. */
 export function SoldStamp({ size = "lg" }: { size?: "lg" | "sm" }) {
   const { t } = useTranslation();
   const big = size === "lg";
@@ -57,9 +54,8 @@ export function SoldStamp({ size = "lg" }: { size?: "lg" | "sm" }) {
 }
 
 /**
- * «اتباع» on a chat's offer strip: a thing he can do, not a caption. While the offer is open the
- * seller sees it outlined; one tap marks the offer sold to the merchant he is talking to, and the
- * button fills in. A buyer sees the filled word once the offer is gone, and nothing while it lives.
+ * "Sold" button on a chat's offer strip. The seller taps it to mark the offer sold to this chat's
+ * merchant; buyers only see it once the offer is closed.
  */
 export function SoldButton({ sold, canPress, busy, onPress }: { sold: boolean; canPress?: boolean; busy?: boolean; onPress?: () => void }) {
   const { t } = useTranslation();
@@ -93,10 +89,7 @@ export function SoldButton({ sold, canPress, busy, onPress }: { sold: boolean; c
   );
 }
 
-/**
- * The same word as a quiet tag: a thread in the list says from the outside that its offer went,
- * so he knows before he opens it.
- */
+/** Small "sold" tag for chat list rows. */
 export function SoldTag() {
   const { t } = useTranslation();
   return (
@@ -130,11 +123,7 @@ export function postFacts(post: MarketPost, lang: "ar" | "en", t: TFunction) {
   ].filter(Boolean).join(" · ");
 }
 
-/**
- * The offer as the room draws it: a white card with the seller and the facts on top, and the price
- * band in the platform's amber under it, its top edge perforated like a ticket stub. The two ways
- * to answer sit inside the band; a sold offer carries the «اتباع» stamp across it instead.
- */
+/** Room offer card: seller and details on top, perforated amber price band with the reply actions. */
 export function RoomOfferCard({
   post, onPrivate, onReply, onClose, onLongPress,
 }: {
@@ -156,18 +145,15 @@ export function RoomOfferCard({
     post.condition ? t(`condition.${post.condition}`) : null,
     t("market.pcs", { n: post.quantity }),
   ].filter(Boolean) as string[];
-  // A sold offer stays in the room, muted: the white half goes pale grey, the amber band a warm
-  // cream, every word grey, the perforation faint, and the «اتباع» stamp crosses the dashed edge.
+  // Sold offers stay in the room, muted, with the stamp across the perforation.
   const c = closed
     ? { card: "#f7f8f9", band: "#f1e9da", ink: "#8f959e", pill: "#eceef0", tagBg: "#e7e9ec", tagInk: "#9aa0a6", dash: "rgba(168,156,132,0.5)", model: "#9aa0a6" }
     : { card: colors.surface, band: v2.color.accent, ink: v2.color.onAccent, pill: PILL_BG, tagBg: TAG_MINT, tagInk: TAG_MINT_INK, dash: PERF, model: v2.color.ink };
   const ink = c.ink;
-  // «سعر النهارده» and the saving he makes against it. A phone the platform has not priced, or a
-  // post that matches today's price, says nothing here - the band carries the price alone.
+  // Today's platform price and the saving, shown only when the offer is below it.
   const today = post.todayPrice ?? null;
   const saving = today !== null && today > post.price ? today - post.price : 0;
   const showToday = today !== null && today !== post.price;
-  // The words are the label; only the number is struck through, the way the frame draws it.
   // The frame's numbers, read off the 2x card and scaled back to points: a 300-wide card in a 390
   // screen, an amber band 130 tall, buttons 44 tall and 14 in from the band's edges, the price 38
   // and the model 20. Everything still eyeballed is marked in the note, not guessed into the code.
@@ -197,8 +183,7 @@ export function RoomOfferCard({
     </View>
   );
   const when = <Txt v="caption" ltr style={{ color: ink, fontSize: 12.5, lineHeight: 17, opacity: 0.8 }}>{clock(post.createdAt)}</Txt>;
-  // The chat mark rides the reading edge of «كلّمه خاص»: on the right in Arabic, on the left in
-  // English, so the row is pinned left-to-right and the order is written per language.
+  // Pinned ltr with the order written per language so the icon sits at the reading edge.
   const privateBtn = onPrivate ? (
     <Pressable
       onPress={onPrivate}
@@ -286,7 +271,7 @@ export function RoomOfferCard({
   );
 }
 
-/** The compact card in the open-offers list (screen 20). */
+/** The compact card in the open-offers list. */
 export function OfferListCard({ post, onContact, onClose }: { post: MarketPost; onContact: () => void; onClose?: () => void }) {
   const { t } = useTranslation();
   const lang = useLang();

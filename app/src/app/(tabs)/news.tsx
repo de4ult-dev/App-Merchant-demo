@@ -9,12 +9,12 @@ import type { NewsCategory } from "../../api/types";
 import { NewsCard } from "../../features/news/ui";
 import { colors } from "../../theme";
 import { StateView } from "../../ui/kit";
-import { NavyChip, NavyHeader } from "../../ui/v2";
+import { NavyChip, NavyHeader } from "../../ui/layout";
 
 type Cat = NewsCategory | "all";
 const CATS: Cat[] = ["all", "releases", "market", "rules", "tips"];
 
-/** Screen 08 · News: the distributor's announcements, newest first, filtered by category. */
+/** News: the distributor's announcements, newest first, filtered by category. */
 export default function News() {
   const { t } = useTranslation();
   const [cat, setCat] = useState<Cat>("all");

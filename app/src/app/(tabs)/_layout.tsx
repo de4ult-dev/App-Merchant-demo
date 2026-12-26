@@ -13,7 +13,7 @@ import { Icon, IconName } from "../../ui/Icon";
 import { Txt } from "../../ui/Txt";
 
 /**
- * V2: four tabs, and the app opens on the chats. The open market is the room itself now, with its
+ *: four tabs, and the app opens on the chats. The open market is the room itself now, with its
  * "offers only" chip, so the old market tab stays as a route (links into it still work) but has
  * no place on the bar.
  */

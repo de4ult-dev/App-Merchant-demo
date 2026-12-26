@@ -9,9 +9,9 @@ import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
 import { Button, Screen } from "../ui/kit";
 import { Txt } from "../ui/Txt";
-import { Group, Line, NavyHeader } from "../ui/v2";
+import { Group, Line, NavyHeader } from "../ui/layout";
 
-/** Screen 29 · Market rules. Must be accepted once before writing in the market. */
+/** Market rules. Must be accepted once before writing in the market. */
 export default function Rules() {
   const { t } = useTranslation();
   const qc = useQueryClient();

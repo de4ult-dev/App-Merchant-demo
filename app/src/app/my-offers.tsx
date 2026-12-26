@@ -15,11 +15,11 @@ import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
 import { AppBar, Screen, StateView } from "../ui/kit";
 import { Txt } from "../ui/Txt";
-import { Line, TabStrip } from "../ui/v2";
+import { Line, TabStrip } from "../ui/layout";
 
 type Tab = "open" | "closed";
 
-/** Screen 17 · My offers, V2: my market posts as tickets, active and closed, with views and chats. */
+/** My offers: my market posts as tickets, active and closed, with views and chats. */
 export default function MyOffers() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -80,7 +80,7 @@ export default function MyOffers() {
 }
 
 /**
- * My offer as a ticket, V2: the phone and its facts on the white half with what it drew (views,
+ * My offer as a ticket: the phone and its facts on the white half with what it drew (views,
  * chats), and the price on the amber stub with edit and close. A closed one goes muted and says how
  * it ended where the buttons were.
  */

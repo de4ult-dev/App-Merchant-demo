@@ -9,7 +9,7 @@ import { ensureChannels, ensurePermission, raiseLocal } from "./local";
  * The app's own notifications, raised on the phone.
  *
  * When the server tells this socket about a new notification, the app puts it in the shade with
- * the sound that belongs to it: his followed things get one tone, everything else the other. No
+ * its sound: followed items get one tone, everything else another. No
  * push service is involved, so this only happens while the app is running - in the foreground, or
  * in the background while Android keeps the socket alive.
  *
@@ -23,7 +23,7 @@ export function LocalNotifications() {
   useEffect(() => {
     if (!signedIn) return;
     void ensureChannels();
-    // Ask while he is here, not on the first alert: without the permission the phone shows nothing.
+    // Ask up front; without permission the phone shows nothing.
     void ensurePermission();
   }, [signedIn]);
 

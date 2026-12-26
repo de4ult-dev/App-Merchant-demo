@@ -13,15 +13,15 @@ import { useIsRTL } from "../../state/settings";
 import { v2 } from "../../theme/v2";
 import { Icon } from "../../ui/Icon";
 import { Button, StateView } from "../../ui/kit";
-import { Line, PricePill } from "../../ui/v2";
+import { Line, PricePill } from "../../ui/layout";
 import { Stepper } from "../../ui/Stepper";
 import { Txt } from "../../ui/Txt";
 
 type Buyer = "merchant" | "app_merchant" | "outside" | null;
 
 /**
- * Screen 21 · Close the offer (a sheet), V2. The «اتباع» button on a chat's offer strip opens it too. From a private chat it passes the other merchant
- * (?chatWith=<userId>&name=…) so "this chat" can be the buyer.
+ * Close-offer sheet. Opened from my offers or a chat's offer strip; a chat passes
+ * ?chatWith=<userId>&name=… so that chat's merchant can be picked as the buyer.
  */
 export default function ClosePostSheet() {
   const { t } = useTranslation();

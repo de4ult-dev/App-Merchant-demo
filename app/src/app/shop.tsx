@@ -18,7 +18,7 @@ import { AppBar, Screen } from "../ui/kit";
 import { ListRow, Sheet } from "../ui/Sheet";
 import { Txt } from "../ui/Txt";
 import { v2 } from "../theme/v2";
-import { Group, Line, NavyHeader, Note } from "../ui/v2";
+import { Group, Line, NavyHeader, Note } from "../ui/layout";
 
 /** "•••• 3456": only the last four digits of the registry number are shown. */
 const masked = (v: string | null | undefined) => (v ? ltr(`•••• ${v.slice(-4)}`) : "—");
@@ -30,7 +30,7 @@ function maskedMobile(m: string | null | undefined) {
 }
 
 /**
- * Screen 27 · Shop details. Read view of what merchants see and what is only for review.
+ * Shop details. Read view of what merchants see and what is only for review.
  * Editing opens the registration form (15/15b), which sends the account back for review
  * when a reviewed field changes. The logo can be changed here directly.
  */
@@ -68,7 +68,7 @@ export default function Shop() {
 
   return (
     <Screen top={false}>
-      {/* V2: the shop's face sits on the same navy band as the account tab it opens from. */}
+      {/*: the shop's face sits on the same navy band as the account tab it opens from. */}
       <NavyHeader back title={t("shopInfo.title")} />
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={{ alignItems: "center", gap: 6, paddingTop: 4, paddingBottom: 24, backgroundColor: v2.color.primary, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 }}>

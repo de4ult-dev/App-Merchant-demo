@@ -14,9 +14,9 @@ import { Icon } from "../ui/Icon";
 import { AppBar, Card, PhoneThumb, Screen, StateView } from "../ui/kit";
 import { Txt } from "../ui/Txt";
 import { v2 } from "../theme/v2";
-import { PricePill, Toggle } from "../ui/v2";
+import { PricePill, Toggle } from "../ui/layout";
 
-/** Screen 03 · Compare two or three phones. "Change" or "Add" opens search in pick mode. */
+/** Compare two or three phones. "Change" or "Add" opens search in pick mode. */
 export default function Compare() {
   const { t } = useTranslation();
   const { ids = "" } = useLocalSearchParams<{ ids?: string }>();
@@ -63,7 +63,7 @@ export default function Compare() {
               <View style={{ flex: 1, alignSelf: "stretch", justifyContent: "center" }}>
                 <Txt v="label" weight={600} ltr align="center" numberOfLines={3}>{`${m.brand} ${m.model}`}</Txt>
               </View>
-              {priceQ.data?.[i] != null ? <PricePill value={priceQ.data[i]} /> : <Txt v="caption" color="ink-muted">{t("v2.unpriced")}</Txt>}
+              {priceQ.data?.[i] != null ? <PricePill value={priceQ.data[i]} /> : <Txt v="caption" color="ink-muted">{t("prices.unpricedToday")}</Txt>}
               <Pressable onPress={() => pickMore(m.id)}><Txt v="caption" weight={600} color="primary">{t("compare.change")}</Txt></Pressable>
             </Card>
           ))}
@@ -91,7 +91,7 @@ export default function Compare() {
                         themselves keep their own alignment. */}
                     <Txt v="caption" color="ink-muted" align="center">{r.label}</Txt>
                     <View style={{ flexDirection: "row", gap: 8 }}>
-                      {/* V2: a value that differs between the phones sits on a soft navy band, so the
+                      {/*: a value that differs between the phones sits on a soft navy band, so the
                           differences are found at a glance before anything is read. */}
                       {r.values.map((v, j) => (
                         <View key={j} style={{ flex: 1, borderRadius: 8, paddingVertical: 2, backgroundColor: differs ? v2.color.primarySoft : "transparent" }}>
