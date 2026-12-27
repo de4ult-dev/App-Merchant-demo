@@ -1,5 +1,5 @@
 import {
-  AppstoreOutlined, ArrowLeftOutlined, ArrowRightOutlined, CheckCircleFilled, CheckCircleOutlined, ClockCircleOutlined, CommentOutlined,
+  AppstoreOutlined, ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, ClockCircleOutlined, CommentOutlined,
   DollarOutlined, MessageOutlined, ReadOutlined, ShoppingOutlined, StopOutlined, TagsOutlined, TeamOutlined, UserOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -39,15 +39,6 @@ export function Home() {
   const r = s.data?.room;
   const p = s.data?.prices;
 
-  // The first question the page answers: is anything waiting on this admin. Only what they can act
-  // on, each one a way straight to where it's done.
-  const needs = [
-    reviews && (m?.under_review ?? 0) > 0 && { key: "reviews", text: t("home.pendingReviews", { count: m!.under_review }), to: "/merchants?status=under_review", icon: <ClockCircleOutlined /> },
-    reviews && awaiting > 0 && { key: "support", text: t("home.awaitingSupport", { count: awaiting }), to: "/support", icon: <MessageOutlined /> },
-    p && p.unpricedModels > 0 && { key: "unpriced", text: t("home.unpriced", { count: p.unpricedModels }), to: "/pricing?unpriced=1", icon: <DollarOutlined /> },
-    p && p.updatedToday === 0 && { key: "today", text: t("home.noPricesToday"), to: "/pricing", icon: <DollarOutlined /> },
-  ].filter(Boolean) as { key: string; text: string; to: string; icon: ReactNode }[];
-
   const shortcuts = [
     can("prices") && { to: "/pricing", icon: <DollarOutlined />, label: t("nav.pricing") },
     can("prices") && { to: "/catalog", icon: <AppstoreOutlined />, label: t("nav.catalog") },
@@ -58,34 +49,10 @@ export function Home() {
   return (
     <>
       <PageHeader title={t("home.hello", { name: user?.name ?? localMobile(user?.mobile) })} sub={t("home.sub")} />
-      <Card
-        style={{ marginBottom: 20, borderColor: needs.length ? colors.accent : colors.border, background: needs.length ? colors.accentSoft : colors.surface }}
-        styles={{ body: { padding: "14px 18px" } }}
-      >
-        <Typography.Text strong style={{ display: "block", marginBottom: needs.length ? 8 : 0 }}>
-          {needs.length ? t("home.needs") : <><CheckCircleFilled style={{ color: colors.success }} /> {t("home.needsNone")}</>}
-        </Typography.Text>
-        {needs.length ? (
-          <Flex gap={10} wrap>
-            {needs.map((n) => (
-              <Button key={n.key} icon={n.icon} onClick={() => nav(n.to)} style={{ background: colors.surface, borderColor: colors.border }}>
-                {n.text} <Arrow />
-              </Button>
-            ))}
-          </Flex>
-        ) : null}
-        {p ? (
-          <Typography.Text type="secondary" style={{ display: "block", marginTop: 8, fontSize: 13 }}>
-            {p.updatedToday > 0 ? t("home.pricesToday", { count: p.updatedToday }) : null}
-            {p.updatedToday > 0 && p.lastUpdatedAt ? " · " : null}
-            {p.lastUpdatedAt ? t("home.pricesLast", { t: ago(p.lastUpdatedAt, lang) }) : null}
-          </Typography.Text>
-        ) : null}
-      </Card>
       {reviews ? (
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} xl={6}>
-          <Stat highlight icon={<ClockCircleOutlined />} label={t("home.pending")} value={m?.under_review} onClick={() => nav("/merchants?status=under_review")} />
+          <Stat icon={<ClockCircleOutlined />} label={t("home.pending")} value={m?.under_review} onClick={() => nav("/merchants?status=under_review")} />
         </Col>
         <Col xs={24} sm={12} xl={6}>
           <Stat
@@ -106,6 +73,13 @@ export function Home() {
       ) : null}
 
       <Typography.Title level={5} style={{ marginTop: 24 }}>{t("home.today")}</Typography.Title>
+      {p ? (
+        <Typography.Text type="secondary" style={{ display: "block", marginTop: -6, marginBottom: 12, fontSize: 13 }}>
+          {p.updatedToday > 0 ? t("home.pricesToday", { count: p.updatedToday }) : null}
+          {p.updatedToday > 0 && p.lastUpdatedAt ? " · " : null}
+          {p.lastUpdatedAt ? t("home.pricesLast", { t: ago(p.lastUpdatedAt, lang) }) : null}
+        </Typography.Text>
+      ) : null}
       <Row gutter={[16, 16]}>
         {r ? (
           <>
@@ -188,26 +162,28 @@ export function Home() {
   );
 }
 
-function Stat({ icon, label, value, note, onClick, highlight, small }: { icon: ReactNode; label: string; value?: number; note?: string; onClick?: () => void; highlight?: boolean; small?: boolean }) {
+function Stat({ icon, label, value, note, onClick, small }: { icon: ReactNode; label: string; value?: number; note?: string; onClick?: () => void; small?: boolean }) {
   return (
     <Card
       hoverable={!!onClick}
       {...clickable(onClick)}
-      style={{ background: highlight ? colors.primary : colors.surface, borderColor: highlight ? colors.primary : colors.border, height: "100%" }}
+      style={{ background: colors.surface, borderColor: colors.border, height: "100%" }}
       styles={{ body: { padding: small ? 16 : 20 } }}
     >
-      <Flex justify="space-between" align="flex-start" gap={8}>
-        <div>
-          <Typography.Text style={{ color: highlight ? colors.onPrimaryMuted : colors.inkMuted }}>{label}</Typography.Text>
-          <div className="num" style={{ fontSize: small ? 24 : 30, fontWeight: 700, lineHeight: small ? "34px" : "44px", color: highlight ? "#fff" : colors.ink }}>
+      {/* Every card wears the same white; the small ones keep the icon to 32 so the label beside it
+          has the room to wrap between words instead of inside one. */}
+      <Flex justify="space-between" align="flex-start" gap={small ? 6 : 8}>
+        <div style={{ minWidth: 0 }}>
+          <Typography.Text style={{ color: colors.inkMuted, fontSize: small ? 12.5 : undefined }}>{label}</Typography.Text>
+          <div className="num" style={{ fontSize: small ? 24 : 30, fontWeight: 700, lineHeight: small ? "34px" : "44px", color: colors.ink }}>
             {value ?? "—"}
           </div>
-          {note ? <Typography.Text style={{ color: highlight ? colors.accent : colors.danger, fontWeight: 600, fontSize: 13 }}>{note}</Typography.Text> : null}
+          {note ? <Typography.Text style={{ color: colors.danger, fontWeight: 600, fontSize: 13 }}>{note}</Typography.Text> : null}
         </div>
         <div
           style={{
-            width: small ? 36 : 44, height: small ? 36 : 44, borderRadius: 12, display: "grid", placeItems: "center", fontSize: small ? 17 : 20, flexShrink: 0,
-            background: highlight ? colors.accent : colors.primarySoft, color: highlight ? colors.onAccent : colors.primary,
+            width: small ? 32 : 44, height: small ? 32 : 44, borderRadius: 12, display: "grid", placeItems: "center", fontSize: small ? 16 : 20, flexShrink: 0,
+            background: colors.primarySoft, color: colors.primary,
           }}
         >
           {icon}
