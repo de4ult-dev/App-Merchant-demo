@@ -109,8 +109,8 @@ const en: typeof ar = {
   },
   denied: { title: "Not in your permissions", body: "This page needs the “{{perm}}” permission. Ask the super admin if you need it." },
   room: {
-    title: "Room", sub: "What merchants say to each other in the room, as they see it in the app. Read only.",
-    readOnly: "Admins can't delete in the room; that's the team's decision. If a merchant breaks the rules, open their page from their name and suspend the account.",
+    title: "Room", sub: "What merchants say to each other in the room, as they see it in the app. You can write here and moderate.",
+    writePh: "Write in the room…", delete: "Delete", deleteConfirm: "Delete this message from the room? Merchants keep «message deleted» in its place.",
     older: "Older messages", deleted: "Message deleted", voice: "Voice note", image: "Photo",
     replyTo: "Reply to {{name}}", empty: "No messages in the room yet", openMerchant: "Merchant page",
     notMerchant: "Not a merchant", messages24: "Messages, last 24h", active24: "Merchants who spoke",

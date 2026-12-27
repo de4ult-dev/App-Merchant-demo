@@ -47,6 +47,9 @@ export const stats = { get: () => api<Stats>("/admin/stats") };
 /** The market as admins watch it: the room and the offers, read only. */
 export const market = {
   room: (q: { limit: number; before?: string }) => api<RoomPage>("/admin/room/messages", { query: q }),
+  /** The admin speaks in the room as himself, and moderates anyone's message. */
+  postRoomMessage: (body: string) => api<{ message: unknown }>("/admin/room/messages", { method: "POST", body: { body } }),
+  deleteRoomMessage: (id: string) => api<{ deleted: boolean }>(`/admin/room/messages/${id}`, { method: "DELETE" }),
   posts: (q: { status: "open" | "closed" | "all"; type?: "sale" | "wanted" | "all"; q?: string; merchant?: string; page: number; limit: number }) =>
     api<PostPage>("/admin/market/posts", { query: { ...q, q: q.q || undefined, merchant: q.merchant || undefined } }),
 };

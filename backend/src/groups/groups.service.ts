@@ -113,10 +113,13 @@ export class GroupsService {
     return { messagesLast24h, activeMerchantsLast24h: senders.length, lastMessageAt: (last as any)?.createdAt ?? null };
   }
 
-  /** Write access: approved merchants only, so an admin cannot speak as a merchant. */
+  /**
+   * Write access: approved merchants, and the platform's admins, who speak for the platform and
+   * are shown in the room under their own name.
+   */
   async assertCanPost(user: AuthUser): Promise<void> {
     await this.assertCanRead(user);
-    if (user.role !== 'merchant') {
+    if (user.role !== 'merchant' && user.role !== 'admin' && user.role !== 'super_admin') {
       throw forbidden(
         'FORBIDDEN_ROLE',
         'Only an approved merchant can post in the merchant group',
@@ -246,22 +249,25 @@ export class GroupsService {
   }
 
   /**
-   * Remove one of his own messages from the room. The room is shared, so this is a delete for
-   * everyone in it, not for his own view: the sender is the only one who may do it, and the
-   * place keeps a marker so the conversation still reads in order. Admins read this room but
-   * are not given a moderator's delete here; that would be a separate power, decided separately.
+   * Remove a message from the room. The room is shared, so a removal is for everyone in it, not
+   * for one view, and the place keeps a marker so the conversation still reads in order. A
+   * merchant removes his own words; an admin moderates and removes anyone's.
    */
   async deleteMessage(user: AuthUser, messageId: string) {
-    await this.assertCanPost(user);
+    const moderator = user.role === 'admin' || user.role === 'super_admin';
+    // A merchant may only touch his own, so he still has to be allowed to post; an admin only has
+    // to be allowed to read the room he is moderating.
+    if (moderator) await this.assertCanRead(user);
+    else await this.assertCanPost(user);
     const message = await this.messages.findOne({ _id: messageId, group: MERCHANT_GROUP });
     if (!message) throw notFound('MESSAGE_NOT_FOUND', 'No message with this id in the room');
 
-    // His own message goes for the whole room. Someone else's is only ever hidden from his own
-    // view: their copy and everyone else's stay exactly as they are. There is no moderator
-    // delete in this room, and this does not invent one.
+    // His own message goes for the whole room, and so does anything an admin removes. Anything
+    // else is only ever hidden from the reader's own view.
     const mine = String(message.sender) === String(user.id);
+    const forEveryone = mine || moderator;
     const removedKeys: string[] = [];
-    if (mine) {
+    if (forEveryone) {
       removedKeys.push(...(message.attachments ?? []).map((attachment) => attachment.key));
       message.deletedForEveryone = true;
       message.deletedAt = new Date();
@@ -275,9 +281,9 @@ export class GroupsService {
       await this.storage.remove(key).catch(() => undefined);
     }
 
-    const payload = { messageId: String(message._id), group: MERCHANT_GROUP, by: String(user.id), forEveryone: mine };
+    const payload = { messageId: String(message._id), group: MERCHANT_GROUP, by: String(user.id), forEveryone };
     // Only a delete that changes the room is broadcast; a private hide is nobody else's business.
-    if (mine) this.publisher?.(MERCHANT_GROUP, { messageDeleted: payload });
+    if (forEveryone) this.publisher?.(MERCHANT_GROUP, { messageDeleted: payload });
     return { deleted: true, ...payload };
   }
 

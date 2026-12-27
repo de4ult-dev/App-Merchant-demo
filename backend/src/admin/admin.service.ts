@@ -52,6 +52,16 @@ export class AdminService {
     };
   }
 
+  /** The admin writes in the room as themselves: the merchants see the platform speaking. */
+  postRoomMessage(user: AuthUser, body: string, attachments?: string[], replyTo?: string) {
+    return this.groups.send(user, body, attachments, replyTo);
+  }
+
+  /** Moderating the room: any message, for everyone, soft so the place keeps its marker. */
+  deleteRoomMessage(user: AuthUser, messageId: string) {
+    return this.groups.deleteMessage(user, messageId);
+  }
+
   async marketPosts(user: AuthUser, query: AdminPostsQueryDto) {
     const { merchant, ...rest } = query;
     const scope = merchant ? { merchant: new Types.ObjectId(await this.merchants.userIdOf(merchant)) } : {};

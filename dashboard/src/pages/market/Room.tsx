@@ -1,6 +1,6 @@
-import { ArrowLeftOutlined, ArrowRightOutlined, InfoCircleOutlined, ShopOutlined, SyncOutlined } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
-import { Alert, App, Button, Card, Col, Empty, Flex, Row, Spin, Tooltip, Typography } from "antd";
+import { ArrowLeftOutlined, ArrowRightOutlined, DeleteOutlined, SendOutlined, ShopOutlined, SyncOutlined } from "@ant-design/icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Card, Col, Empty, Flex, Input, Popconfirm, Row, Spin, Tooltip, Typography } from "antd";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -41,6 +41,27 @@ export function Room() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const s = useQuery({ queryKey: ["stats"], queryFn: stats.get, refetchInterval: 60_000 });
   const offers = useQuery({ queryKey: ["offers", "room-side"], queryFn: () => market.posts({ status: "open", page: 1, limit: 6 }), refetchInterval: 60_000 });
+
+  const qc = useQueryClient();
+  const [text, setText] = useState("");
+  // Writing and moderating: the admin speaks in the room under his own name, and can remove
+  // anyone's message. Both are soft - the place keeps a marker - so the room still reads in order.
+  const post = useMutation({
+    mutationFn: (body: string) => market.postRoomMessage(body),
+    onSuccess: () => {
+      setText("");
+      qc.invalidateQueries({ queryKey: ["room"] });
+    },
+    onError: (e) => message.error(errorText(e, t)),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => market.deleteRoomMessage(id),
+    onSuccess: (_res, id) => {
+      setArchive((cur) => cur.map((x) => (x.id === id ? { ...x, deleted: true, body: "", attachments: [] } : x)));
+      qc.invalidateQueries({ queryKey: ["room"] });
+    },
+    onError: (e) => message.error(errorText(e, t)),
+  });
 
   const messages = useMemo(() => mergeById([...archive, ...(latest.data?.messages ?? [])]), [archive, latest.data]);
   const hasMore = olderMore ?? latest.data?.hasMore ?? false;
@@ -89,7 +110,7 @@ export function Room() {
       <Row gutter={[20, 20]}>
         <Col xs={24} xl={16}>
           <Card styles={{ body: { padding: 0 } }} style={{ overflow: "hidden" }}>
-            <div ref={timeline} style={{ background: colors.sunken, padding: "16px 16px 20px", minHeight: 420, maxHeight: "calc(100vh - 220px)", overflowY: "auto" }}>
+            <div ref={timeline} style={{ background: colors.sunken, padding: "16px 16px 20px", minHeight: 420, maxHeight: "calc(100vh - 320px)", overflowY: "auto" }}>
               {hasMore ? (
                 <Flex justify="center" style={{ marginBottom: 12 }}>
                   <Button size="small" loading={loadingOlder} onClick={loadOlder}>{t("room.older")}</Button>
@@ -107,13 +128,43 @@ export function Room() {
                     return (
                       <div key={m.id}>
                         {newDay ? <DayDivider iso={m.createdAt} todayIso={todayIso} lang={lang} /> : null}
-                        <Bubble m={m} lang={lang} onMerchant={(id) => nav(`/merchants/${id}`)} />
+                        <Bubble
+                          m={m}
+                          lang={lang}
+                          onMerchant={(id) => nav(`/merchants/${id}`)}
+                          onDelete={() => remove.mutate(m.id)}
+                          deleting={remove.isPending && remove.variables === m.id}
+                        />
                       </div>
                     );
                   })}
                 </Flex>
               )}
             </div>
+            <Flex gap={8} align="flex-end" style={{ padding: 12, borderTop: `1px solid ${colors.border}` }}>
+              <Input.TextArea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={t("room.writePh")}
+                autoSize={{ minRows: 1, maxRows: 4 }}
+                maxLength={2000}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    if (text.trim() && !post.isPending) post.mutate(text.trim());
+                  }
+                }}
+              />
+              <Button
+                type="primary"
+                icon={<SendOutlined style={{ transform: lang === "ar" ? "scaleX(-1)" : undefined }} />}
+                onClick={() => text.trim() && post.mutate(text.trim())}
+                loading={post.isPending}
+                disabled={!text.trim()}
+              >
+                {t("common.send")}
+              </Button>
+            </Flex>
           </Card>
         </Col>
 
@@ -130,7 +181,6 @@ export function Room() {
                 </Typography.Text>
               ) : null}
             </Card>
-            <Alert type="info" showIcon icon={<InfoCircleOutlined />} title={t("room.readOnly")} />
             <Card
               title={t("home.seeOffers")}
               extra={<Button type="link" onClick={() => nav("/offers")}>{t("home.go")} <Arrow /></Button>}
@@ -164,7 +214,9 @@ export function Room() {
   );
 }
 
-function Bubble({ m, lang, onMerchant }: { m: RoomMessage; lang: Lang; onMerchant: (merchantId: string) => void }) {
+function Bubble({ m, lang, onMerchant, onDelete, deleting }: {
+  m: RoomMessage; lang: Lang; onMerchant: (merchantId: string) => void; onDelete: () => void; deleting: boolean;
+}) {
   const { t } = useTranslation();
   const who = m.sender?.shopName || m.sender?.name || t("room.notMerchant");
   const merchantId = m.sender?.merchantId ?? null;
@@ -182,6 +234,19 @@ function Bubble({ m, lang, onMerchant }: { m: RoomMessage; lang: Lang; onMerchan
         )}
         {/* Senders who are no longer approved keep their history; flag them. */}
         {m.sender?.status && m.sender.status !== "approved" ? <StatusTag status={m.sender.status} /> : null}
+        <div style={{ flex: 1 }} />
+        {/* The admin moderates the room: anyone's message, for everyone, as a marker. */}
+        {!m.deleted ? (
+          <Popconfirm
+            title={t("room.deleteConfirm")}
+            okText={t("room.delete")}
+            cancelText={t("common.cancel")}
+            okButtonProps={{ danger: true }}
+            onConfirm={onDelete}
+          >
+            <Button type="text" size="small" danger loading={deleting} icon={<DeleteOutlined />} aria-label={t("room.delete")} />
+          </Popconfirm>
+        ) : null}
       </Flex>
       {m.replyTo ? (
         <div style={{ borderInlineStart: `3px solid ${colors.primary}`, background: colors.bubbleIn, borderRadius: 8, padding: "4px 10px", marginBottom: 6 }}>
