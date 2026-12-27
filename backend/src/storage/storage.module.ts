@@ -14,6 +14,7 @@ import { Chat, ChatSchema } from '../schemas/chat.schema';
 import { Message, MessageSchema } from '../schemas/message.schema';
 import { MerchantProfile, MerchantProfileSchema } from '../schemas/merchant-profile.schema';
 import { GroupMessage, GroupMessageSchema } from '../groups/group-message.schema';
+import { SupportMessage, SupportMessageSchema } from '../schemas/support-message.schema';
 
 @Global()
 @Module({
@@ -23,6 +24,7 @@ import { GroupMessage, GroupMessageSchema } from '../groups/group-message.schema
       { name: Message.name, schema: MessageSchema },
       { name: MerchantProfile.name, schema: MerchantProfileSchema },
       { name: GroupMessage.name, schema: GroupMessageSchema },
+      { name: SupportMessage.name, schema: SupportMessageSchema },
     ]),
     MulterModule.registerAsync({
       inject: [AppConfig],

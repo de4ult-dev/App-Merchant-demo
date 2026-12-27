@@ -57,8 +57,11 @@ export class ChatsService {
     this.publisher = publisher;
   }
 
-  /** Another producer (support) putting a message into a chat room, so it lands like a chat message. */
-  publish(chatId: string, payload: { message?: unknown }): void {
+  /**
+   * Another producer (support) putting something into a chat room, so it lands like a chat event:
+   * a new message, or the marker that a message was deleted.
+   */
+  publish(chatId: string, payload: { message?: unknown; messageDeleted?: unknown }): void {
     this.publisher?.(chatId, payload);
   }
 
