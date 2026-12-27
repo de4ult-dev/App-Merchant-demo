@@ -51,6 +51,8 @@ export default function ChatScreen() {
   // The seller can mark the offer sold to this chat's merchant from the card. Buyers only see
   // the sold state after the offer closes.
   const sold = (postFull.data?.post.status ?? post?.status) === "closed";
+  // On a request he is the buyer, so the same control closes the request instead of selling it.
+  const request = (postFull.data?.post.type ?? null) === "wanted";
   const [closing, setClosing] = useState(false);
   const markSold = async () => {
     if (!post || sold || closing) return;
@@ -65,6 +67,20 @@ export default function ChatScreen() {
         body.buyerKind = "outside";
       }
       await market.close(post.id, body);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["market"] }), qc.invalidateQueries({ queryKey: ["chats"] }), postFull.refetch()]);
+    } catch (e) {
+      setActionError(e instanceof ApiError && e.status === 0 ? t("common.network") : (e as Error).message);
+    } finally {
+      setClosing(false);
+    }
+  };
+  const closeRequest = async () => {
+    if (!post || sold || closing) return;
+    setClosing(true);
+    setActionError(null);
+    try {
+      // Nothing was sold: he no longer needs the phone, so the close records no sale and no buyer.
+      await market.close(post.id, { result: "not_sold" });
       await Promise.all([qc.invalidateQueries({ queryKey: ["market"] }), qc.invalidateQueries({ queryKey: ["chats"] }), postFull.refetch()]);
     } catch (e) {
       setActionError(e instanceof ApiError && e.status === 0 ? t("common.network") : (e as Error).message);
@@ -492,7 +508,7 @@ export default function ChatScreen() {
                 ? [
                     // The room stamps a sold offer across the card; here the word is the action
                     // itself, so it sits where a button sits, beside the price.
-                    <SoldButton key="sold" sold={sold} canPress={!!mine && open} busy={closing} onPress={() => void markSold()} />,
+                    <SoldButton key="sold" sold={sold} canPress={!!mine && open} busy={closing} request={request} onPress={() => void (request ? closeRequest() : markSold())} />,
                     <View key="price" style={{ height: 30, paddingHorizontal: 10, borderRadius: 10, backgroundColor: v2.color.priceChip, alignItems: "center", justifyContent: "center" }}>
                       <Txt v="label" weight={700} ltr style={{ color: v2.color.priceInk, fontSize: 14, lineHeight: 18 }}>{post.price ? money(post.price) : "-"}</Txt>
                     </View>,
@@ -536,7 +552,7 @@ export default function ChatScreen() {
                     <View key="price" style={{ height: 30, paddingHorizontal: 10, borderRadius: 10, backgroundColor: v2.color.priceChip, alignItems: "center", justifyContent: "center" }}>
                       <Txt v="label" weight={700} ltr style={{ color: v2.color.priceInk, fontSize: 14, lineHeight: 18 }}>{post.price ? money(post.price) : "-"}</Txt>
                     </View>,
-                    <SoldButton key="sold" sold={sold} canPress={!!mine && open} busy={closing} onPress={() => void markSold()} />,
+                    <SoldButton key="sold" sold={sold} canPress={!!mine && open} busy={closing} request={request} onPress={() => void (request ? closeRequest() : markSold())} />,
                   ])}
             </View>
           </View>

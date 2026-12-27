@@ -87,7 +87,7 @@ const ar = {
   },
   market: {
     roomComposer: "اكتب رسالة…",
-    soldStamp: "اتباع", markSold: "علّم إن العرض اتباع",
+    soldStamp: "اتباع", markSold: "علّم إن العرض اتباع", boughtStamp: "تم الشراء",
     roomTitle: "الروم", roomOnline: "{{n}} تاجر فاتحين دلوقتي",
     roomOnline_one: "تاجر واحد فاتح دلوقتي", roomOnline_two: "تاجرين فاتحين دلوقتي",
     roomOnline_few: "{{n}} تجار فاتحين دلوقتي", roomOnline_many: "{{n}} تاجر فاتحين دلوقتي", roomOnline_other: "{{n}} تاجر فاتحين دلوقتي", roomAll: "الشات", roomSale: "عروض البيع", roomWanted: "عروض الشراء", postOffer: "نزّل عرض", privateChat: "كلّمه خاص", replyInRoom: "رد في الروم", todayPrice: "سعر النهارده",     room: "الروم", members: "{{n}} عضو · {{o}} أونلاين", pinned: "العروض المفتوحة", pinnedSub: "اعرضها بس",

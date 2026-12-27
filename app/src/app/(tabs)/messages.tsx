@@ -11,7 +11,7 @@ import type { Chat } from "../../api/types";
 import { senderColour } from "../../features/chat/ui";
 import { RoomPreview } from "../../features/chats/RoomPreview";
 import { previewText } from "../../features/chats/previewText";
-import { SoldTag } from "../../features/market/PostCard";
+import { ClosedTag } from "../../features/market/PostCard";
 import { contactNameFor, loadContactMap } from "../../features/contacts/store";
 import { useRoomSeenAt } from "../../features/market/seen";
 import { ComingSoon } from "../../features/ComingSoon";
@@ -227,7 +227,7 @@ function Row({ chat, lang, onLongPress }: { chat: Chat; lang: "ar" | "en"; onLon
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
               <Txt v="caption" color="primary" numberOfLines={1} style={{ flexShrink: 1 }}>{t("chat.about")} {post.brand} {post.model}</Txt>
               {/* Offer status, visible before opening the thread. */}
-              {post.status === "closed" ? <SoldTag /> : null}
+              {post.status === "closed" ? <ClosedTag /> : null}
             </View>
           ) : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>

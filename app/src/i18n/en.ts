@@ -89,7 +89,7 @@ const en: Strings = {
   },
   market: {
     roomComposer: "Message…",
-    soldStamp: "Sold", markSold: "Mark this offer as sold",
+    soldStamp: "Sold", markSold: "Mark this offer as sold", boughtStamp: "Bought",
     roomTitle: "Room", roomOnline: "{{n}} merchants open now",
     roomOnline_one: "1 merchant open now", roomOnline_two: "{{n}} merchants open now", roomOnline_few: "{{n}} merchants open now", roomOnline_many: "{{n}} merchants open now", roomOnline_other: "{{n}} merchants open now", roomAll: "Chat", roomSale: "For sale", roomWanted: "Wanted", postOffer: "Post an offer", privateChat: "Message", replyInRoom: "Reply in room", todayPrice: "Today's price",     room: "Room", members: "{{n}} members · {{o}} online", pinned: "Open offers", pinnedSub: "Show only offers",
     composer: "Write to the market…", replyPrivately: "Reply privately", close: "Close offer", mine: "Your offer",

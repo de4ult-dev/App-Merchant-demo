@@ -28,13 +28,17 @@ const SAVING_BG = "#ffd6a2";
 const SAVING_INK = "#165737";
 const PILL_BG = "#eaeef1";
 
-/** "Sold" label: a stamp on room cards, a small inline tag in chat cards. */
-export function SoldStamp({ size = "lg" }: { size?: "lg" | "sm" }) {
+/**
+ * The mark a closed offer wears: a stamp on room cards, a small inline tag in chat cards. A sale
+ * that closed is sold; a request that closed is bought, which is the same moment from the other
+ * side of the deal, so each kind keeps its own word.
+ */
+export function ClosedStamp({ size = "lg", request }: { size?: "lg" | "sm"; request?: boolean }) {
   const { t } = useTranslation();
   const big = size === "lg";
   return (
     <View
-      accessibilityLabel={t("market.soldStamp")}
+      accessibilityLabel={request ? t("market.boughtStamp") : t("market.soldStamp")}
       style={{
         alignSelf: "flex-start",
         borderWidth: big ? 2.5 : 1.5,
@@ -47,19 +51,23 @@ export function SoldStamp({ size = "lg" }: { size?: "lg" | "sm" }) {
       }}
     >
       <Txt v="caption" weight={700} style={{ color: SOLD_INK, fontSize: big ? 21 : 11.5, lineHeight: big ? 29 : 16 }}>
-        {t("market.soldStamp")}
+        {request ? t("market.boughtStamp") : t("market.soldStamp")}
       </Txt>
     </View>
   );
 }
 
 /**
- * "Sold" button on a chat's offer strip. The seller taps it to mark the offer sold to this chat's
- * merchant; buyers only see it once the offer is closed.
+ * The one control on a chat's offer strip. On a sale it marks the offer sold to this chat's
+ * merchant; on a request it closes the request, which is the same idea from the other side. Buyers
+ * only see the mark once the offer is closed.
  */
-export function SoldButton({ sold, canPress, busy, onPress }: { sold: boolean; canPress?: boolean; busy?: boolean; onPress?: () => void }) {
+export function SoldButton({ sold, canPress, busy, onPress, request }: { sold: boolean; canPress?: boolean; busy?: boolean; onPress?: () => void; request?: boolean }) {
   const { t } = useTranslation();
   if (!sold && !canPress) return null;
+  // A request is closed, not sold: he is the one buying, so the same control says close the offer
+  // and, once it is closed, the purchase is what happened.
+  const word = sold ? (request ? t("market.boughtStamp") : t("market.soldStamp")) : request ? t("market.close") : t("market.soldStamp");
   const chip = (
     <View
       style={{
@@ -75,26 +83,27 @@ export function SoldButton({ sold, canPress, busy, onPress }: { sold: boolean; c
       }}
     >
       <Txt v="caption" weight={700} style={{ color: sold ? "#ffffff" : SOLD_INK, fontSize: 12.5, lineHeight: 17 }}>
-        {t("market.soldStamp")}
+        {word}
       </Txt>
     </View>
   );
   if (sold || !onPress) {
-    return <View accessibilityLabel={t("market.soldStamp")}>{chip}</View>;
+    return <View accessibilityLabel={word}>{chip}</View>;
   }
   return (
-    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityLabel={t("market.markSold")} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityLabel={request ? t("market.close") : t("market.markSold")} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
       {chip}
     </Pressable>
   );
 }
 
-/** Small "sold" tag for chat list rows. */
-export function SoldTag() {
+/** Small tag for a chat list row whose offer is closed. The row carries the offer's status but not
+ *  its kind, so it says the one thing true of both: the offer is closed. */
+export function ClosedTag() {
   const { t } = useTranslation();
   return (
     <View style={{ height: 18, flexShrink: 0, paddingHorizontal: 6, borderRadius: 6, backgroundColor: SOLD_SOFT, alignItems: "center", justifyContent: "center" }}>
-      <Txt v="caption" weight={700} style={{ color: SOLD_INK, fontSize: 10, lineHeight: 14 }}>{t("market.soldStamp")}</Txt>
+      <Txt v="caption" weight={700} style={{ color: SOLD_INK, fontSize: 10, lineHeight: 14 }}>{t("market.closed")}</Txt>
     </View>
   );
 }
@@ -247,8 +256,8 @@ export function RoomOfferCard({
           {/* A sold card carries the stamp in this row, on the side the language reads from, so it
               sits beside the price instead of floating over the band's far edge. */}
           {(rtl
-            ? [<View key="price">{price}</View>, <View key="s" style={{ flex: 1 }} />, closed ? null : <View key="when">{when}</View>, closed ? <View key="stamp"><SoldStamp size="lg" /></View> : null]
-            : [closed ? <View key="stamp"><SoldStamp size="lg" /></View> : null, closed ? null : <View key="when">{when}</View>, <View key="s" style={{ flex: 1 }} />, <View key="price">{price}</View>])}
+            ? [<View key="price">{price}</View>, <View key="s" style={{ flex: 1 }} />, closed ? null : <View key="when">{when}</View>, closed ? <View key="stamp"><ClosedStamp size="lg" request={post.type === "wanted"} /></View> : null]
+            : [closed ? <View key="stamp"><ClosedStamp size="lg" request={post.type === "wanted"} /></View> : null, closed ? null : <View key="when">{when}</View>, <View key="s" style={{ flex: 1 }} />, <View key="price">{price}</View>])}
         </View>
         {showToday && !closed ? (
           <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 6, justifyContent: rtl ? "flex-end" : "flex-start" }}>
