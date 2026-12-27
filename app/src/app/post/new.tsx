@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
-import { back } from "../../lib/nav";
+import { router, useLocalSearchParams } from "expo-router";
+import { back, replace } from "../../lib/nav";
 import { useEffect, useRef, useState, type ElementRef } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -65,6 +65,9 @@ export default function NewPost() {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  // A posted offer is posted once. The sheet stays mounted until the screen behind it draws, so
+  // the button is held shut from the moment the request succeeds, not only while it is in flight.
+  const [posted, setPosted] = useState(false);
   const [seeded, setSeeded] = useState(false);
 
   if (e && !seeded) {
@@ -98,8 +101,11 @@ export default function NewPost() {
       });
     },
     onSuccess: () => {
+      setPosted(true);
       qc.invalidateQueries({ queryKey: ["market"] });
-      back();
+      // Leave on a screen that shows the offer: back to whatever the sheet was opened over (the
+      // room, the market, my offers), and to my offers when it was opened straight from a link.
+      if (router.canGoBack()) back(); else replace("/my-offers");
     },
     onError: (err) => setError(err instanceof ApiError && err.status === 0 ? t("common.network") : (err as Error).message),
   });
@@ -313,11 +319,11 @@ export default function NewPost() {
 
           <View style={{ padding: 16, paddingBottom: 16 + insets.bottom, borderTopWidth: 1, borderTopColor: v2.color.border, backgroundColor: v2.color.card }}>
             <Pressable
-              onPress={() => { setTouched(true); if (valid) save.mutate(); }}
-              disabled={save.isPending}
+              onPress={() => { setTouched(true); if (valid && !posted) save.mutate(); }}
+              disabled={save.isPending || posted}
               accessibilityRole="button"
               accessibilityLabel={e ? t("newPost.save") : t("newPost.publishToday")}
-              style={{ direction: "ltr", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 52, borderRadius: 14, backgroundColor: v2.color.accent, opacity: save.isPending ? 0.6 : 1 }}
+              style={{ direction: "ltr", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 52, borderRadius: 14, backgroundColor: v2.color.accent, opacity: save.isPending || posted ? 0.6 : 1 }}
             >
               <Icon name="plus" size={20} tint={v2.color.onAccent} />
               <Txt v="label" weight={700} style={{ color: v2.color.onAccent, fontSize: 16 }}>
