@@ -244,9 +244,11 @@ export function RoomOfferCard({
         <View pointerEvents="none" style={{ position: "absolute", top: -5, left: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.sunken }} />
         <View pointerEvents="none" style={{ position: "absolute", top: -5, right: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.sunken }} />
         <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8 }}>
+          {/* A sold card carries the stamp in this row, on the side the language reads from, so it
+              sits beside the price instead of floating over the band's far edge. */}
           {(rtl
-            ? [closed ? null : <View key="when">{when}</View>, <View key="s" style={{ flex: 1 }} />, <View key="price">{price}</View>]
-            : [<View key="price">{price}</View>, <View key="s" style={{ flex: 1 }} />, closed ? null : <View key="when">{when}</View>])}
+            ? [<View key="price">{price}</View>, <View key="s" style={{ flex: 1 }} />, closed ? null : <View key="when">{when}</View>, closed ? <View key="stamp"><SoldStamp size="lg" /></View> : null]
+            : [closed ? <View key="stamp"><SoldStamp size="lg" /></View> : null, closed ? null : <View key="when">{when}</View>, <View key="s" style={{ flex: 1 }} />, <View key="price">{price}</View>])}
         </View>
         {showToday && !closed ? (
           <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 6, justifyContent: rtl ? "flex-end" : "flex-start" }}>
@@ -261,11 +263,6 @@ export function RoomOfferCard({
               : [<View key="priv" style={{ flex: 1 }}>{privateBtn}</View>, <View key="room" style={{ flex: 1 }}>{roomBtn}</View>])}
           </View>
         ) : null)}
-        {closed ? (
-          <View pointerEvents="none" style={{ position: "absolute", top: -6, left: rtl ? 10 : undefined, right: rtl ? undefined : 10 }}>
-            <SoldStamp size="lg" />
-          </View>
-        ) : null}
       </View>
     </Pressable>
   );
