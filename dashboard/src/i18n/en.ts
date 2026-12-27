@@ -59,6 +59,12 @@ const en: typeof ar = {
     title: "Support inbox", sub: "Answer merchants' questions", search: "Search by name or number", pick: "Pick a conversation",
     you: "You", merchantSaid: "Merchant", replyPh: "Write your reply…", replied: "Sent", messages: "{{n}} messages",
     awaiting: "Awaiting reply", answered: "Answered", openMerchant: "Merchant page", empty: "No support messages yet",
+    attach: "Attach an image", record: "Record a voice note", stopRecord: "Stop recording", recording: "Recording… tap stop when you're done",
+    uploading: "Uploading…", removeFile: "Remove attachment", tooMany: "Up to {{n}} attachments per message",
+    imageOnly: "That isn't an image", imageTooBig: "The image is over {{n}} MB", audioTooBig: "The recording is over {{n}} MB",
+    noMic: "The microphone isn't available. Check that the browser is allowed to record.",
+    image: "Photo", voice: "Voice note", file: "Attachment", deleted: "This message was deleted",
+    reply: "Reply to it", quoteFrom: "Replying to {{name}}", delete: "Delete", deleteConfirm: "Delete this message? The merchant keeps «message deleted» in its place.",
   },
   catalog: {
     title: "Phone catalog", sub: "The models merchants list from, used by prices and comparison",

@@ -108,6 +108,35 @@ export function fileUrl(url: string) {
   }
 }
 
+/**
+ * Sends one file as multipart, the way the attachment endpoints take it, and answers with the
+ * key a message names it by. Same token and refresh rules as api().
+ */
+export async function uploadFile<T>(path: string, file: Blob, filename: string, retried = false): Promise<T> {
+  const form = new FormData();
+  form.append("file", file, filename);
+
+  let res: Response;
+  try {
+    res = await fetch(buildUrl(path), {
+      method: "POST",
+      headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : {},
+      body: form,
+    });
+  } catch {
+    throw new ApiError(0, "NETWORK", "network");
+  }
+  if (res.status === 401 && !retried && (await refreshTokens())) return uploadFile<T>(path, file, filename, true);
+
+  const text = await res.text();
+  const data = text ? safeJson(text) : null;
+  if (!res.ok) {
+    const e = (data as { error?: { code?: string; message?: string; details?: { field: string; message: string }[] } })?.error;
+    throw new ApiError(res.status, e?.code ?? `HTTP_${res.status}`, e?.message ?? res.statusText, e?.details);
+  }
+  return data as T;
+}
+
 /** Protected files need the token, so they're fetched as a blob for <img>. */
 export async function fetchFile(url: string, retried = false): Promise<Blob> {
   const res = await fetch(fileUrl(url), { headers: tokens.access ? { authorization: `Bearer ${tokens.access}` } : {} });

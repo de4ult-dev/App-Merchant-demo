@@ -66,16 +66,34 @@ export interface SupportThread extends Partial<SupportThreadMerchant> {
   userId: string;
   name: string | null;
   mobile: string | null;
+  /** The shop logo the merchant chose; null when he has none, and then the avatar is the person icon. */
+  logo: string | null;
   lastMessage: string;
   lastFrom: "merchant" | "support";
   lastAt: string;
   messageCount: number;
 }
+
+/** A file uploaded before the message that carries it, as POST /chat/attachments answers. */
+export interface UploadedAttachment {
+  key: string;
+  url: string;
+  mimeType: string;
+  size: number;
+  kind?: "image" | "audio";
+}
+
+/** support.service.ts → serialize() */
 export interface SupportMessage {
   id: string;
   from: "merchant" | "support";
   body: string;
   createdAt: string;
+  /** A deleted message keeps its place as a marker instead of disappearing. */
+  deleted: boolean;
+  deletedAt: string | null;
+  attachments: { key: string; url: string; mimeType: string; size: number; kind: "image" | "audio" }[];
+  replyTo: { id: string; from: "merchant" | "support"; body: string; deleted: boolean } | null;
 }
 
 /** support threads also carry the merchant profile (0042) */

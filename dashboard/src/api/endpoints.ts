@@ -1,8 +1,8 @@
-import { api } from "./client";
+import { api, uploadFile } from "./client";
 import { deviceId } from "./tokens";
 import type {
   AdminAccount, Announcement, AnnouncementInput, Merchant, MerchantPage, MerchantStatus, Permission, PhoneModel, PhoneModelInput,
-  PhoneModelPage, PostPage, PriceBoard, PriceChange, RoomPage, Session, Stats, SupportMessage, SupportThread, User,
+  PhoneModelPage, PostPage, PriceBoard, PriceChange, RoomPage, Session, Stats, SupportMessage, SupportThread, UploadedAttachment, User,
 } from "./types";
 
 export const auth = {
@@ -29,7 +29,13 @@ export const merchants = {
 export const support = {
   threads: () => api<{ count: number; threads: SupportThread[] }>("/admin/support"),
   thread: (userId: string) => api<{ count: number; messages: SupportMessage[] }>(`/admin/support/${userId}`),
-  reply: (userId: string, body: string) => api<{ message: SupportMessage }>(`/admin/support/${userId}/reply`, { method: "POST", body: { body } }),
+  reply: (userId: string, body: string, attachments?: string[], replyTo?: string) =>
+    api<{ message: SupportMessage }>(`/admin/support/${userId}/reply`, { method: "POST", body: { body, attachments, replyTo } }),
+  remove: (userId: string, messageId: string) =>
+    api<{ deleted: boolean; alreadyDeleted: boolean }>(`/admin/support/${userId}/messages/${messageId}`, { method: "DELETE" }),
+  /** The support composer attaches the chat's own files: upload first, then name the key. */
+  uploadImage: (file: Blob, name: string) => uploadFile<{ attachment: UploadedAttachment }>("/chat/attachments", file, name),
+  uploadAudio: (file: Blob, name: string) => uploadFile<{ attachment: UploadedAttachment }>("/chat/attachments/audio", file, name),
 };
 
 export const stats = { get: () => api<Stats>("/admin/stats") };

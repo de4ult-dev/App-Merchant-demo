@@ -104,7 +104,9 @@ export function Shell() {
   const roleLabel = user?.role === "super_admin" ? t("roles.super_admin") : t("roles.admin");
 
   return (
-    <Layout style={{ minHeight: "100%" }}>
+    // A fixed column: the top bar stays, and the page inside the content area is the only thing
+    // that scrolls. Pages that fill the window (the support inbox) can then take the rest of it.
+    <Layout style={{ height: "100dvh" }}>
       {narrow ? (
         <Drawer
           open={open}
@@ -162,7 +164,7 @@ export function Shell() {
             </Button>
           </Dropdown>
         </Layout.Header>
-        <Layout.Content style={{ padding: narrow ? 16 : 28, maxWidth: 1400, width: "100%", marginInline: "auto" }}>
+        <Layout.Content style={{ padding: narrow ? 16 : 28, maxWidth: 1400, width: "100%", marginInline: "auto", display: "flex", flexDirection: "column", minHeight: 0, overflow: "auto" }}>
           <Outlet />
         </Layout.Content>
       </Layout>

@@ -70,19 +70,21 @@ export function Home() {
     <>
       <PageHeader title={t("home.hello", { name: user?.name ?? localMobile(user?.mobile) })} sub={t("home.sub")} />
 
-      {/* Never let a dead connection look like live data: the state is on the page, and the poll
-          behind it is what keeps the numbers moving when this says the connection is lost. */}
-      <Flex align="center" gap={6} style={{ marginBottom: 12, marginTop: -4 }}>
-        <span
-          style={{
-            width: 8, height: 8, borderRadius: 999, flexShrink: 0,
-            background: live === "live" ? colors.success : live === "offline" ? colors.accent : colors.inkSubtle,
-          }}
-        />
-        <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
-          {live === "live" ? t("home.live") : live === "offline" ? t("home.liveOffline") : t("home.liveConnecting")}
-        </Typography.Text>
-      </Flex>
+      {/* Never let a dead connection look like live data: the state is on the page only when it is
+          not live, and the poll behind it is what keeps the numbers moving when it says so. */}
+      {live === "live" ? null : (
+        <Flex align="center" gap={6} style={{ marginBottom: 12, marginTop: -4 }}>
+          <span
+            style={{
+              width: 8, height: 8, borderRadius: 999, flexShrink: 0,
+              background: live === "offline" ? colors.accent : colors.inkSubtle,
+            }}
+          />
+          <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+            {live === "offline" ? t("home.liveOffline") : t("home.liveConnecting")}
+          </Typography.Text>
+        </Flex>
+      )}
 
       {reviews && m && q ? (
         <Flex gap={16} wrap>
