@@ -17,7 +17,6 @@ import { AuthAvatar } from "../../ui/AuthAvatar";
 import { ErrorState, errorText } from "../../ui/ErrorState";
 import { useFillHeight } from "../../layout/Shell";
 import { AuthAudio } from "../../ui/market";
-import { PageHeader } from "../../ui/PageHeader";
 import { ProtectedImage } from "../../ui/ProtectedImage";
 
 /** Four per message, the same ceiling the backend keeps. */
@@ -58,8 +57,8 @@ export function SupportInbox() {
   const showThread = wide || !!userId;
 
   return (
+    // No title block: the inbox starts at the panes, which take the window from the first pixel.
     <Flex vertical style={{ flex: 1, minHeight: 0 }}>
-      <PageHeader title={t("support.title")} sub={t("support.sub")} />
       <Flex gap={16} align="stretch" style={{ flex: 1, minHeight: 0 }}>
         {showList ? (
           <Card
@@ -318,8 +317,18 @@ function Composer({ userId, replyTo, onCancelReply }: { userId: string; replyTo:
       setFiles([]);
       onCancelReply();
     },
-    onError: (e) => message.error(errorText(e, t)),
+    onError: (e) => message.error(why(e)),
   });
+
+  /**
+   * A server older than 0006 refuses an attachment-only message as "Invalid request input", and
+   * has no attachment routes at all. Say that, instead of passing the raw message on.
+   */
+  const why = (e: unknown) => {
+    const err = e as { status?: number; code?: string } | null;
+    if (err && (err.status === 404 || err.status === 501 || err.code === "VALIDATION_ERROR")) return t("support.staleBackend");
+    return errorText(e, t);
+  };
 
   const upload = async (file: Blob, name: string, kind: "image" | "audio") => {
     if (files.length + 1 > MAX_FILES) {
@@ -331,7 +340,7 @@ function Composer({ userId, replyTo, onCancelReply }: { userId: string; replyTo:
       const res = kind === "image" ? await support.uploadImage(file, name) : await support.uploadAudio(file, name);
       setFiles((cur) => [...cur, { key: res.attachment.key, kind, preview: kind === "image" ? URL.createObjectURL(file) : undefined }]);
     } catch (e) {
-      message.error(errorText(e, t));
+      message.error(why(e));
     } finally {
       setBusy((n) => n - 1);
     }

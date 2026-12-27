@@ -64,6 +64,7 @@ const en: typeof ar = {
     imageOnly: "That isn't an image", imageTooBig: "The image is over {{n}} MB", audioTooBig: "The recording is over {{n}} MB",
     noMic: "The microphone isn't available. Check that the browser is allowed to record.",
     image: "Photo", voice: "Voice note", file: "Attachment", deleted: "This message was deleted",
+    staleBackend: "The server is still on an older backend build and doesn't know attachments. Run npm run build in backend and restart it.",
     reply: "Reply to it", quoteFrom: "Replying to {{name}}", delete: "Delete", deleteConfirm: "Delete this message? The merchant keeps «message deleted» in its place.",
   },
   catalog: {

@@ -62,6 +62,7 @@ export default {
     imageOnly: "ده مش ملف صورة", imageTooBig: "الصورة أكبر من {{n}} ميجا", audioTooBig: "التسجيل أكبر من {{n}} ميجا",
     noMic: "الميكروفون مش متاح. اتأكد إن المتصفح مسموح له يسجّل.",
     image: "صورة", voice: "رسالة صوتية", file: "مرفق", deleted: "الرسالة اتمسحت",
+    staleBackend: "السيرفر لسه على نسخة قديمة من الباك اند، فمش بيعرف المرفقات. لازم npm run build في مجلد backend وإعادة تشغيله.",
     reply: "رد عليها", quoteFrom: "رد على {{name}}", delete: "امسح", deleteConfirm: "تمسح الرسالة دي؟ التاجر هيشوف مكانها «الرسالة اتمسحت».",
   },
   catalog: {
