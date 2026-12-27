@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { support } from "../api/endpoints";
 import type { SupportMessage } from "../api/types";
 import { Bubble, Composer, DayDivider } from "../features/chat/ui";
-import { isToday, isYesterday } from "../lib/format";
+import { dateDMY, isToday, isYesterday } from "../lib/format";
 import { useAuth } from "../state/auth";
 import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
@@ -39,7 +39,7 @@ export default function Support() {
   });
 
   const messages = q.data?.messages ?? [];
-  const dayOf = (iso: string) => (isToday(iso) ? t("common.today") : isYesterday(iso) ? t("common.yesterday") : new Date(iso).toLocaleDateString());
+  const dayOf = (iso: string) => (isToday(iso) ? t("common.today") : isYesterday(iso) ? t("common.yesterday") : dateDMY(iso));
 
   return (
     <Screen top={false} bg="surface-chat">

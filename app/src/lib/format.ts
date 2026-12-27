@@ -51,6 +51,16 @@ export function isYesterday(iso: string) {
   return d.toDateString() === y.toDateString();
 }
 
+/**
+ * A day divider's date, written the way the app writes days everywhere else: day, month, year —
+ * 25/12/2026. `toLocaleDateString()` on its own follows the browser's locale and gives an Arabic
+ * merchant 12/25/2026, which is month-first and ambiguous for the first twelve days of a month.
+ */
+export function dateDMY(iso: string) {
+  const d = new Date(iso);
+  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+}
+
 /** "+201012345678" → "0101 234 5678" for display; always left-to-right. */
 export function prettyMobile(m: string) {
   const local = m.replace(/^\+20/, "0");

@@ -15,7 +15,7 @@ import type { ChatMessage, ClosePost } from "../../api/types";
 import { PhotoEditor } from "../../features/chat/PhotoEditor";
 import { SoldButton } from "../../features/market/PostCard";
 import { useKeyboardLift, Bubble, Composer, DayDivider } from "../../features/chat/ui";
-import { isToday, isYesterday, money } from "../../lib/format";
+import { dateDMY, isToday, isYesterday, money } from "../../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../../realtime/socket";
 import { useAuth } from "../../state/auth";
 import { colors, radius } from "../../theme";
@@ -344,7 +344,7 @@ export default function ChatScreen() {
       const day = new Date(m.createdAt).toDateString();
       if (day !== last) {
         last = day;
-        out.push({ kind: "day", key: `d-${day}`, label: isToday(m.createdAt) ? t("common.today") : isYesterday(m.createdAt) ? t("common.yesterday") : new Date(m.createdAt).toLocaleDateString() });
+        out.push({ kind: "day", key: `d-${day}`, label: isToday(m.createdAt) ? t("common.today") : isYesterday(m.createdAt) ? t("common.yesterday") : dateDMY(m.createdAt) });
       }
       out.push({ kind: "msg", key: m.id, msg: m });
     }

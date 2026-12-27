@@ -20,7 +20,7 @@ import { RoomOfferCard } from "../features/market/PostCard";
 import { markRoomSeen } from "../features/market/seen";
 import { AttachSheet } from "../features/room/AttachSheet";
 import { DropIn } from "../features/room/DropIn";
-import { isToday, isYesterday, money } from "../lib/format";
+import { dateDMY, isToday, isYesterday, money } from "../lib/format";
 import { emitAck, newClientId, useRoom, useSocketEvent } from "../realtime/socket";
 import { useAuth } from "../state/auth";
 import { colors, radius, shadow } from "../theme";
@@ -286,7 +286,7 @@ function Room() {
       const day = new Date(it.at).toDateString();
       if (day !== lastDay) {
         lastDay = day;
-        out.push({ kind: "day", at: it.at, key: `d-${day}`, label: isToday(it.at) ? t("common.today") : isYesterday(it.at) ? t("common.yesterday") : new Date(it.at).toLocaleDateString() });
+        out.push({ kind: "day", at: it.at, key: `d-${day}`, label: isToday(it.at) ? t("common.today") : isYesterday(it.at) ? t("common.yesterday") : dateDMY(it.at) });
       }
       out.push(it);
     }
