@@ -495,6 +495,38 @@ export function Composer({
   const insets = useSafeAreaInsets();
   const rtl = useIsRTL();
   const [text, setText] = useState("");
+  /**
+   * The words box grows with the text the way WhatsApp's does: one line is 44, each extra line adds
+   * a line's height, and after five lines it stops growing and scrolls. A fixed 44 clipped every
+   * line but the last one, which is what he saw.
+   */
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const [boxH, setBoxH] = useState(44);
+  const boxMin = 44;
+  const boxMax = 124;
+  const fitBox = (contentHeight?: number) => {
+    let next: number | undefined;
+    if (Platform.OS === "web") {
+      // On web the browser answers with the box it currently has, not with the text, so the box is
+      // released for one measurement and put straight back. rows is pinned to 1 for that breath:
+      // left alone the textarea keeps the browser's two-row default and an empty box would measure
+      // two lines. scrollHeight already carries the box's own padding.
+      const node = inputRef.current as unknown as { style?: { height?: string }; rows?: number; scrollHeight?: number } | null;
+      if (!node || typeof node.scrollHeight !== "number") return;
+      const beforeHeight = node.style?.height;
+      const beforeRows = node.rows;
+      if (node.style) node.style.height = "auto";
+      if (typeof node.rows === "number") node.rows = 1;
+      next = node.scrollHeight;
+      if (node.style) node.style.height = beforeHeight ?? "";
+      if (typeof node.rows === "number") node.rows = beforeRows ?? 1;
+    } else if (contentHeight !== undefined && Number.isFinite(contentHeight)) {
+      // The phone reports the text's own height, without the box's padding.
+      next = contentHeight + 24;
+    }
+    if (next === undefined || !Number.isFinite(next)) return;
+    setBoxH(Math.min(boxMax, Math.max(boxMin, Math.round(next))));
+  };
   /** The small emoji row behind the smile in the composer. */
   const [emoji, setEmoji] = useState(false);
   /** Handlers for the built-in "+" sheet. */
@@ -603,7 +635,6 @@ export function Composer({
   ) : null;
   // The offer button folds away while the box has focus. Focus drives it rather than keyboard
   // events, which the screen's KeyboardAvoidingView already animates on.
-  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [writing, setWriting] = useState(false);
   const fold = (next: boolean) => {
     if (Platform.OS !== "web") LayoutAnimation.configureNext(LayoutAnimation.create(240, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.scaleX));
@@ -720,7 +751,9 @@ export function Composer({
         </View>
       ) : null}
       {/* Same layout in both languages, pinned ltr so nothing mirrors it twice. */}
-      <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60 }}>
+      {/* The row keeps its 60 for one line and grows with the box; the buttons stay on its centre
+          line, which is where the frame puts them. */}
+      <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, minHeight: 60 }}>
         {rtl ? disc : offerBtn}
         <View style={{ direction: "ltr", flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", backgroundColor: variant === "room" ? v2.color.sunken : v2.color.card, borderRadius: v2.radius.pill, paddingHorizontal: 6, minHeight: 44 }}>
           {rtl ? plusBtn : null}
@@ -730,6 +763,8 @@ export function Composer({
             editable={!disabled}
             onChangeText={(v) => {
               setText(v);
+              // After the words land, ask for one more frame so the box measures the new text.
+              setTimeout(() => fitBox(), 0);
               if (onTyping && Date.now() - lastTyping.current > 3000) {
                 lastTyping.current = Date.now();
                 onTyping();
@@ -741,9 +776,11 @@ export function Composer({
             onFocus={() => fold(true)}
             onBlur={() => fold(false)}
             multiline
+            onContentSizeChange={(e) => fitBox(e.nativeEvent.contentSize.height)}
             style={[
-              // Fixed single-line height so text and icons share one centre line.
-              { flex: 1, height: 44, minHeight: 44, maxHeight: 44, paddingVertical: 12, paddingHorizontal: 4, fontFamily: fontFamily[400], fontSize: 15, lineHeight: 20, textAlignVertical: "center", color: v2.color.ink, textAlign: rtl ? "right" : "left" },
+              // One line is 44 so text and icons share a centre line; the box then grows a line at
+              // a time up to five, where it stops and the words scroll.
+              { flex: 1, height: boxH, minHeight: boxMin, maxHeight: boxMax, paddingVertical: 12, paddingHorizontal: 4, fontFamily: fontFamily[400], fontSize: 15, lineHeight: 20, textAlignVertical: "top", color: v2.color.ink, textAlign: rtl ? "right" : "left" },
               Platform.OS === "web" && ({ outlineStyle: "none" } as object),
             ]}
           />
