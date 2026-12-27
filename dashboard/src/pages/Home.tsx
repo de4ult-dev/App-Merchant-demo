@@ -188,7 +188,7 @@ export function Home() {
                       title={<span><bdi>{x.sender?.shopName || x.sender?.name || "—"}</bdi> <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{ago(x.createdAt, lang)}</Typography.Text></span>}
                       description={
                         <Typography.Text type="secondary" ellipsis dir="auto" style={{ maxWidth: 460, display: "block", textAlign: "start" }}>
-                          {x.deleted ? t("room.deleted") : x.body || (x.attachments[0]?.kind === "audio" ? t("room.voice") : t("room.image"))}
+                          {x.deleted ? t("room.deleted") : x.body || ((x.attachments ?? [])[0]?.kind === "audio" ? t("room.voice") : t("room.image"))}
                         </Typography.Text>
                       }
                     />

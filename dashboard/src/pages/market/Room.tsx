@@ -195,7 +195,7 @@ function Bubble({ m, lang, onMerchant }: { m: RoomMessage; lang: Lang; onMerchan
         <Typography.Text type="secondary" italic>{t("room.deleted")}</Typography.Text>
       ) : (
         <>
-          {m.attachments.map((a) =>
+          {(m.attachments ?? []).map((a) =>
             a.kind === "audio" ? (
               <div key={a.key} style={{ marginBottom: 4 }}><AuthAudio url={a.url} /></div>
             ) : (

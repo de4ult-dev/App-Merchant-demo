@@ -1,4 +1,5 @@
 import { api, uploadFile } from "./client";
+import { normalizeSupportMessage, normalizeSupportThreadPage, normalizeSupportThreads } from "./support-shape.mjs";
 import { deviceId } from "./tokens";
 import type {
   AdminAccount, Announcement, AnnouncementInput, Merchant, MerchantPage, MerchantStatus, Permission, PhoneModel, PhoneModelInput,
@@ -26,11 +27,14 @@ export const merchants = {
   reinstate: (id: string) => api<{ merchant: Merchant }>(`/admin/merchants/${id}/reinstate`, { method: "POST" }),
 };
 
+// Every support read is normalized on the way in: a message written before 0006 has no attachments,
+// quote or delete flag, and the screens must not have to ask whether the field is there.
 export const support = {
-  threads: () => api<{ count: number; threads: SupportThread[] }>("/admin/support"),
-  thread: (userId: string) => api<{ count: number; messages: SupportMessage[] }>(`/admin/support/${userId}`),
+  threads: () => api<{ count: number; threads: SupportThread[] }>("/admin/support").then(normalizeSupportThreads),
+  thread: (userId: string) => api<{ count: number; messages: SupportMessage[] }>(`/admin/support/${userId}`).then(normalizeSupportThreadPage),
   reply: (userId: string, body: string, attachments?: string[], replyTo?: string) =>
-    api<{ message: SupportMessage }>(`/admin/support/${userId}/reply`, { method: "POST", body: { body, attachments, replyTo } }),
+    api<{ message: SupportMessage }>(`/admin/support/${userId}/reply`, { method: "POST", body: { body, attachments, replyTo } })
+      .then((r) => ({ message: normalizeSupportMessage(r?.message) })),
   remove: (userId: string, messageId: string) =>
     api<{ deleted: boolean; alreadyDeleted: boolean }>(`/admin/support/${userId}/messages/${messageId}`, { method: "DELETE" }),
   /** The support composer attaches the chat's own files: upload first, then name the key. */

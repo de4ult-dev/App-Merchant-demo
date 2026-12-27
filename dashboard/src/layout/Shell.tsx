@@ -5,7 +5,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Avatar, Badge, Button, Drawer, Dropdown, Flex, Grid, Layout, Menu, Typography } from "antd";
 import type { MenuProps } from "antd";
-import { useState } from "react";
+import { createContext, useContext, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation, useNavigate } from "react-router";
 
@@ -17,6 +17,22 @@ import { colors } from "../theme";
 
 const SIDER_W = 276;
 
+/**
+ * A page that has to fill the window - the support inbox - calls useFillHeight(). The layout then
+ * gives the content area a fixed height it can fill, and only that page scrolls inside the layout.
+ * Every other page stays in normal document flow, where the window scrolls as it always did.
+ */
+const FillContext = createContext<((fill: boolean) => void) | null>(null);
+
+export function useFillHeight() {
+  const setFill = useContext(FillContext);
+  useLayoutEffect(() => {
+    if (!setFill) return;
+    setFill(true);
+    return () => setFill(false);
+  }, [setFill]);
+}
+
 /** Page shell: navy side menu, top bar, content. */
 export function Shell() {
   const { t, i18n } = useTranslation();
@@ -26,6 +42,7 @@ export function Shell() {
   const screens = Grid.useBreakpoint();
   const narrow = !screens.lg;
   const [open, setOpen] = useState(false);
+  const [fill, setFill] = useState(false);
   const reviews = can("merchant_reviews");
 
   // Badges: how many sign-ups wait, how many support threads still need an answer.
@@ -104,9 +121,7 @@ export function Shell() {
   const roleLabel = user?.role === "super_admin" ? t("roles.super_admin") : t("roles.admin");
 
   return (
-    // A fixed column: the top bar stays, and the page inside the content area is the only thing
-    // that scrolls. Pages that fill the window (the support inbox) can then take the rest of it.
-    <Layout style={{ height: "100dvh" }}>
+    <Layout style={fill ? { height: "100dvh" } : { minHeight: "100%" }}>
       {narrow ? (
         <Drawer
           open={open}
@@ -164,8 +179,15 @@ export function Shell() {
             </Button>
           </Dropdown>
         </Layout.Header>
-        <Layout.Content style={{ padding: narrow ? 16 : 28, maxWidth: 1400, width: "100%", marginInline: "auto", display: "flex", flexDirection: "column", minHeight: 0, overflow: "auto" }}>
-          <Outlet />
+        <Layout.Content
+          style={{
+            padding: narrow ? 16 : 28, maxWidth: 1400, width: "100%", marginInline: "auto",
+            ...(fill ? { display: "flex", flexDirection: "column", minHeight: 0, overflow: "auto" } : null),
+          }}
+        >
+          <FillContext.Provider value={setFill}>
+            <Outlet />
+          </FillContext.Provider>
         </Layout.Content>
       </Layout>
     </Layout>

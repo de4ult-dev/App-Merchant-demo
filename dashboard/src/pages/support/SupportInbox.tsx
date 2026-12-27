@@ -15,6 +15,7 @@ import { ago, localMobile, toLatin, when } from "../../lib/format";
 import { colors } from "../../theme";
 import { AuthAvatar } from "../../ui/AuthAvatar";
 import { ErrorState, errorText } from "../../ui/ErrorState";
+import { useFillHeight } from "../../layout/Shell";
 import { AuthAudio } from "../../ui/market";
 import { PageHeader } from "../../ui/PageHeader";
 import { ProtectedImage } from "../../ui/ProtectedImage";
@@ -32,6 +33,8 @@ type Pending = { key: string; kind: "image" | "audio"; preview?: string };
  * rest, and only the messages inside it scroll, so the reply box never leaves the screen.
  */
 export function SupportInbox() {
+  // This is the one page that takes the window: the list and the thread fill it, nothing else scrolls.
+  useFillHeight();
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
   const { userId } = useParams();
@@ -263,7 +266,7 @@ function Bubble({ m, shopName, lang, onReply, onDelete, deleting }: {
           <Typography.Text type="secondary" italic>{t("support.deleted")}</Typography.Text>
         ) : (
           <>
-            {m.attachments.map((a) =>
+            {(m.attachments ?? []).map((a) =>
               a.kind === "audio" ? (
                 <div key={a.key} style={{ marginBottom: 4 }}><AuthAudio url={a.url} /></div>
               ) : (

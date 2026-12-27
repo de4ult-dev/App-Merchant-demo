@@ -32,7 +32,7 @@ function serialize(message: any, urlFor: (key: string) => string) {
     deletedAt: message.deletedAt ?? null,
     attachments: deleted
       ? []
-      : (message.attachments ?? []).map((attachment: any) => ({
+      : (Array.isArray(message.attachments) ? message.attachments : []).map((attachment: any) => ({
           key: attachment.key,
           url: urlFor(attachment.key),
           mimeType: attachment.mimeType,

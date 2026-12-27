@@ -103,13 +103,16 @@ export function serializeMessage(message: any, urlFor?: (key: string) => string)
     deleted,
     deletedAt: message.deletedAt ?? null,
     body: deleted ? '' : message.body ?? '',
-    attachments: deleted ? [] : (message.attachments ?? []).map((attachment: any) => ({
-      key: attachment.key,
-      url: urlFor ? urlFor(attachment.key) : null,
-      mimeType: attachment.mimeType,
-      size: attachment.size,
-      kind: String(attachment.mimeType ?? '').startsWith('audio/') ? 'audio' : 'image',
-    })),
+    // A message written before attachments existed has no such field: it reads as an empty list.
+    attachments: deleted
+      ? []
+      : (Array.isArray(message.attachments) ? message.attachments : []).map((attachment: any) => ({
+          key: attachment.key,
+          url: urlFor ? urlFor(attachment.key) : null,
+          mimeType: attachment.mimeType,
+          size: attachment.size,
+          kind: String(attachment.mimeType ?? '').startsWith('audio/') ? 'audio' : 'image',
+        })),
     replyTo: serializeReply(message.replyTo),
     createdAt: message.createdAt,
     deliveredAt: message.deliveredAt ?? null,
