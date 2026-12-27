@@ -501,6 +501,8 @@ export function Composer({
    * line but the last one, which is what he saw.
    */
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  /** What the phone reports for an empty field: its own padding and Android's font padding too. */
+  const emptyContent = useRef<number | null>(null);
   const [boxH, setBoxH] = useState(44);
   const boxMin = 44;
   const boxMax = 124;
@@ -521,8 +523,14 @@ export function Composer({
       if (node.style) node.style.height = beforeHeight ?? "";
       if (typeof node.rows === "number") node.rows = beforeRows ?? 1;
     } else if (contentHeight !== undefined && Number.isFinite(contentHeight)) {
-      // The phone reports the text's own height, without the box's padding.
-      next = contentHeight + 24;
+      // The phone does not report the text on its own: its content size carries the field's own
+      // padding and Android's font padding as well, and how much is the device's business. So the
+      // empty field is taken as the zero and every line after it adds its own height: one line
+      // lands on 44 on any phone, and adding 24 to a figure that already had padding in it (which
+      // is what put the empty box at about 75 on his Android) cannot happen.
+      if (text.length === 0) emptyContent.current = contentHeight;
+      const zero = emptyContent.current;
+      next = zero === null ? contentHeight : boxMin + (contentHeight - zero);
     }
     if (next === undefined || !Number.isFinite(next)) return;
     setBoxH(Math.min(boxMax, Math.max(boxMin, Math.round(next))));
