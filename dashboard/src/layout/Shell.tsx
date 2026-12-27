@@ -181,9 +181,9 @@ export function Shell() {
         </Layout.Header>
         <Layout.Content
           style={{
-            // A page that fills the window owns its box edge to edge: no padding under it, so the
-            // conversation reaches the bottom of the screen the way a chat does.
-            padding: fill ? (narrow ? "16px 16px 0" : "28px 28px 0") : narrow ? 16 : 28,
+            // A page that fills the window takes the height it is given, and keeps a normal gap
+            // under it: the conversation ends just above the bottom edge, not against it.
+            padding: fill ? (narrow ? "16px 16px 12px" : "28px 28px 16px") : narrow ? 16 : 28,
             maxWidth: 1400, width: "100%", marginInline: "auto",
             ...(fill ? { display: "flex", flexDirection: "column", minHeight: 0, overflow: "auto" } : null),
           }}
