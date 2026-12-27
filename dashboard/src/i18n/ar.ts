@@ -28,6 +28,7 @@ export default {
     queueSupport: "رسايل دعم من غير رد", oldestWaiting: "أقدم واحدة مستنية: {{t}}",
     connectedNow: "متصلين دلوقتي", openedToday: "فتحوا التطبيق النهارده",
     catalogModels: "موديلات في الكتالوج", sellOpen: "عروض بيع مفتوحة", buyOpen: "طلبات شراء مفتوحة",
+    live: "بيتحدّث لحظياً", liveConnecting: "بيتوصّل…", liveOffline: "الاتصال اتقطع، بنحدّث كل دقيقة",
   },
   status: { under_review: "تحت المراجعة", approved: "موثّق", rejected: "مرفوض", suspended: "متوقف", all: "الكل" },
   merchants: {

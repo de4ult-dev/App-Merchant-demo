@@ -97,7 +97,9 @@ export class AdminService {
       room,
       prices: priceStats,
       support,
-      presence: { connectedNow: this.presence.onlineCount(), openedToday },
+      // Merchants only: the dashboard now holds a socket of its own, and an admin reading Home
+      // is not somebody in the market.
+      presence: { connectedNow: this.presence.onlineCount('merchant'), openedToday },
     };
   }
 

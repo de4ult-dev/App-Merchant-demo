@@ -11,6 +11,7 @@ import { PhoneModel, PhoneModelDocument } from '../catalog/phone-model.schema';
 import { BrandFollow, BrandFollowDocument, ModelFollow, ModelFollowDocument } from '../schemas/follow.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DistributorService } from '../distributor/distributor.service';
+import { StatsEvents } from '../realtime/stats-events';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { ClosePostDto, CreatePostDto, PostsQueryDto, UpdatePostDto } from './dto/market.dto';
@@ -40,6 +41,7 @@ export class MarketService {
     @InjectModel(BrandFollow.name) private readonly brandFollows: Model<BrandFollowDocument>,
     private readonly notifications: NotificationsService,
     private readonly distributor: DistributorService,
+    private readonly statsEvents: StatsEvents,
   ) {}
 
   /**
@@ -159,6 +161,7 @@ export class MarketService {
     });
 
     await this.tellFollowers(user, created as any, picked as any);
+    this.statsEvents.bump();
     const createdToday = await this.todayPrices([created as any]);
     return {
       post: this.serialize(created.toObject(), {
@@ -382,6 +385,7 @@ export class MarketService {
       )
       .lean();
 
+    this.statsEvents.bump();
     const today = await this.todayPrices([updated]);
     return { post: this.serialize(updated, { viewerId: user.id, todayPrice: today.get(String(id)) ?? null }) };
   }

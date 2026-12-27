@@ -13,6 +13,7 @@ import { badRequest, conflict, notFound } from '../common/api-error';
 import { MAX_SHOP_PHOTOS, MERCHANT_STATUSES } from '../common/constants';
 import { ApplyMerchantDto, UpdateMerchantDto, UpdateSettingsDto } from './dto/merchant.dto';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
+import { StatsEvents } from '../realtime/stats-events';
 import { assertAcceptedImage, UploadedImage, toWebp } from '../storage/image';
 import { merchantDisplayName } from './display-name';
 
@@ -35,6 +36,7 @@ export class MerchantsService {
     @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
     @InjectModel(Notification.name) private readonly notifications: Model<NotificationDocument>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+    private readonly statsEvents: StatsEvents,
   ) {}
 
   /** Turns a stored profile into the API shape, with file URLs instead of raw keys. */
@@ -125,6 +127,8 @@ export class MerchantsService {
     user.role = 'merchant';
     await user.save();
 
+    // A new shop profile is one more request waiting for review.
+    this.statsEvents.bump();
     return { merchant: await this.serialize(profile.toObject()) };
   }
 
@@ -196,6 +200,9 @@ export class MerchantsService {
     if (identityMoved) sentBackToReview = true;
 
     const updated = await this.profiles.findByIdAndUpdate(profile._id, { $set: fields }, { new: true }).lean();
+    // Only a change that sends the account back to review moves a Home number; an address or a
+    // logo does not.
+    if (sentBackToReview) this.statsEvents.bump();
     return {
       merchant: await this.serialize(updated),
       sentBackToReview,
@@ -490,6 +497,7 @@ export class MerchantsService {
         { new: true },
       )
       .lean();
+    this.statsEvents.bump();
     return { merchant: await this.serialize(updated) };
   }
 

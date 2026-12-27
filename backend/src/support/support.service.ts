@@ -12,6 +12,7 @@ import { notFound } from '../common/api-error';
 import { serializeMessage } from '../common/serializers';
 import { ChatsService } from '../chats/chats.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { StatsEvents } from '../realtime/stats-events';
 
 function serialize(message: any) {
   return {
@@ -34,6 +35,7 @@ export class SupportService {
     @InjectModel(Message.name) private readonly chatMessages: Model<MessageDocument>,
     private readonly chatService: ChatsService,
     private readonly notifications: NotificationsService,
+    private readonly statsEvents: StatsEvents,
   ) {}
 
   /** Not a phone number, so nobody can ever sign in to it: the platform's side of the thread. */
@@ -97,6 +99,7 @@ export class SupportService {
       body: text,
     });
     await this.appendToChat(user.id, user.id, text);
+    this.statsEvents.bump();
     return { message: serialize(message.toObject()) };
   }
 
@@ -199,6 +202,7 @@ export class SupportService {
       });
     }
 
+    this.statsEvents.bump();
     return { message: serialize(message.toObject()) };
   }
 }

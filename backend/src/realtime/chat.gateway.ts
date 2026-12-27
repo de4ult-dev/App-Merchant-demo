@@ -23,9 +23,12 @@ import { GroupsService, MERCHANT_GROUP } from '../groups/groups.service';
 import { FeedService, audiencesFor } from '../feed/feed.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PresenceService } from '../presence/presence.service';
+import { StatsEvents } from './stats-events';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 
 const roomFor = (chatId: string) => `chat:${chatId}`;
+/** The dashboard's Home socket: one room, one event. */
+const ADMIN_STATS_ROOM = 'admin:stats';
 const groupRoom = (groupId: string) => `group:${groupId}`;
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
@@ -52,6 +55,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     private readonly feed: FeedService,
     private readonly notifications: NotificationsService,
     private readonly presence: PresenceService,
+    private readonly statsEvents: StatsEvents,
     private readonly sessionEvents: SessionEvents,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel(DeviceSession.name) private readonly sessions: Model<DeviceSessionDocument>,
@@ -90,6 +94,11 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         if ((error as Error)?.name === 'TokenExpiredError') return next(new Error('TOKEN_EXPIRED'));
         return next(new Error('INVALID_TOKEN'));
       }
+    });
+
+    // The dashboard's Home listens for this one event: a number that feeds it changed.
+    this.statsEvents.setPublisher(() => {
+      this.server.to(ADMIN_STATS_ROOM).emit('admin:stats', { at: new Date().toISOString() });
     });
 
     // A signed-out device loses its sockets at once, not when its token runs out.
@@ -139,13 +148,20 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       merchantStatus = profile?.status ?? null;
     }
     await socket.join([`user:${user.id}`, `session:${socket.data.sessionId}`]);
-    this.presence.add(user.id);
+    // An admin socket also joins the stats room, which is the only thing the dashboard listens to.
+    // It is not a merchant connection: presence counts merchants for the market's "connected now",
+    // so the dashboard never inflates that number by being open.
+    if (user.role === 'admin' || user.role === 'super_admin') await socket.join(ADMIN_STATS_ROOM);
+    this.presence.add(user.id, user.role);
+    if (user.role === 'merchant') this.statsEvents.bump();
     socket.emit('session', { userId: user.id, role: user.role, merchantStatus });
   }
 
   handleDisconnect(socket: Socket): void {
     const user = socket.data.user as SocketUser | undefined;
-    if (user) this.presence.remove(user.id);
+    if (!user) return;
+    this.presence.remove(user.id);
+    if (user.role === 'merchant') this.statsEvents.bump();
   }
 
   @SubscribeMessage('chat:join')

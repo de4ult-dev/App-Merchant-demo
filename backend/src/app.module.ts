@@ -28,6 +28,7 @@ import { ContactsModule } from './contacts/contacts.module';
 import { DigestModule } from './digest/digest.module';
 import { SeedModule } from './seed/seed.module';
 import { HealthController } from './app.controller';
+import { StatsEventsModule } from './realtime/stats-events';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { HealthController } from './app.controller';
     OffersModule,
     ChatsModule,
     RealtimeModule,
+    StatsEventsModule,
     CatalogModule,
     GroupsModule,
     FeedModule,

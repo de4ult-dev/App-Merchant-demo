@@ -30,6 +30,7 @@ const en: typeof ar = {
     queueSupport: "Support threads with no reply", oldestWaiting: "Oldest waiting {{t}}",
     connectedNow: "Connected now", openedToday: "Opened the app today",
     catalogModels: "Catalog models", sellOpen: "Sell requests", buyOpen: "Buy requests",
+    live: "Updating live", liveConnecting: "Connecting…", liveOffline: "Connection lost, refreshing every minute",
   },
   status: { under_review: "Under review", approved: "Verified", rejected: "Rejected", suspended: "Suspended", all: "All" },
   merchants: {

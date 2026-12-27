@@ -11,6 +11,7 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import { conflict, notFound } from '../common/api-error';
 import { dayFromDateString, startOfZoneDay, zoneParts } from '../common/utils/day';
 import { AppConfig } from '../config/app-config';
+import { StatsEvents } from '../realtime/stats-events';
 import { normalizeMobile } from '../auth/otp/otp.service';
 import {
   AdminSellingPriceQueryDto,
@@ -32,6 +33,7 @@ export class DistributorService {
     private readonly catalog: CatalogService,
     private readonly notifications: NotificationsService,
     private readonly config: AppConfig,
+    private readonly statsEvents: StatsEvents,
   ) {}
 
   /** The app counts a day from midnight in its own timezone, not the server's. */
@@ -203,6 +205,7 @@ export class DistributorService {
       }
     }
 
+    this.statsEvents.bump();
     return {
       distributorPrice: {
         phoneModel: (model as any).phoneModel,
@@ -230,6 +233,7 @@ export class DistributorService {
     if (!removed) {
       throw notFound('SELLING_PRICE_NOT_FOUND', 'You have no selling price for this phone model');
     }
+    this.statsEvents.bump();
     return { deleted: true, phoneModelId };
   }
 
@@ -326,6 +330,7 @@ export class DistributorService {
       storageGb: query.storageGb ?? null,
     });
     if (!removed) throw notFound('SELLING_PRICE_NOT_FOUND', 'No platform price for this phone model or variant');
+    this.statsEvents.bump();
     return { deleted: true, phoneModelId };
   }
 

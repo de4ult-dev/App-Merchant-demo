@@ -2,13 +2,14 @@ import {
   AppstoreOutlined, ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, ClockCircleOutlined,
   CommentOutlined, MessageOutlined, ShoppingOutlined, TagsOutlined, UserOutlined, WifiOutlined,
 } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, Col, Empty, Flex, List, Row, Typography } from "antd";
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
 import { market, merchants, stats } from "../api/endpoints";
+import { connectStats, LiveState } from "../api/live";
 import type { Lang } from "../i18n";
 import { ago, localMobile } from "../lib/format";
 import { clickable } from "../lib/clickable";
@@ -31,7 +32,26 @@ export function Home() {
   const nav = useNavigate();
   const { user, can } = useAuth();
   const reviews = can("merchant_reviews");
+  // The 60-second poll stays as the floor: with the socket down the numbers still move, just
+  // slower. With it up, the backend says "read again" the moment something that feeds them changes.
   const s = useQuery({ queryKey: ["stats"], queryFn: stats.get, refetchInterval: 60_000 });
+  const client = useQueryClient();
+  const [live, setLive] = useState<LiveState>("connecting");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const stop = connectStats(() => {
+      // Several events in a burst - five prices saved in a row - cost one refetch.
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        void client.invalidateQueries({ queryKey: ["stats"] });
+      }, 1200);
+    }, setLive);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+      stop();
+    };
+  }, [client]);
   const latest = useQuery({
     queryKey: ["merchants", "list", "under_review", "", 1, 5],
     queryFn: () => merchants.list({ status: "under_review", page: 1, limit: 5 }),
@@ -49,6 +69,20 @@ export function Home() {
   return (
     <>
       <PageHeader title={t("home.hello", { name: user?.name ?? localMobile(user?.mobile) })} sub={t("home.sub")} />
+
+      {/* Never let a dead connection look like live data: the state is on the page, and the poll
+          behind it is what keeps the numbers moving when this says the connection is lost. */}
+      <Flex align="center" gap={6} style={{ marginBottom: 12, marginTop: -4 }}>
+        <span
+          style={{
+            width: 8, height: 8, borderRadius: 999, flexShrink: 0,
+            background: live === "live" ? colors.success : live === "offline" ? colors.accent : colors.inkSubtle,
+          }}
+        />
+        <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+          {live === "live" ? t("home.live") : live === "offline" ? t("home.liveOffline") : t("home.liveConnecting")}
+        </Typography.Text>
+      </Flex>
 
       {reviews && m && q ? (
         <Flex gap={16} wrap>
