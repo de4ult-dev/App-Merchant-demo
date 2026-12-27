@@ -10,7 +10,10 @@ export function specRows(m: PhoneModel, t: (k: string) => string): [string, stri
     [t("phone.ram"), s.ramGb ? ltr(`${s.ramGb} GB`) : null],
     [t("phone.storageOptions"), s.storageOptionsGb.length ? ltr(s.storageOptionsGb.join(" / ") + " GB") : null],
     [t("phone.battery"), s.batteryMah ? ltr(`${s.batteryMah} mAh`) : null],
-    [t("phone.camera"), s.mainCamera],
+    // The camera reads "48 + 12 + 12 ميجا". Without the isolate the Arabic paragraph takes the
+    // plus signs as separators and prints the lenses backwards ("12 + 12 + 48 ميجا"), which is the
+    // one spec that was left raw here.
+    [t("phone.camera"), s.mainCamera ? ltr(s.mainCamera) : null],
     [t("phone.os"), s.os],
     [t("phone.network"), s.network],
     [t("phone.release"), m.releaseYear ? String(m.releaseYear) : null],
