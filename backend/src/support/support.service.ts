@@ -148,6 +148,22 @@ export class SupportService {
     };
   }
 
+  /**
+   * The support queue in two numbers: how many threads are waiting on us, and since when the
+   * oldest one has waited. A thread is waiting when its last message came from the merchant, so
+   * this is a property of the newest message in each thread, not of the thread's start.
+   */
+  async waitingForReply() {
+    const rows = (await this.messages.aggregate([
+      { $sort: { createdAt: -1 } },
+      { $group: { _id: '$user', lastFrom: { $first: '$from' }, lastAt: { $first: '$createdAt' } } },
+      { $match: { lastFrom: 'merchant' } },
+      { $group: { _id: null, waiting: { $sum: 1 }, oldestWaitingSince: { $min: '$lastAt' } } },
+    ])) as { waiting: number; oldestWaitingSince: Date | null }[];
+    const row = rows[0];
+    return { waiting: row?.waiting ?? 0, oldestWaitingSince: row?.oldestWaitingSince ?? null };
+  }
+
   /** A thread belongs to an account; an id that is not one is a dead link, not an empty conversation. */
   private async requirePerson(userId: string) {
     const exists = await this.users.exists({ _id: userId });

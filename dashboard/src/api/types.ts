@@ -89,11 +89,25 @@ export interface SupportThreadMerchant {
 export interface Stats {
   /** Null for an admin who may not review merchants: the numbers are a review tool. */
   merchants: Record<MerchantStatus, number> | null;
-  market: { openPosts: number; postsLast24h: number; chatsLast24h: number; soldLast7d: number };
+  market: {
+    openPosts: number;
+    /** Open posts split by side: a merchant selling, a merchant asking to buy. */
+    sellOpen: number;
+    buyOpen: number;
+    postsLast24h: number;
+    chatsLast24h: number;
+    soldLast24h: number;
+    /** How many models the catalog holds. */
+    catalogModels: number;
+  };
   /** For a reviewer: is the room alive. Null for anyone else. */
   room: { messagesLast24h: number; activeMerchantsLast24h: number; lastMessageAt: string | null } | null;
   /** For a pricer: were the prices kept today. Null for anyone else. */
   prices: { updatedToday: number; unpricedModels: number; lastUpdatedAt: string | null } | null;
+  /** For a reviewer: the support queue. Null for anyone else. */
+  support: { waiting: number; oldestWaitingSince: string | null } | null;
+  /** Open to any admin. Connected now is the live socket count; opened today is the Cairo day. */
+  presence: { connectedNow: number; openedToday: number };
 }
 
 /** groups.service.ts → serializeGroupMessage(), with the admin view's merchant link on the sender. */

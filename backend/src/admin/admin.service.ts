@@ -13,6 +13,11 @@ import { GroupsService } from '../groups/groups.service';
 import { MarketService } from '../market/market.service';
 import { DistributorService } from '../distributor/distributor.service';
 import { AdminPostsQueryDto } from './dto/admin-market.dto';
+import { SupportService } from '../support/support.service';
+import { CatalogService } from '../catalog/catalog.service';
+import { PresenceService } from '../presence/presence.service';
+import { AppConfig } from '../config/app-config';
+import { startOfZoneDay } from '../common/utils/day';
 
 const ROOM_PAGE = 30;
 
@@ -23,6 +28,10 @@ export class AdminService {
     private readonly groups: GroupsService,
     private readonly market: MarketService,
     private readonly distributor: DistributorService,
+    private readonly support: SupportService,
+    private readonly catalog: CatalogService,
+    private readonly presence: PresenceService,
+    private readonly config: AppConfig,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
   ) {}
 
@@ -60,16 +69,36 @@ export class AdminService {
     });
   }
 
-  /** Home numbers. Blocks the admin has no permission for are null. */
+  /**
+   * Home numbers. Blocks the admin has no permission for are null.
+   *
+   * The two queues sit behind merchant_reviews, like the screens they open. The market, the
+   * catalog size and the people numbers are open to any admin: none of them is a review tool.
+   *
+   * "Connected now" is the live socket count from the presence service, so it reads 0 after a
+   * backend restart and counts every role. "Opened today" is a database fact: the last request
+   * an account made, counted on the Cairo day rather than the UTC one.
+   */
   async stats(user: AuthUser) {
     const reviews = hasPermission(user, 'merchant_reviews');
     const prices = hasPermission(user, 'prices');
-    const [base, room, priceStats] = await Promise.all([
+    const dayStart = startOfZoneDay(new Date(), this.config.timezone);
+    const [base, room, priceStats, support, openedToday, catalogModels] = await Promise.all([
       this.merchants.statsForAdmin(reviews),
       reviews ? this.groups.adminStats() : Promise.resolve(null),
       prices ? this.distributor.adminPriceStats() : Promise.resolve(null),
+      reviews ? this.support.waitingForReply() : Promise.resolve(null),
+      this.users.countDocuments({ lastActiveAt: { $gte: dayStart } }),
+      this.catalog.countAll(),
     ]);
-    return { ...base, room, prices: priceStats };
+    return {
+      ...base,
+      market: { ...base.market, catalogModels },
+      room,
+      prices: priceStats,
+      support,
+      presence: { connectedNow: this.presence.onlineCount(), openedToday },
+    };
   }
 
   getMerchant(id: string) {

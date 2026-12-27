@@ -433,24 +433,29 @@ export class MerchantsService {
   }
 
   async statsForAdmin(includeMerchants: boolean) {
+    // One window for every number here: the last 24 hours, so a card's label and its count agree.
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const [byStatus, openPosts, postsToday, chatsToday, soldWeek] = await Promise.all([
+    const [byStatus, openByType, postsToday, chatsToday, soldToday] = await Promise.all([
       // The merchant counts are a review tool, so they are only read for an admin who may review.
       includeMerchants ? this.profiles.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]) : Promise.resolve([]),
-      this.posts.countDocuments({ status: 'open' }),
+      // One grouped count instead of a total: a post is either a merchant selling (sale) or a
+      // merchant asking to buy (wanted), and Home shows the two sides apart.
+      this.posts.aggregate([{ $match: { status: 'open' } }, { $group: { _id: '$type', n: { $sum: 1 } } }]),
       this.posts.countDocuments({ createdAt: { $gte: since } }),
       this.chats.countDocuments({ createdAt: { $gte: since } }),
-      this.posts.countDocuments({ status: 'closed', outcome: 'sold', updatedAt: { $gte: week } }),
+      this.posts.countDocuments({ status: 'closed', outcome: 'sold', updatedAt: { $gte: since } }),
     ]);
     let merchants: Record<string, number> | null = null;
     if (includeMerchants) {
       merchants = { under_review: 0, approved: 0, rejected: 0, suspended: 0 };
       for (const row of byStatus as { _id: string; n: number }[]) if (row._id in merchants) merchants[row._id] = row.n;
     }
+    const openOfType = new Map((openByType as { _id: string; n: number }[]).map((row) => [row._id, row.n]));
+    const sellOpen = openOfType.get('sale') ?? 0;
+    const buyOpen = openOfType.get('wanted') ?? 0;
     return {
       merchants,
-      market: { openPosts, postsLast24h: postsToday, chatsLast24h: chatsToday, soldLast7d: soldWeek },
+      market: { openPosts: sellOpen + buyOpen, sellOpen, buyOpen, postsLast24h: postsToday, chatsLast24h: chatsToday, soldLast24h: soldToday },
     };
   }
 
