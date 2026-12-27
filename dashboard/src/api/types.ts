@@ -268,6 +268,8 @@ export interface Announcement {
   models: string[];
   audience: NewsAudience;
   status: "draft" | "published";
+  /** Chosen for the app header; one at a time. */
+  featured?: boolean;
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;

@@ -88,6 +88,8 @@ export default {
     variantChange: "آخر تغيير في نسخة",
   },
   news: {
+    headerCol: "الهيد", inHeader: "في الهيد", pinHeader: "خلّيه في الهيد", unpinHeader: "شيله من الهيد",
+    pinned: "بقى في هيد صفحة الأخبار", unpinned: "اتشال من الهيد",
     title: "الأخبار", sub: "اللي بيظهر للتجار في تاب الأخبار", write: "اكتب خبر", all: "الكل", draft: "مسودة", published: "منشور",
     category: "النوع", releases: "إطلاقات", market: "السوق", rules: "قوانين", tips: "نصايح",
     audience: "مين يشوفه", aud_all: "الكل", aud_merchants: "التجار بس", aud_users: "المستخدمين بس",

@@ -42,6 +42,13 @@ export class Announcement {
   @Prop({ type: Date, default: null })
   publishedAt: Date | null;
 
+  /**
+   * The one the app shows in its header, chosen by the admin. One at a time; when nothing is
+   * featured the feed keeps its own order and the newest is simply first.
+   */
+  @Prop({ type: Boolean, default: false, index: true })
+  featured: boolean;
+
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
   createdBy: Types.ObjectId | null;
 

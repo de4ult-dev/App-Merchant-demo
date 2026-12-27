@@ -51,6 +51,7 @@ function serialize(announcement: any, extras: Record<string, unknown> = {}) {
     audience: announcement.audience,
     status: announcement.status,
     publishedAt: announcement.publishedAt ?? null,
+    featured: Boolean(announcement.featured),
     createdAt: announcement.createdAt,
     updatedAt: announcement.updatedAt,
     ...extras,
@@ -141,6 +142,27 @@ export class FeedService {
     return { alreadyPublished, announcement: serialize(announcement.toObject()) };
   }
 
+  /**
+   * The admin's choice for the app's header. One at a time: featuring an announcement clears the
+   * flag on every other, so the header always shows exactly the one he picked and never a second.
+   */
+  async feature(id: string) {
+    const announcement = await this.announcements.findById(id);
+    if (!announcement) throw notFound('ANNOUNCEMENT_NOT_FOUND', 'No announcement with this id');
+    await this.announcements.updateMany({ _id: { $ne: announcement._id } }, { $set: { featured: false } });
+    announcement.featured = true;
+    await announcement.save();
+    return { featured: true, id: String(announcement._id) };
+  }
+
+  async unfeature(id: string) {
+    const announcement = await this.announcements.findById(id);
+    if (!announcement) throw notFound('ANNOUNCEMENT_NOT_FOUND', 'No announcement with this id');
+    announcement.featured = false;
+    await announcement.save();
+    return { featured: false, id: String(announcement._id) };
+  }
+
   async remove(id: string) {
     const removed = await this.announcements.findByIdAndDelete(id);
     if (!removed) throw notFound('ANNOUNCEMENT_NOT_FOUND', 'No announcement with this id');
@@ -192,7 +214,7 @@ export class FeedService {
     const limit = query.limit ?? 20;
     const rows = await this.announcements
       .find(filter)
-      .sort({ publishedAt: -1, _id: -1 })
+      .sort({ featured: -1, publishedAt: -1, _id: -1 })
       .limit(limit + 1)
       .lean();
 

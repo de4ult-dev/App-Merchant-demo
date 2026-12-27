@@ -1,6 +1,6 @@
-import { DeleteOutlined, EditOutlined, PictureOutlined, PlusOutlined, SendOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, PictureOutlined, PlusOutlined, SendOutlined, StarFilled, StarOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Col, Drawer, Flex, Form, Input, Row, Segmented, Select, Space, Table, Tag, Typography, Upload } from "antd";
+import { App, Button, Card, Col, Drawer, Flex, Form, Input, Row, Segmented, Select, Space, Table, Tag, Tooltip, Typography, Upload } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -35,6 +35,16 @@ export function News() {
     qc.invalidateQueries({ queryKey: ["news"] });
   };
   const publish = useMutation({ mutationFn: news.publish, onSuccess: done("news.publishedOk"), onError: (e) => message.error(errorText(e, t)) });
+  // The app shows one announcement in its header: the one starred here, until it is changed.
+  const pin = useMutation({
+    mutationFn: (v: { id: string; on: boolean }) => (v.on ? news.feature(v.id) : news.unfeature(v.id)),
+    onSuccess: (_res, v) => {
+      qc.invalidateQueries({ queryKey: ["news"] });
+      message.success(v.on ? t("news.pinned") : t("news.unpinned"));
+    },
+    onError: (e) => message.error(errorText(e, t)),
+  });
+
   const remove = useMutation({ mutationFn: news.remove, onSuccess: done("news.deleted"), onError: (e) => message.error(errorText(e, t)) });
 
   return (
@@ -72,7 +82,10 @@ export function News() {
                       {a.coverKey ? <ProtectedImage url={coverUrl(a.coverKey)} height={44} alt="" /> : <CoverPlaceholder category={a.category} />}
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600 }}>{a.title}</div>
+                      <div style={{ fontWeight: 600 }}>
+                        {a.title}
+                        {a.featured ? <Tag color="gold" style={{ marginInlineStart: 8 }}>{t("news.inHeader")}</Tag> : null}
+                      </div>
                       <Typography.Text type="secondary" ellipsis style={{ fontSize: 13, maxWidth: 420, display: "block" }}>{a.body}</Typography.Text>
                     </div>
                   </Flex>
@@ -96,6 +109,24 @@ export function News() {
                   const at = a.publishedAt ?? a.updatedAt;
                   return <span title={when(at, lang)}>{ago(at, lang)}</span>;
                 },
+              },
+              {
+                key: "header",
+                width: 64,
+                title: t("news.headerCol"),
+                render: (_, a) =>
+                  a.status === "published" ? (
+                    <Tooltip title={a.featured ? t("news.unpinHeader") : t("news.pinHeader")}>
+                      <Button
+                        size="small"
+                        type={a.featured ? "primary" : "text"}
+                        loading={pin.isPending && pin.variables?.id === a.id}
+                        icon={a.featured ? <StarFilled /> : <StarOutlined />}
+                        aria-label={a.featured ? t("news.unpinHeader") : t("news.pinHeader")}
+                        onClick={() => pin.mutate({ id: a.id, on: !a.featured })}
+                      />
+                    </Tooltip>
+                  ) : null,
               },
               {
                 key: "actions",

@@ -75,6 +75,21 @@ export class AdminAnnouncementsController {
     return this.feed.publish(user.id, id);
   }
 
+  @Post(':id/feature')
+  @ApiOperation({
+    summary: "Put this announcement in the app's header",
+    description: 'One at a time: featuring this one clears the flag on every other announcement.',
+  })
+  feature(@Param('id', new ParseObjectIdPipe('id')) id: string) {
+    return this.feed.feature(id);
+  }
+
+  @Delete(':id/feature')
+  @ApiOperation({ summary: "Take this announcement out of the app's header" })
+  unfeature(@Param('id', new ParseObjectIdPipe('id')) id: string) {
+    return this.feed.unfeature(id);
+  }
+
   @Delete(':id')
   @ApiOperation({ summary: 'Delete an announcement' })
   remove(@Param('id', new ParseObjectIdPipe('id')) id: string) {

@@ -90,6 +90,8 @@ const en: typeof ar = {
     variantChange: "Last change on a version",
   },
   news: {
+    headerCol: "Header", inHeader: "In header", pinHeader: "Put it in the header", unpinHeader: "Take it out of the header",
+    pinned: "It's the news header now", unpinned: "Out of the header",
     title: "News", sub: "What merchants see on the news tab", write: "Write news", all: "All", draft: "Draft", published: "Published",
     category: "Category", releases: "Launches", market: "Market", rules: "Rules", tips: "Tips",
     audience: "Who sees it", aud_all: "Everyone", aud_merchants: "Merchants only", aud_users: "Users only",

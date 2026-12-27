@@ -81,6 +81,9 @@ export const news = {
   update: (id: string, body: Partial<AnnouncementInput>) => api<{ announcement: Announcement }>(`/admin/announcements/${id}`, { method: "PATCH", body }),
   publish: (id: string) => api<{ announcement: Announcement }>(`/admin/announcements/${id}/publish`, { method: "POST" }),
   remove: (id: string) => api(`/admin/announcements/${id}`, { method: "DELETE" }),
+  /** The one the app shows in its header: one at a time, chosen here. */
+  feature: (id: string) => api<{ featured: boolean; id: string }>(`/admin/announcements/${id}/feature`, { method: "POST" }),
+  unfeature: (id: string) => api<{ featured: boolean; id: string }>(`/admin/announcements/${id}/feature`, { method: "DELETE" }),
   cover: (data: string, mimeType: string, name: string) =>
     api<{ key: string; url: string }>("/admin/announcements/cover", { method: "POST", body: { data, mimeType, name } }),
 };
