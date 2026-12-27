@@ -93,12 +93,21 @@ function ChatList() {
       {/* The head runs from under the status bar down past the room card, so the room reads as
           something that lives above his conversations rather than another row in them. */}
       <View style={{ backgroundColor: v2.color.primary, paddingTop: insets.top + 8, paddingBottom: 20 }}>
+        {/* The name sits at the side the language reads from and the address book at the far side,
+            written per language instead of pinned to one physical edge. The glyph is the same
+            person the floating button wears: a magnifier here read as search. */}
         <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", paddingHorizontal: 18, height: 44 }}>
-          <Pressable onPress={() => push("/contacts")} accessibilityRole="button" accessibilityLabel={t("contacts.title")} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="search" size={22} color="on-primary" />
-          </Pressable>
-          <View style={{ flex: 1 }} />
-          <Txt v="title" weight={700} color="on-primary" style={{ fontSize: 21 }}>{t("chats.header")}</Txt>
+          {(rtl
+            ? [<Pressable key="c" onPress={() => push("/contacts")} accessibilityRole="button" accessibilityLabel={t("contacts.title")} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+                 <Icon name="user" size={22} color="on-primary" />
+               </Pressable>,
+               <View key="s" style={{ flex: 1 }} />,
+               <Txt key="t" v="title" weight={700} color="on-primary" style={{ fontSize: 21 }}>{t("chats.header")}</Txt>]
+            : [<Txt key="t" v="title" weight={700} color="on-primary" style={{ fontSize: 21 }}>{t("chats.header")}</Txt>,
+               <View key="s" style={{ flex: 1 }} />,
+               <Pressable key="c" onPress={() => push("/contacts")} accessibilityRole="button" accessibilityLabel={t("contacts.title")} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+                 <Icon name="user" size={22} color="on-primary" />
+               </Pressable>])}
         </View>
         <RoomPreview
           online={room.data?.group.onlineCount}
@@ -141,12 +150,13 @@ function ChatList() {
           void chats.mute(chat.id, !chat.muted).then(() => q.refetch()).catch((e) => Alert.alert(t("chats.actionFailed"), String((e as any)?.code ?? (e as any)?.message ?? "")));
         }}
       />
-      {/* The way into the address book: one floating button, icon only, bottom-left. */}
+      {/* The way into the address book: one floating button, icon only, on the side the language
+          starts from (bottom-right in Arabic, bottom-left in English). */}
       <Pressable
         onPress={() => push("/contacts")}
         accessibilityRole="button"
         accessibilityLabel={t("contacts.title")}
-        style={{ position: "absolute", left: 16, bottom: 16, width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, ...shadow.pop }}
+        style={{ position: "absolute", left: rtl ? undefined : 16, right: rtl ? 16 : undefined, bottom: 16, width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, ...shadow.pop }}
       >
         <Icon name="user" size={24} color="on-primary" />
       </Pressable>
