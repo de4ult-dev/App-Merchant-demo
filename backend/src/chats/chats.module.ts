@@ -7,6 +7,8 @@ import { ChatsService } from './chats.service';
 import { Chat, ChatSchema } from '../schemas/chat.schema';
 import { Message, MessageSchema } from '../schemas/message.schema';
 import { ChatRead, ChatReadSchema } from '../schemas/chat-read.schema';
+import { SupportMessage, SupportMessageSchema } from '../schemas/support-message.schema';
+import { User, UserSchema } from '../schemas/user.schema';
 
 @Module({
   imports: [
@@ -15,6 +17,8 @@ import { ChatRead, ChatReadSchema } from '../schemas/chat-read.schema';
       { name: Chat.name, schema: ChatSchema },
       { name: Message.name, schema: MessageSchema },
       { name: ChatRead.name, schema: ChatReadSchema },
+      { name: SupportMessage.name, schema: SupportMessageSchema },
+      { name: User.name, schema: UserSchema },
     ]),
   ],
   controllers: [ChatsController],

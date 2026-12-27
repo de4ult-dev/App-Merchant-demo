@@ -4,6 +4,8 @@ import { Model, Types } from 'mongoose';
 
 import { Chat, ChatDocument } from '../schemas/chat.schema';
 import { ChatRead, ChatReadDocument } from '../schemas/chat-read.schema';
+import { SupportMessage, SupportMessageDocument } from '../schemas/support-message.schema';
+import { User, UserDocument } from '../schemas/user.schema';
 import { Message, MessageDocument } from '../schemas/message.schema';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { serializeChat, serializeMessage } from '../common/serializers';
@@ -23,6 +25,8 @@ export class ChatsService {
     @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
     @InjectModel(Message.name) private readonly messages: Model<MessageDocument>,
     @InjectModel(ChatRead.name) private readonly reads: Model<ChatReadDocument>,
+    @InjectModel(SupportMessage.name) private readonly supportMessages: Model<SupportMessageDocument>,
+    @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -306,6 +310,13 @@ export class ChatsService {
     };
     this.publisher?.(String(chat._id), payload);
 
+    // The support thread is read from two places: the merchant's messages, and the platform's
+    // support inbox. Writing from the chat itself has to land in the inbox too, or the team never
+    // sees it and the thread only grows on one side.
+    if ((chat as any).kind === 'support') {
+      await this.recordInSupportThread(chat, String(senderId), message);
+    }
+
     // The other side of the deal hears about it, unless they muted messages.
     const other = (chat.participants ?? []).find(
       (participant: any) => String(participant) !== String(senderId),
@@ -320,6 +331,40 @@ export class ChatsService {
       });
     }
     return { chat, message, payload };
+  }
+
+  /** The desk's own account, the one the merchant sees at the other end of a support thread. */
+  private static readonly SUPPORT_DESK_MOBILE = 'support-desk';
+
+  /**
+   * A message the merchant wrote in the support chat from his messages list. The chat already has
+   * it; this puts the same words in the support thread the desk reads, pointing back at the chat
+   * copy so the two stay one conversation. The desk's own replies are written by the support
+   * service, which mirrors them the other way, so they are skipped here.
+   */
+  private async recordInSupportThread(chat: any, senderId: string, message: any) {
+    const desk = await this.users
+      .findOne({ mobile: ChatsService.SUPPORT_DESK_MOBILE })
+      .select('_id')
+      .lean();
+    const deskId = desk ? String((desk as any)._id) : null;
+    if (!deskId || senderId === deskId) return;
+
+    const merchantId = (chat.participants ?? []).map(String).find((id: string) => id !== deskId);
+    if (!merchantId || merchantId !== senderId) return;
+
+    await this.supportMessages.create({
+      user: new Types.ObjectId(merchantId),
+      from: 'merchant',
+      body: message.body ?? '',
+      attachments: (message.attachments ?? []).map((attachment: any) => ({
+        key: attachment.key,
+        mimeType: attachment.mimeType,
+        size: attachment.size,
+      })),
+      replyTo: null,
+      chatMessage: message._id,
+    });
   }
 
   /**
