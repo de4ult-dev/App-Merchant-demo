@@ -22,7 +22,7 @@ const en: typeof ar = {
     hello: "Hello {{name}}", sub: "Here's what's waiting today",
     pending: "Requests awaiting review", approved: "Verified merchants", suspended: "Suspended accounts", threads: "Support threads",
     waitingReply: "awaiting reply", review: "Review requests", openInbox: "Open inbox", latest: "Latest requests",
-    noPending: "No requests waiting, all clear", market: "Market", openPosts: "Open offers", posts24: "Offers in 24h", chats24: "Chats in 24h", sold7: "Sold (7 days)", shortcuts: "Shortcuts",
+    noPending: "No requests waiting, all clear", market: "Market", openPosts: "Open offers", posts24: "Offers in 24h", chats24: "Chats in 24h", sold7: "Sold (7 days)",
     needs: "Needs you now", needsNone: "Nothing is waiting for you. All good.",
     pendingReviews: "{{count}} sign-ups waiting for review",
     awaitingSupport: "{{count}} support messages waiting for a reply",

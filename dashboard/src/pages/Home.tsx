@@ -1,6 +1,6 @@
 import {
-  AppstoreOutlined, ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, ClockCircleOutlined, CommentOutlined,
-  DollarOutlined, MessageOutlined, ReadOutlined, ShoppingOutlined, StopOutlined, TagsOutlined, TeamOutlined, UserOutlined,
+  ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, ClockCircleOutlined, CommentOutlined,
+  MessageOutlined, ShoppingOutlined, StopOutlined, TagsOutlined, UserOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Card, Col, Empty, Flex, List, Row, Typography } from "antd";
@@ -17,7 +17,7 @@ import { colors } from "../theme";
 import { PageHeader } from "../ui/PageHeader";
 import { StatusTag } from "../ui/StatusTag";
 
-/** Home: pending work for this admin, today's market activity, and shortcuts. */
+/** Home: pending work for this admin and today's market activity. */
 export function Home() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
@@ -38,13 +38,6 @@ export function Home() {
   const k = s.data?.market;
   const r = s.data?.room;
   const p = s.data?.prices;
-
-  const shortcuts = [
-    can("prices") && { to: "/pricing", icon: <DollarOutlined />, label: t("nav.pricing") },
-    can("prices") && { to: "/catalog", icon: <AppstoreOutlined />, label: t("nav.catalog") },
-    can("announcements") && { to: "/news", icon: <ReadOutlined />, label: t("nav.news") },
-    user?.role === "super_admin" && { to: "/admins", icon: <TeamOutlined />, label: t("nav.admins") },
-  ].filter(Boolean) as { to: string; icon: ReactNode; label: string }[];
 
   return (
     <>
@@ -141,19 +134,6 @@ export function Home() {
                   </List.Item>
                 )}
               />
-            </Card>
-          </Col>
-        ) : null}
-        {shortcuts.length ? (
-          <Col xs={24}>
-            <Card title={t("home.shortcuts")}>
-              <Flex gap={10} wrap>
-                {shortcuts.map((x) => (
-                  <Button key={x.to} size="large" icon={x.icon} onClick={() => nav(x.to)}>
-                    {x.label}
-                  </Button>
-                ))}
-              </Flex>
             </Card>
           </Col>
         ) : null}

@@ -20,7 +20,7 @@ export default {
     hello: "أهلاً {{name}}", sub: "ده اللي مستنيك النهارده",
     pending: "طلبات مستنية مراجعة", approved: "تجار موثّقين", suspended: "حسابات متوقفة", threads: "محادثات دعم",
     waitingReply: "مستنية رد", review: "راجع الطلبات", openInbox: "افتح الرسايل", latest: "آخر الطلبات",
-    noPending: "مفيش طلبات مستنية، كله تمام", market: "السوق", openPosts: "عروض مفتوحة", posts24: "عروض آخر 24 ساعة", chats24: "شاتات آخر 24 ساعة", sold7: "صفقات اتباعت (7 أيام)", shortcuts: "اختصارات",
+    noPending: "مفيش طلبات مستنية، كله تمام", market: "السوق", openPosts: "عروض مفتوحة", posts24: "عروض آخر 24 ساعة", chats24: "شاتات آخر 24 ساعة", sold7: "صفقات اتباعت (7 أيام)",
     needs: "محتاج منك دلوقتي", needsNone: "مفيش حاجة مستنياك. كله تمام.",
     pendingReviews: "{{count}} طلب مستني مراجعة", awaitingSupport: "{{count}} رسالة دعم مستنية رد",
     unpriced: "{{count}} موديل لسه ملوش سعر", noPricesToday: "الأسعار ماتحدّثتش النهارده",
