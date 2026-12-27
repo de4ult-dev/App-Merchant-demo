@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
 import { market, stats } from "../../api/endpoints";
-import type { RoomMessage } from "../../api/types";
+import type { MarketPost, RoomMessage } from "../../api/types";
 import type { Lang } from "../../i18n";
 import { ago, toLatin, when } from "../../lib/format";
 import { colors } from "../../theme";
@@ -40,7 +40,7 @@ export function Room() {
   const [olderMore, setOlderMore] = useState<boolean | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const s = useQuery({ queryKey: ["stats"], queryFn: stats.get, refetchInterval: 60_000 });
-  const offers = useQuery({ queryKey: ["offers", "room-side"], queryFn: () => market.posts({ status: "open", page: 1, limit: 6 }), refetchInterval: 60_000 });
+  const offers = useQuery({ queryKey: ["offers", "room-side"], queryFn: () => market.posts({ status: "open", page: 1, limit: 20 }), refetchInterval: 60_000 });
 
   const qc = useQueryClient();
   const [text, setText] = useState("");
@@ -64,6 +64,13 @@ export function Room() {
   });
 
   const messages = useMemo(() => mergeById([...archive, ...(latest.data?.messages ?? [])]), [archive, latest.data]);
+  // The room as the traders see it: the offers are rows of the same timeline, at their own time,
+  // not a separate list beside it.
+  const items = useMemo(() => {
+    const rows: { key: string; at: string; message?: RoomMessage; post?: MarketPost }[] = messages.map((m) => ({ key: m.id, at: m.createdAt, message: m }));
+    for (const post of offers.data?.posts ?? []) rows.push({ key: `post-${post.id}`, at: post.createdAt, post });
+    return rows.sort((a, b) => a.at.localeCompare(b.at));
+  }, [messages, offers.data]);
   const hasMore = olderMore ?? latest.data?.hasMore ?? false;
   // "Today" as of the last refresh, so the day labels stay pure.
   const todayIso = new Date(latest.dataUpdatedAt || 0).toISOString();
@@ -118,23 +125,27 @@ export function Room() {
               ) : null}
               {latest.isLoading ? (
                 <Flex justify="center" style={{ padding: 60 }}><Spin /></Flex>
-              ) : messages.length === 0 ? (
+              ) : items.length === 0 ? (
                 <Empty description={t("room.empty")} style={{ padding: 60 }} />
               ) : (
                 <Flex vertical gap={8}>
-                  {messages.map((m, i) => {
-                    const prev = messages[i - 1];
-                    const newDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
+                  {items.map((row, i) => {
+                    const prev = items[i - 1];
+                    const newDay = !prev || new Date(prev.at).toDateString() !== new Date(row.at).toDateString();
                     return (
-                      <div key={m.id}>
-                        {newDay ? <DayDivider iso={m.createdAt} todayIso={todayIso} lang={lang} /> : null}
-                        <Bubble
-                          m={m}
-                          lang={lang}
-                          onMerchant={(id) => nav(`/merchants/${id}`)}
-                          onDelete={() => remove.mutate(m.id)}
-                          deleting={remove.isPending && remove.variables === m.id}
-                        />
+                      <div key={row.key}>
+                        {newDay ? <DayDivider iso={row.at} todayIso={todayIso} lang={lang} /> : null}
+                        {row.post ? (
+                          <OfferInRoom post={row.post} lang={lang} onOpen={() => nav("/offers")} />
+                        ) : row.message ? (
+                          <Bubble
+                            m={row.message}
+                            lang={lang}
+                            onMerchant={(id) => nav(`/merchants/${id}`)}
+                            onDelete={() => remove.mutate(row.message!.id)}
+                            deleting={remove.isPending && remove.variables === row.message.id}
+                          />
+                        ) : null}
                       </div>
                     );
                   })}
@@ -275,6 +286,27 @@ function Bubble({ m, lang, onMerchant, onDelete, deleting }: {
           {toLatin(new Date(m.createdAt).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" }))}
         </Typography.Text>
       </Tooltip>
+    </div>
+  );
+}
+
+/** An offer in the room, the way the app draws it: the same row a trader scrolls past. */
+function OfferInRoom({ post, lang, onOpen }: { post: MarketPost; lang: Lang; onOpen: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div style={{ maxWidth: 560, background: colors.surface, borderRadius: 16, padding: "10px 14px", border: `1px solid ${colors.border}` }}>
+      <Flex align="center" gap={8} wrap style={{ marginBottom: 4 }}>
+        <OfferTypeTag type={post.type} />
+        <Typography.Text strong dir="auto" style={{ maxWidth: 260 }} ellipsis>{post.brand} {post.model}</Typography.Text>
+        <div style={{ flex: 1 }} />
+        <PricePill value={post.price} />
+      </Flex>
+      <Flex align="center" justify="space-between" gap={8} wrap>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {post.seller?.displayName ?? t("room.notMerchant")} · {ago(post.createdAt, lang)}
+        </Typography.Text>
+        <Button type="link" size="small" onClick={onOpen}>{t("home.seeOffers")}</Button>
+      </Flex>
     </div>
   );
 }
