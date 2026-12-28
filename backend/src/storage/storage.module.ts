@@ -4,6 +4,7 @@ import { memoryStorage } from 'multer';
 
 import { AppConfig } from '../config/app-config';
 import { LocalDiskStorage } from './local-disk.storage';
+import { MongoStorage } from './mongo.storage';
 import { R2Storage } from './r2.storage';
 import { STORAGE_SERVICE, StorageService } from './storage.interface';
 import { FilesController } from './files.controller';
@@ -38,12 +39,13 @@ import { SupportMessage, SupportMessageSchema } from '../schemas/support-message
   providers: [
     FileAccessService,
     LocalDiskStorage,
+    MongoStorage,
     R2Storage,
     {
       provide: STORAGE_SERVICE,
-      inject: [AppConfig, LocalDiskStorage, R2Storage],
-      useFactory: (config: AppConfig, local: LocalDiskStorage, r2: R2Storage): StorageService =>
-        config.storage.driver === 'r2' ? r2 : local,
+      inject: [AppConfig, LocalDiskStorage, MongoStorage, R2Storage],
+      useFactory: (config: AppConfig, local: LocalDiskStorage, mongo: MongoStorage, r2: R2Storage): StorageService =>
+        ({ local, mongo, r2 })[config.storage.driver],
     },
   ],
   exports: [STORAGE_SERVICE, FileAccessService],

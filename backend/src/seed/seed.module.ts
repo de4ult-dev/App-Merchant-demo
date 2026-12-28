@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { SeedService } from './seed.service';
+import { DemoSeedOnce } from './demo/demo-seed-once';
 import { DemoSeedService } from './demo/demo-seed.service';
 import { EnsureSuperAdmin } from './ensure-super-admin';
 import { EnsureMobileHashes } from './ensure-mobile-hashes';
@@ -54,7 +55,7 @@ import { GroupMessage, GroupMessageSchema } from '../groups/group-message.schema
       { name: GroupMessage.name, schema: GroupMessageSchema },
     ]),
   ],
-  providers: [EnsureMobileHashes, SeedService, DemoSeedService, EnsureSuperAdmin],
-  exports: [SeedService, DemoSeedService, EnsureSuperAdmin, EnsureMobileHashes],
+  providers: [EnsureMobileHashes, SeedService, DemoSeedService, DemoSeedOnce, EnsureSuperAdmin],
+  exports: [SeedService, DemoSeedService, DemoSeedOnce, EnsureSuperAdmin, EnsureMobileHashes],
 })
 export class SeedModule {}

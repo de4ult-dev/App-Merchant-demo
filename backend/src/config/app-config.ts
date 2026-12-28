@@ -66,11 +66,13 @@ export class AppConfig {
   /** The app's own clock: the day the price screens count from, and the digest's hour. */
   readonly timezone: string;
   readonly storage: {
-    driver: 'local' | 'r2';
+    driver: 'local' | 'mongo' | 'r2';
     localDir: string;
     maxUploadBytes: number;
     publicBaseUrl: string;
   };
+  /** Fill an empty database with the demo data on boot. */
+  readonly demoSeed: boolean;
   /** Reconcile the database's indexes with the schemas on every boot. */
   readonly syncIndexes: boolean;
   readonly digest: {
@@ -150,7 +152,8 @@ export class AppConfig {
         const value = config.get<string>(name) ?? '';
         if (value.startsWith('change-me') || value.length < 32) problems.push(`${name} is the example value or shorter than 32 characters`);
       }
-      if (!config.get<string>('ADMIN_MOBILE') && !demoLogin) problems.push('ADMIN_MOBILE is not set (the default super admin number is public)');
+      if (this.otp.sender === 'log' && demoLogin && this.otp.fixedCode === '123456') problems.push('OTP_FIXED_CODE is the public default (a demo needs its own code)');
+      if (!config.get<string>('ADMIN_MOBILE')) problems.push('ADMIN_MOBILE is not set (the default super admin number is public)');
       if (this.corsOrigins === true) problems.push('CORS_ORIGIN is "*" (list the dashboard and app origins)');
       if (problems.length) {
         throw new Error(`Refusing to start in production:\n- ${problems.join('\n- ')}`);
@@ -158,15 +161,20 @@ export class AppConfig {
     }
 
     const driver = (config.get<string>('STORAGE_DRIVER') ?? 'local').toLowerCase();
-    if (driver !== 'local' && driver !== 'r2') {
-      throw new Error('STORAGE_DRIVER must be "local" or "r2"');
+    if (driver !== 'local' && driver !== 'mongo' && driver !== 'r2') {
+      throw new Error('STORAGE_DRIVER must be "local", "mongo" or "r2"');
     }
     this.storage = {
       driver,
       localDir: config.get<string>('STORAGE_LOCAL_DIR') ?? './storage',
       maxUploadBytes: numberFrom(config, 'UPLOAD_MAX_BYTES', 12 * 1024 * 1024),
-      publicBaseUrl: config.get<string>('PUBLIC_BASE_URL') ?? `http://localhost:${this.port}`,
+      // Render sets RENDER_EXTERNAL_URL to the service's own address.
+      publicBaseUrl:
+        config.get<string>('PUBLIC_BASE_URL') ??
+        config.get<string>('RENDER_EXTERNAL_URL') ??
+        `http://localhost:${this.port}`,
     };
+    this.demoSeed = flag('DEMO_SEED', false);
 
     const syncFlag = (config.get<string>('SYNC_INDEXES') ?? 'true').trim().toLowerCase();
     this.syncIndexes = syncFlag !== 'false' && syncFlag !== '0' && syncFlag !== 'off';

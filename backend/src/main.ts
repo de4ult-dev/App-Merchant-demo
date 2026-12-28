@@ -7,6 +7,7 @@ import { AppConfig } from './config/app-config';
 import { configureApp } from './bootstrap';
 import { EnsureSuperAdmin } from './seed/ensure-super-admin';
 import { EnsureMobileHashes } from './seed/ensure-mobile-hashes';
+import { DemoSeedOnce } from './seed/demo/demo-seed-once';
 
 /** Routes that accept a file as base64 JSON. */
 const BASE64_UPLOAD_ROUTES = [
@@ -37,6 +38,13 @@ async function bootstrap() {
   logger.log(`REST base http://localhost:${config.port}/api`);
   if (config.apiDocs) logger.log(`Swagger      http://localhost:${config.port}/docs`);
   logger.log(`Socket.io    same port, access token in the handshake`);
+
+  // After listen, so a slow first seed does not fail the host's health check.
+  if (config.demoSeed) {
+    app.get(DemoSeedOnce)
+      .run()
+      .catch((error) => logger.error(`demo seed failed: ${error?.message ?? error}`));
+  }
 
   const shutdown = async (signal: string) => {
     logger.log(`${signal} received, shutting down`);

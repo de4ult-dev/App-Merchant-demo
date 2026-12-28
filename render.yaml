@@ -1,0 +1,93 @@
+# Client demo on Render's free plan: the API, the dashboard, and a web copy of the app for iPhone.
+# The database is a free MongoDB Atlas cluster. Steps: docs/demo-hosting.md
+#
+# Deploys are manual, so a push never changes the demo while a client is using it.
+services:
+  - type: web
+    name: souq-mobile-demo-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: app/v2-screens
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: ADMIN_MOBILE
+        sync: false
+      - key: OTP_FIXED_CODE
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      # No SMS provider yet: every number signs in with OTP_FIXED_CODE. Remove before launch.
+      - key: ALLOW_DEMO_LOGIN
+        value: "true"
+      - key: OTP_DAILY_LIMIT
+        value: "50"
+      - key: DEMO_SEED
+        value: "true"
+      # The free plan has no permanent disk.
+      - key: STORAGE_DRIVER
+        value: mongo
+      - key: CORS_ORIGIN
+        value: https://souq-mobile-demo-dashboard.onrender.com,https://souq-mobile-demo-app.onrender.com
+      # Cloudflare and Render's own proxies sit in front of the server.
+      - key: TRUST_PROXY_HOPS
+        value: "3"
+
+  - type: web
+    name: souq-mobile-demo-dashboard
+    runtime: static
+    branch: app/v2-screens
+    rootDir: dashboard
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_URL
+        value: https://souq-mobile-demo-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex
+
+  - type: web
+    name: souq-mobile-demo-app
+    runtime: static
+    branch: app/v2-screens
+    rootDir: app
+    buildCommand: npm ci --include=dev && npx expo export -p web
+    staticPublishPath: ./dist
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: EXPO_PUBLIC_API_URL
+        value: https://souq-mobile-demo-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex

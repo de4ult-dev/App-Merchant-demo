@@ -187,7 +187,8 @@ straight into the closed deal.
 | `ADMIN_NAME` | no | `Platform Admin` | Name of the bootstrapped super admin |
 | `ADMIN_MOBILE` | no | `+201000000000` | Mobile of the bootstrapped super admin |
 | `ADMIN_EMAIL` | no | `admin@phones.local` | Optional email of the bootstrapped super admin |
-| `STORAGE_DRIVER` | no | `local` | `local` today; `r2` is wired but not implemented |
+| `STORAGE_DRIVER` | no | `local` | `local` disk, or `mongo` (GridFS) where the disk is wiped on restart; `r2` is wired but not implemented |
+| `DEMO_SEED` | no | `false` | Fill an empty database with the demo data once, on boot |
 | `STORAGE_LOCAL_DIR` | no | `./storage` | Where local uploads land |
 | `UPLOAD_MAX_BYTES` | no | `12582912` | Largest accepted upload (12 MB) |
 | `PUBLIC_BASE_URL` | no | `http://localhost:$PORT` | Prefix used to build file URLs |

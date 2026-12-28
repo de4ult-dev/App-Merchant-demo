@@ -14,6 +14,12 @@
         "buildType": "apk"
       },
       "env": {
+        "EXPO_PUBLIC_API_URL": "https://souq-mobile-demo-api.onrender.com"
+      }
+    },
+    "preview-lan": {
+      "extends": "preview",
+      "env": {
         "EXPO_PUBLIC_API_URL": "http://192.168.1.10:4000"
       }
     },

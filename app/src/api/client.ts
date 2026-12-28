@@ -23,6 +23,19 @@ interface RequestOptions {
   auth?: boolean;
 }
 
+const TIMEOUT_MS = 12_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+/** A hosted server that sleeps when idle needs about a minute to answer its first request. */
+const WAKE_TIMEOUT_MS = 90_000;
+
+let answered = false;
+
+/** A LAN server is either up or not there; a hosted one may still be waking up. */
+function timeoutFor(upload: boolean): number {
+  if (!answered && API_URL.startsWith("https://")) return WAKE_TIMEOUT_MS;
+  return upload ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS;
+}
+
 let onSignedOut: (() => void) | null = null;
 /** The auth store registers here so a dead refresh token sends the user back to login. */
 export function setSignedOutHandler(fn: () => void) {
@@ -36,7 +49,7 @@ export async function refreshTokens(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12_000);
+      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
       const res = await fetch(`${API_URL}/api/auth/refresh`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -75,7 +88,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
   // A server the phone cannot reach makes fetch wait about a minute before it fails, and the app
   // sits on the splash all that time. Give up sooner (uploads get longer) and treat it as offline.
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.form ? 60_000 : 12_000);
+  const timer = setTimeout(() => controller.abort(), timeoutFor(!!opts.form));
   try {
     res = await fetch(buildUrl(path, opts.query), {
       method: opts.method ?? "GET",
@@ -83,6 +96,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
       body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
       signal: controller.signal,
     });
+    answered = true;
   } catch {
     throw new ApiError(0, "NETWORK", "network");
   } finally {
