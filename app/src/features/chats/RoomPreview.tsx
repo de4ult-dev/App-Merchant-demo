@@ -54,7 +54,7 @@ export function RoomPreview({ online, last, unread, myId, offers, forMe, onOpen,
             <View style={{ direction: rtl ? "rtl" : "ltr", flexDirection: "row", alignItems: "baseline", gap: 8, minWidth: 0 }}>
               <Txt v="label" weight={700} color="on-primary" style={{ fontSize: 16, flexShrink: 0 }}>{t("market.roomTitle")}</Txt>
               <Txt v="caption" color="on-primary-muted" numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 12, textAlign: rtl ? "right" : "left" }}>
-                {t("market.roomOnline", { n: online ?? 0, count: online ?? 0 })}
+                {t("chats.roomOnlineShort", { n: online ?? 0 })}
               </Txt>
             </View>
             {last ? (
