@@ -39,7 +39,8 @@ eas build -p android --profile preview
 ```
 
 The project belongs to one Expo account. To build under another, create a project with the slug `souq-mobile`
-on expo.dev and set its id first: `set SOUQ_EAS_PROJECT_ID=<id>` (Windows cmd).
+on expo.dev and set its id and account first: `set SOUQ_EAS_PROJECT_ID=<id>` and
+`set SOUQ_EAS_OWNER=<account>` (Windows cmd).
 
 `preview` talks to the hosted server. `preview-lan` talks to a laptop on the same Wi-Fi.
 
