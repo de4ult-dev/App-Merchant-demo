@@ -1,8 +1,10 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import type { AppNotification } from "../../api/types";
 import { useSocketEvent } from "../../realtime/socket";
 import { useAuth } from "../../state/auth";
+import { refreshUnread } from "../chats/unread";
 import { ensureChannels, ensurePermission, raiseLocal } from "./local";
 
 /**
@@ -18,6 +20,7 @@ import { ensureChannels, ensurePermission, raiseLocal } from "./local";
  * notification of the session - the rows were in the list, the phone never rang.
  */
 export function LocalNotifications() {
+  const qc = useQueryClient();
   const signedIn = useAuth((state) => state.status === "signedIn");
 
   useEffect(() => {
@@ -31,6 +34,7 @@ export function LocalNotifications() {
     "notification:new",
     ({ notification }) => {
       if (!notification) return;
+      if (notification.category === "messages") refreshUnread(qc);
       if (__DEV__) console.log("[notifications] socket event", notification.type, "followed:", notification.followed === true);
       void raiseLocal({
         title: notification.title,

@@ -247,8 +247,10 @@ export interface GroupInfo {
     id: string; name: string; memberCount: number; onlineCount: number; messageCount: number; lastMessageAt: string | null; canPost: boolean;
     /** Newest message visible to this user. */
     lastMessage?: GroupMessage | null;
-    /** Messages others sent after `since`; null when no `since` was passed. */
+    /** Messages others sent since this account last read the room. */
     unreadCount?: number | null;
+    /** When this account last read the room; null before the first visit. */
+    readAt?: string | null;
   };
 }
 export interface GroupHistory {

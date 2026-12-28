@@ -9,6 +9,7 @@ import { v2 } from "../../theme/v2";
 import { Icon } from "../../ui/Icon";
 import { Txt } from "../../ui/Txt";
 import { previewText } from "./previewText";
+import { badgeText } from "./unread";
 
 const TICKET_W = 156;
 const NOTCH = 16;
@@ -69,7 +70,7 @@ export function RoomPreview({ online, last, unread, myId, offers, forMe, onOpen,
             {last ? <Txt v="caption" weight={unread ? 700 : 400} ltr style={{ color: unread ? v2.color.accent : MUTED_ON_CARD, fontSize: 12 }}>{isToday(last.createdAt) ? clock(last.createdAt) : ago(last.createdAt, lang)}</Txt> : null}
             {unread > 0 ? (
               <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: v2.color.accent, alignItems: "center", justifyContent: "center" }}>
-                <Txt v="caption" weight={700} ltr style={{ color: v2.color.onAccent, fontSize: 12, lineHeight: 16 }}>{unread > 99 ? "99+" : String(unread)}</Txt>
+                <Txt v="caption" weight={700} ltr style={{ color: v2.color.onAccent, fontSize: 12, lineHeight: 16 }}>{badgeText(unread)}</Txt>
               </View>
             ) : null}
           </View>

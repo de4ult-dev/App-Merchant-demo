@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { push } from "../../lib/nav";
 import { useCallback, useEffect, useState } from "react";
@@ -6,14 +6,14 @@ import { Alert, FlatList, Modal, Pressable, RefreshControl, View } from "react-n
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { chats, following, group, market } from "../../api/endpoints";
+import { chats, following, market } from "../../api/endpoints";
 import type { Chat } from "../../api/types";
 import { senderColour } from "../../features/chat/ui";
 import { RoomPreview } from "../../features/chats/RoomPreview";
 import { previewText } from "../../features/chats/previewText";
+import { badgeText, useChats, useRoomInfo } from "../../features/chats/unread";
 import { ClosedTag } from "../../features/market/PostCard";
 import { contactNameFor, loadContactMap } from "../../features/contacts/store";
-import { useRoomSeenAt } from "../../features/market/seen";
 import { ComingSoon } from "../../features/ComingSoon";
 import { ago, clock, isToday } from "../../lib/format";
 import { useAuth } from "../../state/auth";
@@ -40,22 +40,16 @@ function ChatList() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   /** The chat whose actions are showing, and the sheet is icons only. */
   const [sheetFor, setSheetFor] = useState<Chat | null>(null);
-  const q = useQuery({ queryKey: ["chats"], queryFn: chats.list, refetchInterval: 15_000 });
+  const q = useChats();
   // The room row counts what arrived since the room was last open, like a group chat.
-  const seenAt = useRoomSeenAt();
-  const room = useQuery({
-    queryKey: ["group", "info", "since", seenAt],
-    queryFn: () => group.info(seenAt ? new Date(seenAt).toISOString() : undefined),
-    enabled: seenAt !== null,
-    placeholderData: keepPreviousData,
-    refetchInterval: 30_000,
-  });
+  const room = useRoomInfo();
+  const readAt = room.data?.group.readAt ? new Date(room.data.group.readAt).getTime() : 0;
   // Room card preview: newest open offers, followed models first.
   const board = useQuery({ queryKey: ["market", "board-open"], queryFn: () => market.list({ type: "all", status: "open", limit: 50 }), refetchInterval: 60_000 });
   const followed = useQuery({ queryKey: ["following"], queryFn: following.list, refetchInterval: 120_000 });
   const myModels = new Set((followed.data?.models ?? []).map((m) => m.phoneModel.id));
   const open = board.data?.posts ?? [];
-  const unseen = open.filter((post) => new Date(post.createdAt).getTime() > (seenAt ?? 0));
+  const unseen = open.filter((post) => new Date(post.createdAt).getTime() > readAt);
   const mine = unseen.filter((post) => post.phoneModelId && myModels.has(post.phoneModelId));
   // Nothing unseen: fall back to the newest offers so the strip is never empty.
   const strip = mine.length ? [...mine, ...unseen.filter((post) => !mine.includes(post))] : unseen;
@@ -66,7 +60,8 @@ function ChatList() {
   // `q` is a new object every render; keying the callback on `refetch` keeps the
   // effect from re-running itself into a refetch loop.
   const { refetch: refetchChats } = q;
-  useFocusEffect(useCallback(() => { refetchChats(); }, [refetchChats]));
+  const { refetch: refetchRoom } = room;
+  useFocusEffect(useCallback(() => { refetchChats(); refetchRoom(); }, [refetchChats, refetchRoom]));
   // A chat exists only once it has something in it: an empty thread (a create that never got
   // its first message) is not a conversation and has no place in this list.
   /** Deleting a chat hides it for this user only. */
@@ -132,7 +127,7 @@ function ChatList() {
       <FlatList
         data={list}
         keyExtractor={(c) => c.id}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
+        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); room.refetch(); }} />}
         ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : <NoChats />}
         renderItem={({ item }) => <Row chat={item} lang={lang} onLongPress={() => setSheetFor(item)} />}
       />
@@ -239,7 +234,7 @@ function Row({ chat, lang, onLongPress }: { chat: Chat; lang: "ar" | "en"; onLon
           {at ? <Txt v="caption" color={unread ? "primary" : "ink-muted"} weight={unread ? 600 : 400} ltr>{isToday(at) ? clock(at) : ago(at, lang)}</Txt> : null}
           {unread ? (
             <View style={{ minWidth: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }}>
-              <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 12, lineHeight: 16 }}>{String(chat.unreadCount)}</Txt>
+              <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 12, lineHeight: 16 }}>{badgeText(chat.unreadCount)}</Txt>
             </View>
           ) : null}
         </View>

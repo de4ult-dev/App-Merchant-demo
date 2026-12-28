@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Tabs } from "expo-router/tabs";
 import type { BottomTabBarProps } from "expo-router/tabs";
 import { Keyboard, Platform, Pressable, View } from "react-native";
@@ -6,14 +5,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { notifications } from "../../api/endpoints";
+import { badgeText, useUnreadMessages } from "../../features/chats/unread";
 import { usePush } from "../../lib/push";
+import { useAuth } from "../../state/auth";
 import { colors } from "../../theme";
 import { Icon, IconName } from "../../ui/Icon";
 import { Txt } from "../../ui/Txt";
 
 /**
- *: four tabs, and the app opens on the chats. The open market is the room itself now, with its
+ * Four tabs, and the app opens on the chats. The open market is the room itself now, with its
  * "offers only" chip, so the old market tab stays as a route (links into it still work) but has
  * no place on the bar.
  */
@@ -28,8 +28,8 @@ const TABS: { name: string; icon: IconName; label: string }[] = [
 function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const counts = useQuery({ queryKey: ["notifications", "counts"], queryFn: notifications.counts, refetchInterval: 60_000 });
-  const unreadMessages = counts.data?.messages ?? 0;
+  const approved = useAuth((s) => s.merchant?.merchant.status === "approved");
+  const unreadMessages = useUnreadMessages(approved);
   // The full home-indicator inset (34 on an iPhone) left a tall white strip under the labels. The
   // indicator only needs part of it to stay clear of the tabs.
   const bottomPad = insets.bottom > 0 ? Math.max(insets.bottom - 16, 10) : 0;
@@ -53,7 +53,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               <Icon name={tab.icon} size={21} color={on ? "primary" : "ink-subtle"} strokeWidth={on ? 2.2 : 1.9} />
               {tab.name === "messages" && unreadMessages > 0 ? (
                 <View style={{ position: "absolute", top: -4, end: -10, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
-                  <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 11, lineHeight: 14 }}>{String(unreadMessages)}</Txt>
+                  <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 11, lineHeight: 14 }}>{badgeText(unreadMessages)}</Txt>
                 </View>
               ) : null}
             </View>

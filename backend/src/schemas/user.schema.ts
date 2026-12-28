@@ -45,6 +45,10 @@ export class User {
 
   @Prop({ type: Date, default: null })
   lastActiveAt: Date | null;
+
+  /** When this account last read the merchants' room; null until the first visit. */
+  @Prop({ type: Date, default: null })
+  roomReadAt: Date | null;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

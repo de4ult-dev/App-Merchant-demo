@@ -49,7 +49,7 @@ export class GroupHistoryQueryDto {
 }
 
 export class GroupOverviewQueryDto {
-  @ApiPropertyOptional({ description: 'When the room was last opened (ISO 8601); returns unreadCount since then.' })
+  @ApiPropertyOptional({ description: 'Count unread from this time (ISO 8601) instead of the account\'s own read mark.' })
   @IsOptional()
   @IsISO8601({ strict: true }, { message: 'since must be an ISO date' })
   since?: string;

@@ -5,6 +5,7 @@ import { auth, merchants } from "../api/endpoints";
 import { tokens } from "../api/tokens";
 import { closeSocket } from "../realtime/socket";
 import type { MyMerchant, User } from "../api/types";
+import { queryClient } from "../lib/query";
 
 type Status = "loading" | "signedOut" | "signedIn";
 
@@ -80,6 +81,8 @@ export const useAuth = create<AuthState>((set, get) => ({
       await tokens.clear().catch(() => undefined);
       closeSocket();
       set({ status: "signedOut", user: null, merchant: null, pendingMobile: null });
+      // The next account on this phone must not see this one's chats or counts.
+      queryClient.clear();
     }
   },
 }));

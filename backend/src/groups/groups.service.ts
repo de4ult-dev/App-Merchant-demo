@@ -5,6 +5,7 @@ import { Model } from 'mongoose';
 
 import { GroupMessage, GroupMessageDocument } from './group-message.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
+import { User, UserDocument } from '../schemas/user.schema';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { PresenceService } from '../presence/presence.service';
 import { badRequest, forbidden, notFound } from '../common/api-error';
@@ -47,6 +48,7 @@ export class GroupsService {
     private readonly messages: Model<GroupMessageDocument>,
     @InjectModel(MerchantProfile.name)
     private readonly profiles: Model<MerchantProfileDocument>,
+    @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
     private readonly presenceService: PresenceService,
   ) {}
@@ -127,11 +129,16 @@ export class GroupsService {
     }
   }
 
-  /** With `since` (last time the room was opened), also counts messages others sent after it. */
+  /**
+   * Unread counts what others sent after the account's own read mark, or after sign-up for
+   * someone who never opened the room. App builds that keep the mark themselves pass `since`.
+   */
   async overview(user: AuthUser, since?: string) {
     await this.assertCanRead(user);
-    const sinceAt = since ? new Date(since) : null;
     const me = new Types.ObjectId(user.id);
+    const account = await this.users.findById(me).select('roomReadAt createdAt').lean<{ roomReadAt?: Date | null; createdAt?: Date }>();
+    const readAt = account?.roomReadAt ?? null;
+    const unreadFrom = since ? new Date(since) : readAt ?? account?.createdAt ?? new Date(0);
     // Messages the user hid for themselves are left out.
     const visible = { group: MERCHANT_GROUP, deletedFor: { $ne: me } };
     const [memberCount, messageCount, last, unreadCount] = await Promise.all([
@@ -142,9 +149,7 @@ export class GroupsService {
         .sort({ createdAt: -1, _id: -1 })
         .populate('sender', 'name role')
         .lean(),
-      sinceAt
-        ? this.messages.countDocuments({ ...visible, createdAt: { $gt: sinceAt }, sender: { $ne: me }, deletedForEveryone: { $ne: true } })
-        : Promise.resolve(null),
+      this.messages.countDocuments({ ...visible, createdAt: { $gt: unreadFrom }, sender: { $ne: me }, deletedForEveryone: { $ne: true } }),
     ]);
     return {
       group: {
@@ -157,9 +162,18 @@ export class GroupsService {
         lastMessageAt: last ? (last as any).createdAt : null,
         lastMessage: last ? serializeGroupMessage(last, (key) => this.storage.url(key)) : null,
         unreadCount,
+        readAt,
         canPost: user.role === 'merchant',
       },
     };
+  }
+
+  /** The account has read the room up to now, on every device it is signed in on. */
+  async markRead(user: AuthUser) {
+    await this.assertCanRead(user);
+    const readAt = new Date();
+    await this.users.updateOne({ _id: user.id }, { $set: { roomReadAt: readAt } });
+    return { readAt, unreadCount: 0 };
   }
 
   /** The presence strip on screen 04: how many members, how many are here now. */

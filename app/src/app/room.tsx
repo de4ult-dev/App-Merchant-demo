@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { back, push, replace } from "../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,11 +13,11 @@ import { group, legal, market, PickedImage, uploads } from "../api/endpoints";
 import { preparePhoto, readBase64 } from "../lib/media";
 import type { GroupMessage, MarketPost } from "../api/types";
 import { PhotoEditor } from "../features/chat/PhotoEditor";
+import { markRoomRead, useRoomInfo } from "../features/chats/unread";
 import { Bubble, Composer, DayDivider, makeQuote, useKeyboardLift } from "../features/chat/ui";
 import { ComingSoon } from "../features/ComingSoon";
 import { openPostChat, useShareQueue } from "../features/market/actions";
 import { RoomOfferCard } from "../features/market/PostCard";
-import { markRoomSeen } from "../features/market/seen";
 import { AttachSheet } from "../features/room/AttachSheet";
 import { DropIn } from "../features/room/DropIn";
 import { dateDMY, isToday, isYesterday, money } from "../lib/format";
@@ -57,7 +57,8 @@ function Room() {
   const { offer: focusOffer } = useLocalSearchParams<{ offer?: string }>();
   const [extraPost, setExtraPost] = useState<MarketPost | null>(null);
 
-  const info = useQuery({ queryKey: ["group", "info"], queryFn: () => group.info(), refetchInterval: 60_000 });
+  const qc = useQueryClient();
+  const info = useRoomInfo();
   const openCount = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }) });
   const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", status: "all", limit: 30 }), refetchInterval: 30_000 });
   const rules = useQuery({ queryKey: ["legal", "market-rules"], queryFn: legal.marketRules });
@@ -85,13 +86,13 @@ function Room() {
   /** A photo on the editor's table, before it becomes the attachment. */
   const [editing, setEditing] = useState<PickedImage | null>(null);
 
-  // First visit: the market rules must be accepted before writing.
-  // Marked seen on open and on leave, so messages read in the room don't count as new.
+  // Read on open and on leave, so what was read in the room doesn't count as new.
   useEffect(() => {
-    markRoomSeen();
-    return () => markRoomSeen();
-  }, []);
+    void markRoomRead(qc);
+    return () => void markRoomRead(qc);
+  }, [qc]);
 
+  // First visit: the market rules must be accepted before writing.
   useEffect(() => {
     if (rules.data && !rules.data.accepted) push("/rules");
   }, [rules.data]);
@@ -141,6 +142,7 @@ function Room() {
   }
 
   useSocketEvent<{ message: GroupMessage }>("group:message", ({ message }) => {
+    if (message.sender?.id !== me?.id) void markRoomRead(qc);
     setMessages((cur) => {
       if (cur.some((m) => m.id === message.id)) return cur;
       // My own message coming back before the ack: drop its pending copy.

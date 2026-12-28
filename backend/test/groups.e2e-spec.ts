@@ -95,13 +95,30 @@ describe('Global merchant group over REST and Socket.io', () => {
     expect(info.body.group.unreadCount).toBe(3);
     expect(info.body.group.lastMessage).toMatchObject({ body: 'بكام؟', sender: { name: 'هالة' } });
 
-    // Without a «since» the count is left out rather than guessed.
-    const plain = await api.get('/api/groups/merchant', { token: reader.accessToken });
-    expect(plain.body.group.unreadCount).toBeNull();
-    expect(plain.body.group.lastMessage.body).toBe('بكام؟');
-
     const bad = await api.get('/api/groups/merchant?since=yesterday', { token: reader.accessToken });
     expect(bad.status).toBe(400);
+  });
+
+  it('keeps the unread count per account until that account reads the room', async () => {
+    const reader = await createMerchant(api, reviewToken, { mobile: '+201000000872', contactName: 'سامي' });
+    const other = await createMerchant(api, reviewToken, { mobile: '+201000000873', contactName: 'نادر' });
+    const writer = await createMerchant(api, reviewToken, { mobile: '+201000000874', contactName: 'هالة' });
+    const unread = async (token: string) => (await api.get('/api/groups/merchant', { token })).body.group.unreadCount;
+
+    // Never opened the room: everything since sign-up is new.
+    await api.post('/api/groups/merchant/messages', { body: 'أول رسالة' }, { token: writer.accessToken });
+    await api.post('/api/groups/merchant/messages', { body: 'تاني رسالة' }, { token: writer.accessToken });
+    expect(await unread(reader.accessToken)).toBe(2);
+    expect(await unread(writer.accessToken)).toBe(0);
+
+    const read = await api.post('/api/groups/merchant/read', {}, { token: reader.accessToken });
+    expect(read.status).toBe(200);
+    expect(await unread(reader.accessToken)).toBe(0);
+    expect(await unread(other.accessToken)).toBe(2);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await api.post('/api/groups/merchant/messages', { body: 'رسالة جديدة' }, { token: writer.accessToken });
+    expect(await unread(reader.accessToken)).toBe(1);
   });
 
   it('keeps a merchant who is not approved out of the group', async () => {

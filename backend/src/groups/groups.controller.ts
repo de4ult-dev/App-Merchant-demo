@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { GroupsService } from './groups.service';
@@ -24,10 +24,17 @@ export class GroupsController {
   @Get()
   @ApiOperation({
     summary: 'The global merchant group: members, message count, the last message and whether you can post',
-    description: 'since (ISO 8601): also returns unreadCount, messages others sent after it.',
+    description: 'unreadCount: messages others sent since this account last read the room, or since `since` when given.',
   })
   overview(@CurrentUser() user: AuthUser, @Query() query: GroupOverviewQueryDto) {
     return this.groups.overview(user, query.since);
+  }
+
+  @Post('read')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Mark the room read; its unread count goes to zero' })
+  markRead(@CurrentUser() user: AuthUser) {
+    return this.groups.markRead(user);
   }
 
   @Get('messages')
