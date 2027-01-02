@@ -552,6 +552,7 @@ export class DemoSeedService {
         directMessages: true,
         replyToMyOffer: true,
         offersOnMyRequest: true,
+        marketOffers: true,
         allMarketMessages: merchant.status === 'approved',
         mentions: true,
         importantNewsOnly: false,

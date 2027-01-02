@@ -227,7 +227,12 @@ export class AuthService {
     if (result.matchedCount === 0) {
       throw notFound('DEVICE_NOT_FOUND', 'No signed-in device with this id');
     }
-    return { updated: true, deviceId };
+    // A phone belongs to whoever signed in on it last: nobody else's notifications may reach it.
+    if (pushToken) {
+      await this.sessions.updateMany({ pushToken, $nor: [{ user: userId, deviceId }] }, { $set: { pushToken: null } });
+    }
+    // Tells the app whether this server really pushes, or the app must ring by itself.
+    return { updated: true, deviceId, push: this.config.firebase !== null };
   }
 
   // --- internals ---

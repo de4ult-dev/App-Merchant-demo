@@ -8,9 +8,9 @@ import { User, UserDocument } from '../schemas/user.schema';
 import { Chat, ChatDocument } from '../schemas/chat.schema';
 import { ChatsService } from '../chats/chats.service';
 import { PhoneModel, PhoneModelDocument } from '../catalog/phone-model.schema';
-import { BrandFollow, BrandFollowDocument, ModelFollow, ModelFollowDocument } from '../schemas/follow.schema';
-import { NotificationsService } from '../notifications/notifications.service';
+import { MarketAlertsService } from '../notifications/market-alerts.service';
 import { DistributorService } from '../distributor/distributor.service';
+import { BoardEvents } from '../realtime/board-events';
 import { StatsEvents } from '../realtime/stats-events';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { badRequest, forbidden, notFound } from '../common/api-error';
@@ -37,11 +37,10 @@ export class MarketService {
     @InjectModel(Chat.name) private readonly chats: Model<ChatDocument>,
     private readonly chatsService: ChatsService,
     @InjectModel(PhoneModel.name) private readonly catalog: Model<PhoneModelDocument>,
-    @InjectModel(ModelFollow.name) private readonly modelFollows: Model<ModelFollowDocument>,
-    @InjectModel(BrandFollow.name) private readonly brandFollows: Model<BrandFollowDocument>,
-    private readonly notifications: NotificationsService,
+    private readonly alerts: MarketAlertsService,
     private readonly distributor: DistributorService,
     private readonly statsEvents: StatsEvents,
+    private readonly boardEvents: BoardEvents,
   ) {}
 
   /**
@@ -110,7 +109,7 @@ export class MarketService {
       colour: post.colour ?? null,
       condition: post.condition ?? null,
       quantity: post.quantity ?? 1,
-      price: post.price,
+      price: post.price ?? null,
       /** «سعر النهارده»: what the platform prices this phone at today, null when it has no price. */
       todayPrice: options.todayPrice ?? null,
       currency: post.currency,
@@ -153,14 +152,16 @@ export class MarketService {
       colour: dto.colour ?? null,
       condition: dto.condition ?? null,
       quantity: dto.quantity ?? 1,
-      price: dto.price,
+      // No price, or a zero, is an offer to agree on.
+      price: dto.price || null,
       currency: 'EGP',
       area: dto.area ?? (profile as any)?.area ?? null,
       notes: dto.notes ?? null,
       status: 'open',
     });
 
-    await this.tellFollowers(user, created as any, picked as any);
+    this.boardEvents.changed();
+    this.alerts.offerPosted(created);
     this.statsEvents.bump();
     const createdToday = await this.todayPrices([created as any]);
     return {
@@ -169,32 +170,6 @@ export class MarketService {
         todayPrice: createdToday.get(String((created as any)._id)) ?? null,
       }),
     };
-  }
-
-  /**
-   * Everyone following the model or its brand hears about a new post, on the followed sound: this
-   * is the same pair of collections the price alerts read. The seller does not hear about his own
-   * post, and neither does anyone who switched the follow off or paused it.
-   */
-  private async tellFollowers(user: AuthUser, post: any, model: any) {
-    const [modelFollows, brandFollows] = await Promise.all([
-      this.modelFollows.find({ phoneModel: model._id, notify: true, paused: false }).select('merchant').lean(),
-      this.brandFollows.find({ brand: model.brand, notify: true }).select('merchant').lean(),
-    ]);
-    const recipients = new Set<string>();
-    for (const row of modelFollows as any[]) recipients.add(String(row.merchant));
-    for (const row of brandFollows as any[]) recipients.add(String(row.merchant));
-    recipients.delete(String(user.id));
-    if (!recipients.size) return;
-
-    const what = `${model.brand} ${model.modelName}`;
-    const wanted = post.type === 'wanted';
-    await this.notifications.notifyMany([...recipients], {
-      type: 'market_post',
-      title: wanted ? `حد بيدور على ${what}` : `عرض جديد في السوق: ${what}`,
-      body: `${post.price} ${post.currency} · ${post.area ?? ''}`.trim(),
-      data: { postId: String(post._id), phoneModelId: String(model._id), brand: model.brand, model: model.modelName, price: post.price, type: post.type },
-    });
   }
 
   /**
@@ -331,7 +306,7 @@ export class MarketService {
     }
 
     const fields: Record<string, unknown> = {};
-    if (dto.price !== undefined) fields.price = dto.price;
+    if (dto.price !== undefined) fields.price = dto.price || null;
     if (dto.quantity !== undefined) fields.quantity = dto.quantity;
     if (dto.condition !== undefined) fields.condition = dto.condition;
     if (dto.colour !== undefined) fields.colour = dto.colour;
@@ -339,6 +314,7 @@ export class MarketService {
     if (dto.notes !== undefined) fields.notes = dto.notes;
 
     const updated = await this.posts.findByIdAndUpdate(id, { $set: fields }, { new: true }).lean();
+    this.boardEvents.changed();
     const today = await this.todayPrices([updated]);
     return { post: this.serialize(updated, { viewerId: user.id, todayPrice: today.get(String(id)) ?? null }) };
   }
@@ -386,6 +362,7 @@ export class MarketService {
       .lean();
 
     this.statsEvents.bump();
+    this.boardEvents.changed();
     const today = await this.todayPrices([updated]);
     return { post: this.serialize(updated, { viewerId: user.id, todayPrice: today.get(String(id)) ?? null }) };
   }

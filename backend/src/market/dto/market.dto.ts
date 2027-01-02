@@ -64,11 +64,12 @@ export class CreatePostDto {
   @Max(1000)
   quantity?: number;
 
-  @ApiProperty({ example: 24600 })
+  @ApiPropertyOptional({ example: 24600, nullable: true, description: 'Left out when the price is to be agreed' })
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  price: number;
+  price?: number | null;
 
   @ApiPropertyOptional({ example: 'مدينة نصر' })
   @IsOptional()
@@ -84,12 +85,12 @@ export class CreatePostDto {
 }
 
 export class UpdatePostDto {
-  @ApiPropertyOptional({ example: 24000 })
+  @ApiPropertyOptional({ example: 24000, nullable: true, description: 'null takes the price off' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  price?: number;
+  price?: number | null;
 
   @ApiPropertyOptional({ example: 5 })
   @IsOptional()

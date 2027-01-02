@@ -8,8 +8,9 @@ import { SupportMessage, SupportMessageDocument } from '../schemas/support-messa
 import { User, UserDocument } from '../schemas/user.schema';
 import { Message, MessageDocument } from '../schemas/message.schema';
 import { badRequest, forbidden, notFound } from '../common/api-error';
-import { serializeChat, serializeMessage } from '../common/serializers';
+import { LastMessageState, serializeChat, serializeMessage } from '../common/serializers';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PresenceService } from '../presence/presence.service';
 import { MAX_MESSAGE_ATTACHMENTS } from '../common/attachment.schema';
 import { KEY_SHAPE } from '../storage/file-key';
 import { STORAGE_SERVICE, StorageService } from '../storage/storage.interface';
@@ -29,6 +30,7 @@ export class ChatsService {
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
     private readonly notifications: NotificationsService,
+    private readonly presence: PresenceService,
   ) {}
 
   /** Only images the sender uploaded, only ones that are really stored. */
@@ -99,11 +101,13 @@ export class ChatsService {
     const pinned = (chats as any[]).filter((chat) => (chat.pinnedBy ?? []).some((id: any) => String(id) === String(userId)));
     const rest = (chats as any[]).filter((chat) => !pinned.includes(chat));
     const ordered = [...pinned, ...rest];
-    const unread = await this.unreadByChat(userId, ordered.map((chat) => String(chat._id)));
+    const ids = ordered.map((chat) => String(chat._id));
+    const [unread, last] = await Promise.all([this.unreadByChat(userId, ids), this.lastMessageByChat(ids)]);
     const serialized = ordered.map((chat) =>
       serializeChat(chat, {
         viewerId: userId,
         unreadCount: unread.get(String((chat as any)._id)) ?? 0,
+        lastMessage: last.get(String((chat as any)._id)),
       }),
     );
     return {
@@ -122,9 +126,27 @@ export class ChatsService {
       .populate('post', 'brand model price currency status')
       .lean();
     const unread = await this.unreadByChat(userId, [String(chatId)]);
-    return {
-      chat: serializeChat(chat, { viewerId: userId, unreadCount: unread.get(String(chatId)) ?? 0 }),
-    };
+    const serialized = serializeChat(chat, { viewerId: userId, unreadCount: unread.get(String(chatId)) ?? 0 });
+    const other = serialized.counterpart?.id;
+    return { chat: { ...serialized, counterpartOnline: other ? this.presence.isOnline(other) : false } };
+  }
+
+  /** The newest message each thread still shows: whose it is and how far it got, for the list's ticks. */
+  private async lastMessageByChat(chatIds: string[]) {
+    if (!chatIds.length) return new Map<string, LastMessageState>();
+    const rows = await this.messages.aggregate<LastMessageState & { _id: Types.ObjectId }>([
+      { $match: { chat: { $in: chatIds.map((id) => new Types.ObjectId(id)) }, deletedForEveryone: false } },
+      { $sort: { chat: 1, createdAt: -1 } },
+      {
+        $group: {
+          _id: '$chat',
+          sender: { $first: '$sender' },
+          deliveredAt: { $first: '$deliveredAt' },
+          readAt: { $first: '$readAt' },
+        },
+      },
+    ]);
+    return new Map(rows.map((row) => [String(row._id), row]));
   }
 
   /** Everything the other side sent after my last read mark, per chat. */

@@ -52,8 +52,9 @@ export class MarketPost {
   @Prop({ type: Number, default: 1, min: 1, max: 1000 })
   quantity: number;
 
-  @Prop({ type: Number, required: true, min: 0 })
-  price: number;
+  /** The merchant's own number, never read from the price list. Null: to be agreed. */
+  @Prop({ type: Number, default: null, min: 0 })
+  price: number | null;
 
   @Prop({ type: String, trim: true, uppercase: true, default: 'EGP', maxlength: 3 })
   currency: string;

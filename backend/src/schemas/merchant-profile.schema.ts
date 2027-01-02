@@ -68,6 +68,10 @@ export class NotificationSettings {
   @Prop({ type: Boolean, default: true })
   offersOnMyRequest: boolean;
 
+  /** كل عرض جديد في البورصة */
+  @Prop({ type: Boolean, default: true })
+  marketOffers: boolean;
+
   /** كل رسايل السوق */
   @Prop({ type: Boolean, default: false })
   allMarketMessages: boolean;

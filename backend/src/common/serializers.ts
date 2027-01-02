@@ -120,9 +120,12 @@ export function serializeMessage(message: any, urlFor?: (key: string) => string)
   };
 }
 
+/** Whose the newest message is, and how far it got. */
+export type LastMessageState = { sender: unknown; deliveredAt: Date | null; readAt: Date | null };
+
 export function serializeChat(
   chat: any,
-  options: { viewerId?: string; unreadCount?: number } = {},
+  options: { viewerId?: string; unreadCount?: number; lastMessage?: LastMessageState } = {},
 ) {
   const { viewerId } = options;
   const participants = (chat.participants ?? []).map((participant: any) =>
@@ -167,7 +170,15 @@ export function serializeChat(
           }
         : idOf(chat.post),
     lastMessage: chat.lastMessageAt
-      ? { preview: chat.lastMessagePreview ?? null, at: chat.lastMessageAt }
+      ? {
+          preview: chat.lastMessagePreview ?? null,
+          at: chat.lastMessageAt,
+          ...(options.lastMessage && {
+            mine: String(options.lastMessage.sender) === String(viewerId),
+            deliveredAt: options.lastMessage.deliveredAt ?? null,
+            readAt: options.lastMessage.readAt ?? null,
+          }),
+        }
       : null,
     unreadCount: options.unreadCount ?? 0,
     createdAt: chat.createdAt,

@@ -39,6 +39,15 @@ export class MerchantsService {
     private readonly statsEvents: StatsEvents,
   ) {}
 
+  /** Every notification switch as it is saved, so the settings screen shows the truth. */
+  private switches(saved: Record<string, unknown> = {}) {
+    const keys = [
+      'prices', 'dailyDigest', 'directMessages', 'replyToMyOffer', 'offersOnMyRequest', 'marketOffers',
+      'allMarketMessages', 'mentions', 'importantNewsOnly', 'quietHoursEnabled', 'quietHoursStart', 'quietHoursEnd',
+    ];
+    return Object.fromEntries(keys.filter((key) => saved?.[key] !== undefined).map((key) => [key, saved[key]]));
+  }
+
   /** Turns a stored profile into the API shape, with file URLs instead of raw keys. */
   async serialize(profile: any): Promise<Record<string, unknown>> {
     const account = await this.users.findById(profile.user).lean();
@@ -76,6 +85,7 @@ export class MerchantsService {
       },
       settings: {
         notifications: {
+          ...this.switches(profile.settings?.notifications),
           newOffers: profile.settings?.notifications?.newOffers ?? true,
           newMessages: profile.settings?.notifications?.newMessages ?? true,
           announcements: profile.settings?.notifications?.announcements ?? true,

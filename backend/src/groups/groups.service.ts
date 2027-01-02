@@ -7,6 +7,8 @@ import { GroupMessage, GroupMessageDocument } from './group-message.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
 import { User, UserDocument } from '../schemas/user.schema';
 import { AuthUser } from '../common/decorators/current-user.decorator';
+import { MarketAlertsService } from '../notifications/market-alerts.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PresenceService } from '../presence/presence.service';
 import { badRequest, forbidden, notFound } from '../common/api-error';
 import { serializeReply, userBrief } from '../common/serializers';
@@ -51,6 +53,8 @@ export class GroupsService {
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
     private readonly presenceService: PresenceService,
+    private readonly notifications: NotificationsService,
+    private readonly alerts: MarketAlertsService,
   ) {}
 
   private async normalizeAttachments(senderId: string, keys?: string[]) {
@@ -172,7 +176,10 @@ export class GroupsService {
   async markRead(user: AuthUser) {
     await this.assertCanRead(user);
     const readAt = new Date();
-    await this.users.updateOne({ _id: user.id }, { $set: { roomReadAt: readAt } });
+    await Promise.all([
+      this.users.updateOne({ _id: user.id }, { $set: { roomReadAt: readAt } }),
+      this.notifications.markRoomRead(user.id),
+    ]);
     return { readAt, unreadCount: 0 };
   }
 
@@ -212,6 +219,11 @@ export class GroupsService {
       .sort({ createdAt: -1, _id: -1 })
       .limit(query.limit + 1)
       .populate('sender', 'name role')
+      .populate({
+        path: 'replyTo',
+        select: 'sender body attachments',
+        populate: { path: 'sender', select: 'name role' },
+      })
       .lean();
 
     const hasMore = rows.length > query.limit;
@@ -259,6 +271,14 @@ export class GroupsService {
       message: serializeGroupMessage(created.toObject(), (key) => this.storage.url(key)),
     };
     this.publisher?.(MERCHANT_GROUP, payload);
+    const repliedTo = (created.toObject() as any).replyTo?.sender?._id;
+    this.alerts.roomMessage({
+      id: payload.message.id,
+      senderId: String(user.id),
+      senderName: payload.message.sender?.name ?? 'تاجر',
+      body: text,
+      repliedTo: repliedTo ? String(repliedTo) : null,
+    });
     return payload;
   }
 

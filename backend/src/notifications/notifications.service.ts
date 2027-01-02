@@ -14,6 +14,9 @@ import { PhoneModel, PhoneModelDocument } from '../catalog/phone-model.schema';
 import { User, UserDocument } from '../schemas/user.schema';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { notFound } from '../common/api-error';
+import { zoneParts } from '../common/utils/day';
+import { AppConfig } from '../config/app-config';
+import { PushMessage, PushService } from './push.service';
 import { NotificationsQueryDto } from './dto/notification.dto';
 
 type NotificationPublisher = (recipientId: string, payload: { notification: unknown }) => void;
@@ -27,9 +30,21 @@ const CATEGORY_OF: Record<NotificationType, NotificationCategory> = {
   mention: 'mentions',
   support_reply: 'messages',
   daily_digest: 'prices',
-  // A market post about something he follows sits with the price alerts: same switch, same chip.
-  market_post: 'prices',
+  market_post: 'offers',
+  group_message: 'messages',
 };
+
+/** What rings with the important sound unless the caller says otherwise. */
+const IMPORTANT = new Set<NotificationType>(['price_change', 'offer_on_request', 'market_post']);
+
+export interface NotificationInput {
+  type: NotificationType;
+  title: string;
+  body?: string;
+  data?: Record<string, unknown>;
+  /** Overrides the type's default: a message only counts in a pinned chat. */
+  followed?: boolean;
+}
 
 export function serializeNotification(notification: any) {
   return {
@@ -50,18 +65,6 @@ export function serializeNotification(notification: any) {
 function hourOf(value: string | null | undefined): number {
   const hour = Number(String(value ?? '').slice(0, 2));
   return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : 0;
-}
-
-function inQuietHours(settings: any, now = new Date()): boolean {
-  const notifications = settings?.notifications ?? {};
-  const legacy = notifications.quietHours ?? null;
-  const enabled = notifications.quietHoursEnabled === true || Boolean(legacy);
-  if (!enabled) return false;
-
-  const from = hourOf(notifications.quietHoursStart ?? legacy?.from ?? '23:00');
-  const to = hourOf(notifications.quietHoursEnd ?? legacy?.to ?? '08:00');
-  const hour = now.getUTCHours();
-  return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
 }
 
 /**
@@ -86,6 +89,8 @@ export class NotificationsService {
     private readonly catalog: Model<PhoneModelDocument>,
     @InjectModel(User.name)
     private readonly users: Model<UserDocument>,
+    private readonly config: AppConfig,
+    private readonly push: PushService,
   ) {}
 
   setPublisher(publisher: NotificationPublisher | null): void {
@@ -93,41 +98,11 @@ export class NotificationsService {
   }
 
   /** Store one, then push it if the merchant's settings allow a push right now. */
-  async notify(input: {
-    recipient: string | Types.ObjectId;
-    type: NotificationType;
-    title: string;
-    body?: string;
-    data?: Record<string, unknown>;
-    /** Overrides the type's default: a message only counts as followed in a pinned chat. */
-    followed?: boolean;
-  }) {
-    const recipient = String(input.recipient);
-    const category = CATEGORY_OF[input.type];
-    // A price alert only exists for something he follows, and an offer on a request only exists
-    // for the person who posted it; everything else is decided by the caller.
-    const byType =
-      input.type === 'price_change' || input.type === 'offer_on_request' || input.type === 'market_post';
-    const followed = input.followed ?? byType;
-    const created = await this.notifications.create({
-      recipient: new Types.ObjectId(recipient),
-      type: input.type,
-      category,
-      title: input.title.slice(0, 200),
-      body: (input.body ?? '').slice(0, 500),
-      data: input.data ?? {},
-      followed,
-      readAt: null,
-    });
-
-    const settings = await this.settingsFor(recipient);
-    if (this.categoryEnabled(settings, category, input.type) && !inQuietHours(settings)) {
-      this.publisher?.(recipient, { notification: serializeNotification(created.toObject()) });
-    }
+  async notify(input: NotificationInput & { recipient: string | Types.ObjectId }) {
+    const [created] = await this.notifyMany([input.recipient], input);
     return created;
   }
 
-  /** The same notification for several people, one row each. */
   /**
    * The chat was opened: its alerts are read. Without this the tab badge kept counting messages
    * he had already seen, because the badge counts unread notification rows, not unread messages.
@@ -140,16 +115,64 @@ export class NotificationsService {
     return result.modifiedCount ?? 0;
   }
 
-  async notifyMany(
-    recipients: (string | Types.ObjectId)[],
-    input: { type: NotificationType; title: string; body?: string; data?: Record<string, unknown> },
-  ) {
+  /** The room was opened: its offers and the talk about him in it are seen. */
+  async markRoomRead(recipientId: string) {
+    await this.notifications.updateMany(
+      { recipient: new Types.ObjectId(recipientId), type: { $in: ['market_post', 'mention'] }, readAt: null },
+      { $set: { readAt: new Date() } },
+    );
+  }
+
+  /** The same notification for several people, one row each, written and pushed in one go. */
+  async notifyMany(recipients: (string | Types.ObjectId)[], input: NotificationInput) {
     const unique = [...new Set(recipients.map((id) => String(id)))];
-    const created: any[] = [];
-    for (const recipient of unique) {
-      created.push(await this.notify({ recipient, ...input }));
-    }
+    if (!unique.length) return [];
+    const category = CATEGORY_OF[input.type];
+    const rows = unique.map((recipient) => ({
+      recipient: new Types.ObjectId(recipient),
+      type: input.type,
+      category,
+      title: input.title.slice(0, 200),
+      body: (input.body ?? '').slice(0, 500),
+      data: input.data ?? {},
+      followed: input.followed ?? IMPORTANT.has(input.type),
+      readAt: null,
+    }));
+    const created = await this.notifications.insertMany(rows);
+
+    const settings = await this.settingsFor(unique);
+    const wanted = created.filter((row) => {
+      const own = settings.get(String(row.recipient)) ?? null;
+      return this.categoryEnabled(own, category, input.type) && !this.inQuietHours(own);
+    });
+    this.deliver(wanted.map((row) => ({ recipient: String(row.recipient), notification: serializeNotification(row.toObject()) })));
     return created;
+  }
+
+  /** To the open app over its socket, and to the phone itself, which may have the app closed. */
+  private deliver(messages: PushMessage[]) {
+    for (const { recipient, notification } of messages) this.publisher?.(recipient, { notification });
+    this.push.send(messages);
+  }
+
+  /** Rings and keeps nothing: ordinary talk in the room. */
+  async ring(recipients: string[], input: NotificationInput): Promise<void> {
+    if (!recipients.length) return;
+    const settings = await this.settingsFor(recipients);
+    const notification = {
+      id: null,
+      type: input.type,
+      category: CATEGORY_OF[input.type],
+      title: input.title,
+      body: input.body ?? '',
+      data: input.data ?? {},
+      followed: input.followed ?? false,
+      read: false,
+      readAt: null,
+      createdAt: new Date(),
+    };
+    const awake = recipients.filter((recipient) => !this.inQuietHours(settings.get(recipient) ?? null));
+    this.deliver(awake.map((recipient) => ({ recipient, notification })));
   }
 
   async list(user: AuthUser, query: NotificationsQueryDto) {
@@ -218,10 +241,22 @@ export class NotificationsService {
     return { markedRead: result.modifiedCount ?? 0 };
   }
 
-  /** A user with no merchant profile gets everything: buyers have no settings screen. */
-  private async settingsFor(userId: string) {
-    const profile = await this.profiles.findOne({ user: userId }).select('settings').lean();
-    return (profile as any)?.settings ?? null;
+  /** Nobody's settings are missing by mistake: buyers have no settings screen and get everything. */
+  private async settingsFor(userIds: string[]): Promise<Map<string, any>> {
+    const profiles = await this.profiles.find({ user: { $in: userIds.map((id) => new Types.ObjectId(id)) } }).select('user settings').lean();
+    return new Map((profiles as any[]).map((profile) => [String(profile.user), profile.settings ?? null]));
+  }
+
+  /** The window is the merchant's own night, so it is read on the app's clock, not the server's. */
+  private inQuietHours(settings: any, now = new Date()): boolean {
+    const notifications = settings?.notifications ?? {};
+    const legacy = notifications.quietHours ?? null;
+    if (notifications.quietHoursEnabled !== true && !legacy) return false;
+
+    const from = hourOf(notifications.quietHoursStart ?? legacy?.from ?? '23:00');
+    const to = hourOf(notifications.quietHoursEnd ?? legacy?.to ?? '08:00');
+    const { hour } = zoneParts(now, this.config.timezone);
+    return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
   }
 
   private categoryEnabled(
@@ -233,6 +268,7 @@ export class NotificationsService {
     // The morning summary has its own switch on screen 28; the price alerts switch
     // does not silence it, and it does not silence the alerts.
     if (type === 'daily_digest') return notifications.dailyDigest !== false;
+    if (type === 'market_post') return notifications.marketOffers !== false;
     switch (category) {
       case 'prices':
         return notifications.prices !== false;

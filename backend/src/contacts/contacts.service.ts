@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import { User, UserDocument } from '../schemas/user.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../schemas/merchant-profile.schema';
-import { tooManyRequests } from '../common/api-error';
+import { notFound, tooManyRequests } from '../common/api-error';
 
 /** How many hashes one account may send, and how often. */
-const MAX_SYNCS_PER_HOUR = 3;
+const MAX_SYNCS_PER_HOUR = 12;
 const ONE_HOUR = 60 * 60 * 1000;
 
 export interface MatchedContact {
@@ -63,6 +63,12 @@ export class ContactsService {
         };
       });
     return { count: contacts.length, contacts };
+  }
+
+  /** Only an approved merchant can be written to, the same people `match` answers with. */
+  async requireMerchant(userId: string): Promise<void> {
+    const approved = await this.profiles.exists({ user: new Types.ObjectId(userId), status: 'approved' });
+    if (!approved) throw notFound('CONTACT_NOT_FOUND', 'التاجر ده مش متاح دلوقتي');
   }
 
   private takeToken(userId: string): void {

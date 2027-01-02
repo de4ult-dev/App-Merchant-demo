@@ -24,7 +24,7 @@ export class ContactsController {
     description:
       'The phone sends a hash per contact number, never the number. The server answers with the accounts that are ' +
       'approved merchants, and forgets the list. Names are not returned: the phone already knows what it saved ' +
-      'each number as. Three syncs an hour per account.',
+      'each number as. Twelve syncs an hour per account.',
   })
   match(@CurrentUser() user: AuthUser, @Body() dto: MatchContactsDto) {
     return this.contacts.match(user.id, dto.hashes);
@@ -36,6 +36,7 @@ export class ContactsController {
     description: 'One thread per pair: if these two already talk, the same chat comes back with created: false.',
   })
   async chat(@CurrentUser() user: AuthUser, @Param('userId', new ParseObjectIdPipe('userId')) otherId: string) {
+    await this.contacts.requireMerchant(otherId);
     return this.chats.openWith(user.id, otherId);
   }
 }

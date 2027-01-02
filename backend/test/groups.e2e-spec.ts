@@ -2,6 +2,7 @@
 import {
   ApiClient,
   TestServer,
+  catalogModel,
   connectSocket,
   createAdmin,
   createBuyer,
@@ -19,12 +20,14 @@ describe('Global merchant group over REST and Socket.io', () => {
   let server: TestServer;
   let api: ApiClient;
   let reviewToken: string;
+  let superToken: string;
   const sockets: Socket[] = [];
 
   beforeAll(async () => {
     server = await startServer();
     api = server.api;
     const superAdmin = await signInAsSuperAdmin(api);
+    superToken = superAdmin.accessToken;
     reviewToken = (await createAdmin(api, superAdmin.accessToken, '+201000000801', ['merchant_reviews']))
       .accessToken;
   });
@@ -77,6 +80,19 @@ describe('Global merchant group over REST and Socket.io', () => {
       (message: any) => message.body === 'حد عنده S24 Ultra؟',
     );
     expect(mine.sender.name).toBe('كريم حسن');
+  });
+
+  it('keeps the quoted words of a reply when the history is loaded again', async () => {
+    const asker = await createMerchant(api, reviewToken, { mobile: '+201000000880', contactName: 'منى' });
+    const answerer = await createMerchant(api, reviewToken, { mobile: '+201000000881', contactName: 'كريم' });
+    const asked = await api.post('/api/groups/merchant/messages', { body: 'حد عنده A55؟' }, { token: asker.accessToken });
+    const socket = await connect(answerer.accessToken);
+    const sent = await emitWithAck(socket, 'group:message', { body: 'موجود', replyTo: asked.body.message.id });
+    expect(sent.ok).toBe(true);
+
+    const history = await api.get('/api/groups/merchant/messages', { token: asker.accessToken });
+    const reply = history.body.messages.find((message: any) => message.id === sent.message.id);
+    expect(reply.replyTo).toMatchObject({ id: asked.body.message.id, body: 'حد عنده A55؟', sender: { name: 'منى' } });
   });
 
   it('tells the chats list the room\'s last message and how many came in since he looked', async () => {
@@ -249,6 +265,27 @@ describe('Global merchant group over REST and Socket.io', () => {
     });
     const received = await delivered;
     expect(received.message.body).toBe('posted over REST');
+  });
+
+  it('tells every merchant in the room when an offer is posted or closed', async () => {
+    const seller = await createMerchant(api, reviewToken, { mobile: '+201000000824' });
+    const other = await createMerchant(api, reviewToken, { mobile: '+201000000825' });
+    const socket = await connect(other.accessToken);
+    await emitWithAck(socket, 'group:join', {});
+
+    const posted = waitForEvent(socket, 'market:changed');
+    const phoneModelId = await catalogModel(api, superToken, 'Samsung', 'Galaxy A55');
+    const offer = await api.post(
+      '/api/market/posts',
+      { type: 'sale', phoneModelId, brand: 'Samsung', model: 'Galaxy A55', quantity: 1, price: 24600 },
+      { token: seller.accessToken },
+    );
+    expect(offer.status).toBe(201);
+    await posted;
+
+    const closed = waitForEvent(socket, 'market:changed');
+    await api.post(`/api/market/posts/${offer.body.post.id}/close`, { result: 'not_sold' }, { token: seller.accessToken });
+    await closed;
   });
 
   it('relays group typing and refuses a socket post from an unapproved merchant', async () => {

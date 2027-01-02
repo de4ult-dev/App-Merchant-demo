@@ -23,6 +23,7 @@ import { GroupsService, MERCHANT_GROUP } from '../groups/groups.service';
 import { FeedService, audiencesFor } from '../feed/feed.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PresenceService } from '../presence/presence.service';
+import { BoardEvents } from './board-events';
 import { StatsEvents } from './stats-events';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 
@@ -56,6 +57,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     private readonly notifications: NotificationsService,
     private readonly presence: PresenceService,
     private readonly statsEvents: StatsEvents,
+    private readonly boardEvents: BoardEvents,
     private readonly sessionEvents: SessionEvents,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel(DeviceSession.name) private readonly sessions: Model<DeviceSessionDocument>,
@@ -99,6 +101,11 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     // The dashboard's Home listens for this one event: a number that feeds it changed.
     this.statsEvents.setPublisher(() => {
       this.server.to(ADMIN_STATS_ROOM).emit('admin:stats', { at: new Date().toISOString() });
+    });
+
+    // An offer appears, changes or closes in the room on every phone at once.
+    this.boardEvents.setPublisher(() => {
+      this.server.to(groupRoom(MERCHANT_GROUP)).emit('market:changed');
     });
 
     // A signed-out device loses its sockets at once, not when its token runs out.

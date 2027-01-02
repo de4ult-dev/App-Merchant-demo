@@ -25,6 +25,27 @@ function numberFrom(config: ConfigService, name: string, fallback: number): numb
  * Typed, validated view of the environment. Everything that reads a setting takes it
  * from here instead of touching process.env, so a missing secret fails at boot.
  */
+export interface FirebaseAccount {
+  projectId: string;
+  clientEmail: string;
+  privateKey: string;
+}
+
+/** The key file Firebase gives, pasted whole, as it is or in base64. */
+function readFirebaseAccount(raw: string | undefined): FirebaseAccount | null {
+  const text = raw?.trim();
+  if (!text) return null;
+  try {
+    const file = JSON.parse(text.startsWith('{') ? text : Buffer.from(text, 'base64').toString('utf8'));
+    if (file.project_id && file.client_email && file.private_key) {
+      return { projectId: file.project_id, clientEmail: file.client_email, privateKey: file.private_key };
+    }
+  } catch {
+    // Falls through: the parser's own message could quote the key.
+  }
+  throw new Error('FIREBASE_SERVICE_ACCOUNT is not a Firebase service account key file');
+}
+
 @Injectable()
 export class AppConfig {
   readonly nodeEnv: string;
@@ -71,6 +92,8 @@ export class AppConfig {
     maxUploadBytes: number;
     publicBaseUrl: string;
   };
+  /** Sends notifications to phones whose app is closed. Null: only open apps hear them. */
+  readonly firebase: FirebaseAccount | null;
   /** Fill an empty database with the demo data on boot. */
   readonly demoSeed: boolean;
   /** Reconcile the database's indexes with the schemas on every boot. */
@@ -174,6 +197,7 @@ export class AppConfig {
         config.get<string>('RENDER_EXTERNAL_URL') ??
         `http://localhost:${this.port}`,
     };
+    this.firebase = readFirebaseAccount(config.get<string>('FIREBASE_SERVICE_ACCOUNT'));
     this.demoSeed = flag('DEMO_SEED', false);
 
     const syncFlag = (config.get<string>('SYNC_INDEXES') ?? 'true').trim().toLowerCase();

@@ -1,4 +1,4 @@
-import { createBuyer, createMerchant, signInAsSuperAdmin, startServer, TestServer } from './helpers';
+import { connectSocket, createBuyer, createMerchant, signInAsSuperAdmin, startServer, TestServer, waitForSession } from './helpers';
 
 /**
  * Per-chat unread counts, screen 06: a badge per chat and a total for the tab, cleared
@@ -81,5 +81,33 @@ describe('Chat unread counts (e2e)', () => {
     const notMine = await api.post(`/api/chats/${chatId}/read`, {}, { token: outsiderToken });
     expect(notMine.status).toBe(403);
     expect(notMine.body.error.code).toBe('NOT_A_PARTICIPANT');
+  });
+
+  it('says whose the last message is and how far it got', async () => {
+    await api.post(`/api/chats/${chatId}/messages`, { body: 'آخر كلام' }, { token: buyerToken });
+    const lastFor = async (token: string) => {
+      const list = await api.get('/api/chats', { token });
+      return list.body.chats.find((entry: any) => entry.id === chatId).lastMessage;
+    };
+
+    expect(await lastFor(buyerToken)).toMatchObject({ preview: 'آخر كلام', mine: true, readAt: null });
+    expect((await lastFor(sellerToken)).mine).toBe(false);
+
+    await api.post(`/api/chats/${chatId}/read`, {}, { token: sellerToken });
+    const read = await lastFor(buyerToken);
+    expect(read.readAt).toBeTruthy();
+    expect(read.deliveredAt).toBeTruthy();
+  });
+
+  it('says whether the other side is online', async () => {
+    const online = async () => (await api.get(`/api/chats/${chatId}`, { token: buyerToken })).body.chat.counterpartOnline;
+    expect(await online()).toBe(false);
+    const socket = await connectSocket(server.baseUrl, sellerToken);
+    try {
+      await waitForSession(socket);
+      expect(await online()).toBe(true);
+    } finally {
+      socket.close();
+    }
   });
 });

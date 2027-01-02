@@ -87,6 +87,11 @@ export class NotificationSettingsDto {
   @IsBoolean()
   offersOnMyRequest?: boolean;
 
+  @ApiPropertyOptional({ example: true, description: 'كل عرض جديد في البورصة' })
+  @IsOptional()
+  @IsBoolean()
+  marketOffers?: boolean;
+
   @ApiPropertyOptional({ example: false, description: 'كل رسايل السوق' })
   @IsOptional()
   @IsBoolean()

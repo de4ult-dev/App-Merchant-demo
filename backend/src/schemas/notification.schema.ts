@@ -11,6 +11,7 @@ export const NOTIFICATION_TYPES = [
   'support_reply',
   'daily_digest',
   'market_post',
+  'group_message',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -43,9 +44,9 @@ export class Notification {
   category: NotificationCategory;
 
   /**
-   * True when this is about something he chose to follow - a model or brand he follows, a request
-   * he owns, a chat he pinned. It is what the phone uses to pick one notification sound over the
-   * other, and it is decided here because only the server knows what he follows.
+   * True for what matters to him: any new offer, a model or brand he follows, a request he owns, an
+   * answer to him, a chat he pinned. The phone plays the important sound for these and its own
+   * default for the rest; it is decided here because only the server knows what he follows.
    */
   @Prop({ type: Boolean, default: false })
   followed: boolean;
