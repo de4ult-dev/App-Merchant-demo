@@ -1,6 +1,8 @@
 import { tokens } from "./tokens";
 
-export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") || "http://localhost:4000";
+/** Hosted, the dashboard's own address passes /api on to the server (vercel.json). */
+const DEFAULT_URL = import.meta.env.DEV ? "http://localhost:4000" : window.location.origin;
+export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") || DEFAULT_URL;
 
 /** The backend's error envelope: { error: { code, message, details } }. Status 0 = no connection. */
 export class ApiError extends Error {

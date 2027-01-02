@@ -8,7 +8,7 @@ import { useProtectedFile } from "../lib/useProtectedFile";
 import { colors } from "../theme";
 
 /** Price pill; amber is reserved for money. */
-export function PricePill({ value, muted }: { value: number; muted?: boolean }) {
+export function PricePill({ value, muted }: { value: number | null; muted?: boolean }) {
   const { t } = useTranslation();
   return (
     <span
@@ -18,15 +18,19 @@ export function PricePill({ value, muted }: { value: number; muted?: boolean }) 
         fontWeight: 700, whiteSpace: "nowrap", direction: "ltr",
       }}
     >
-      <span className="num" style={{ fontSize: 15 }}>{money(value)}</span>
-      <span style={{ fontSize: 11, fontWeight: 600 }}>{t("pricing.egp")}</span>
+      {value ? (
+        <>
+          <span className="num" style={{ fontSize: 15 }}>{money(value)}</span>
+          <span style={{ fontSize: 11, fontWeight: 600 }}>{t("pricing.egp")}</span>
+        </>
+      ) : t("offers.noPrice")}
     </span>
   );
 }
 
 /** Difference between the offer and today's platform price. */
 export function TodayDelta({ post }: { post: Pick<MarketPost, "price" | "todayPrice"> }) {
-  if (post.todayPrice == null) return null;
+  if (post.todayPrice == null || !post.price) return null;
   const d = post.price - post.todayPrice;
   if (d === 0) return null;
   const below = d < 0;

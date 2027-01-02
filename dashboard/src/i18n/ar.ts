@@ -120,7 +120,7 @@ export default {
   offers: {
     title: "العروض", sub: "كل عروض البيع والشرا اللي التجار نزّلوها في البورصة.",
     search: "دوّر بالموديل أو المنطقة أو الملاحظات", all: "الكل", open: "مفتوحة", closed: "اتقفلت",
-    sale: "بيع", wanted: "شرا", offer: "العرض", type: "النوع", price: "السعر", today: "سعر النهارده",
+    sale: "بيع", wanted: "شرا", offer: "العرض", type: "النوع", price: "السعر", today: "سعر النهارده", noPrice: "بالاتفاق",
     qty: "الكمية", seller: "التاجر", status: "الحالة", posted: "اتنزل", sold: "اتباع",
     notSold: "اتقفل من غير بيع", openNow: "مفتوح", new: "جديد", used: "مستعمل", total: "{{n}} عرض",
     forMerchant: "عروض {{name}}", views: "{{n}} مشاهدة", none: "مفيش عروض بالفلتر ده",

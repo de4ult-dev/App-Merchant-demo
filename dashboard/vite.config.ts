@@ -6,12 +6,13 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
  * origin and the API; antd writes its styles at runtime, so inline styles stay allowed.
  * Dev builds skip it because Vite's dev client injects inline scripts.
  */
-function contentSecurityPolicy(apiUrl: string): Plugin {
-  const api = new URL(apiUrl);
-  const ws = `${api.protocol === "https:" ? "wss:" : "ws:"}//${api.host}`;
+function contentSecurityPolicy(apiUrl: string | undefined): Plugin {
+  // No address: the API is behind the page's own, which 'self' covers.
+  const api = apiUrl ? new URL(apiUrl) : null;
+  const other = api ? ` ${api.origin} ${api.protocol === "https:" ? "wss:" : "ws:"}//${api.host}` : "";
   const policy = [
     "default-src 'self'",
-    `connect-src 'self' ${api.origin} ${ws}`,
+    `connect-src 'self'${other}`,
     "img-src 'self' blob: data:",
     "media-src 'self' blob:",
     "style-src 'self' 'unsafe-inline'",
@@ -30,9 +31,8 @@ function contentSecurityPolicy(apiUrl: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
-  const apiUrl = env.VITE_API_URL || "http://localhost:4000";
   return {
-    plugins: [react(), contentSecurityPolicy(apiUrl)],
+    plugins: [react(), contentSecurityPolicy(env.VITE_API_URL)],
     server: { port: 5173 },
     build: { chunkSizeWarningLimit: 2000 },
   };

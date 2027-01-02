@@ -156,7 +156,8 @@ export interface MarketPost {
   colour: string | null;
   condition: "new" | "used" | null;
   quantity: number;
-  price: number;
+  /** Null when the merchant left it to be agreed. */
+  price: number | null;
   todayPrice: number | null;
   currency: string;
   area: string | null;

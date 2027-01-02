@@ -122,7 +122,7 @@ const en: typeof ar = {
   offers: {
     title: "Offers", sub: "Every sale and wanted offer merchants posted in the bourse.",
     search: "Search model, area or notes", all: "All", open: "Open", closed: "Closed", sale: "Sale",
-    wanted: "Wanted", offer: "Offer", type: "Type", price: "Price", today: "Today's price", qty: "Qty",
+    wanted: "Wanted", offer: "Offer", type: "Type", price: "Price", today: "Today's price", noPrice: "On request", qty: "Qty",
     seller: "Merchant", status: "Status", posted: "Posted", sold: "Sold", notSold: "Closed, not sold",
     openNow: "Open", new: "New", used: "Used", total: "{{n}} offers", forMerchant: "{{name}}'s offers",
     views: "{{n}} views", none: "No offers for this filter",

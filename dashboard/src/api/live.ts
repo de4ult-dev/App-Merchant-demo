@@ -22,7 +22,8 @@ export function connectStats(onChange: () => void, onState: (state: LiveState) =
   let closed = false;
   const socket: Socket = io(API_URL, {
     auth: (cb) => cb({ token: tokens.access }),
-    transports: ["websocket"],
+    // Plain requests first, then a WebSocket where the proxy in between allows one.
+    transports: ["polling", "websocket"],
     reconnectionDelay: 2000,
     reconnectionDelayMax: 15000,
   });
