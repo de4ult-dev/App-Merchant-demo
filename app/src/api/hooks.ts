@@ -15,8 +15,8 @@ export function useTodayDeltas() {
 export function useBrands() {
   return useQuery({
     queryKey: ["phone-models", "brands"],
-    queryFn: () => phoneModels.search({ limit: 50 }),
-    select: (d) => [...new Set(d.phoneModels.map((m) => m.brand))].sort(),
+    queryFn: () => phoneModels.all(),
+    select: (d) => [...new Set(d.map((m) => m.brand))].sort(),
     staleTime: 10 * 60_000,
   });
 }

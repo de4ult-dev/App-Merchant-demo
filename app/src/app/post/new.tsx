@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { back, replace } from "../../lib/nav";
 import { useEffect, useRef, useState, type ElementRef } from "react";
@@ -17,6 +17,7 @@ import { fontFamily } from "../../theme/type";
 import { v2 } from "../../theme/v2";
 import { Icon } from "../../ui/Icon";
 import { TextField } from "../../ui/kit";
+import { Line } from "../../ui/layout";
 import { Txt } from "../../ui/Txt";
 
 /** New post sheet over the room. With ?edit=<id> it edits one of my posts. */
@@ -55,7 +56,8 @@ export default function NewPost() {
 
   const [type, setType] = useState<PostType>(params.type === "wanted" ? "wanted" : "sale");
   const [search, setSearch] = useState(params.q ?? "");
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(!!params.q);
+  const field = useRef<ElementRef<typeof TextInput>>(null);
   const [model, setModel] = useState<PhoneModel | null>(null);
   const [storage, setStorage] = useState<string | null>(null);
   const [colour, setColour] = useState<string | null>(null);
@@ -83,9 +85,20 @@ export default function NewPost() {
 
   const results = useQuery({
     queryKey: ["phone-models", "search", search],
-    queryFn: () => phoneModels.search({ q: search, limit: 8 }),
-    enabled: !model && !e && search.trim().length > 0,
+    queryFn: () => phoneModels.all(search.trim() || undefined),
+    enabled: picking,
+    // The last list stays while the next one loads, so it does not blink on every letter.
+    placeholderData: keepPreviousData,
   });
+  const found = results.data ?? [];
+  const named = e ? `${e.brand} ${e.model}` : model ? `${model.brand} ${model.model}` : "";
+  const stopPicking = () => { setPicking(false); field.current?.blur(); };
+  const pick = (m: PhoneModel) => {
+    setModel(m);
+    setColour(m.colours[0] ?? null);
+    setStorage(null);
+    stopPicking();
+  };
   const today = useQuery({ queryKey: ["prices", "model", model?.id], queryFn: () => prices.forModel(model!.id), enabled: !!model });
   const todayPrice = (e ? e.todayPrice : today.data?.lowestSellingPrice) ?? null;
 
@@ -189,47 +202,52 @@ export default function NewPost() {
             {/* الموديل: a field with today's price under it */}
             <View style={{ gap: 6 }} onLayout={(ev) => { yOf.current.model = ev.nativeEvent.layout.y; }}>
               {label(t("newPost.model"))}
-              <Pressable
-                onPress={() => { if (!e) { setPicking(true); setSearch(""); } }}
-                accessibilityRole="button"
-                accessibilityLabel={t("newPost.model")}
-                style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 10, height: 52, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1.5, borderColor: model || e ? v2.color.primary : v2.color.border, backgroundColor: v2.color.card }}
-              >
-                {(rtl
-                  ? [
-                      <Icon key="c" name="chevron-down" size={18} tint={v2.color.muted} />,
-                      <View key="s" style={{ flex: 1 }} />,
-                      <Txt key="m" v="label" weight={700} ltr numberOfLines={1} style={{ color: model || e ? v2.color.ink : v2.color.subtle, fontSize: 15 }}>
-                        {e ? `${e.brand} ${e.model}` : model ? `${model.brand} ${model.model}` : t("newPost.pickPhone")}
-                      </Txt>,
-                    ]
-                  : [
-                      <Txt key="m" v="label" weight={700} ltr numberOfLines={1} style={{ color: model || e ? v2.color.ink : v2.color.subtle, fontSize: 15 }}>
-                        {e ? `${e.brand} ${e.model}` : model ? `${model.brand} ${model.model}` : t("newPost.pickPhone")}
-                      </Txt>,
-                      <View key="s" style={{ flex: 1 }} />,
-                      <Icon key="c" name="chevron-down" size={18} tint={v2.color.muted} />,
-                    ])}
-              </Pressable>
-              {picking && !model && !e ? (
-                <View style={{ gap: 8, marginTop: 4 }}>
-                  <TextField label="" value={search} onChangeText={setSearch} placeholder={t("search.ph")} autoFocus onFocus={() => reveal("model")} />
-                  {(results.data?.phoneModels ?? []).map((m) => (
-                    <Pressable
-                      key={m.id}
-                      onPress={() => { setModel(m); setColour(m.colours[0] ?? null); setPicking(false); }}
-                      style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: v2.color.border }}
-                    >
-                      <Icon name="mobile" size={18} tint={v2.color.muted} />
-                      <View style={{ flex: 1 }}>
-                        <Txt v="body" ltr style={{ color: v2.color.ink }}>{`${m.brand} ${m.model}`}</Txt>
-                        {m.specs.storageOptionsGb.length ? (
-                          <Txt v="caption" ltr style={{ color: v2.color.muted }}>{m.specs.storageOptionsGb.map((g) => `${g}GB`).join(" / ")}</Txt>
-                        ) : null}
-                      </View>
+              {/* One field: it shows the phone, and becomes the search while he picks. */}
+              <Line gap={10} style={{ height: 52, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1.5, borderColor: picking || named ? v2.color.primary : v2.color.border, backgroundColor: v2.color.card }}>
+                <Icon name={picking ? "search" : "mobile"} size={18} tint={v2.color.muted} />
+                <TextInput
+                  ref={field}
+                  value={picking ? search : named}
+                  onChangeText={setSearch}
+                  editable={!e}
+                  onFocus={() => { if (!picking) { setSearch(""); setPicking(true); } reveal("model"); }}
+                  placeholder={t(picking ? "search.ph" : "newPost.pickPhone")}
+                  placeholderTextColor={v2.color.subtle}
+                  accessibilityLabel={t("newPost.model")}
+                  autoCorrect={false}
+                  keyboardAppearance="dark"
+                  style={[
+                    { flex: 1, minWidth: 0, height: 48, paddingVertical: 0, fontFamily: fontFamily[picking ? 400 : 700], fontSize: 16, color: v2.color.ink, textAlign: rtl ? "right" : "left" },
+                    Platform.OS === "web" && ({ outlineStyle: "none" } as object),
+                  ]}
+                />
+                {e ? null : (
+                  <Pressable onPress={() => (picking ? stopPicking() : field.current?.focus())} hitSlop={12} accessibilityRole="button" accessibilityLabel={t(picking ? "common.close" : "newPost.pickPhone")}>
+                    <Icon name={picking ? "x" : "chevron-down"} size={18} tint={v2.color.muted} />
+                  </Pressable>
+                )}
+              </Line>
+              {picking ? (
+                <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 264, borderRadius: 14, backgroundColor: v2.color.sunken }}>
+                  {found.map((m, i) => (
+                    <Pressable key={m.id} onPress={() => pick(m)} accessibilityRole="button">
+                      <Line gap={10} style={{ paddingVertical: 10, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: v2.color.border }}>
+                        <View style={{ flex: 1, alignItems: "flex-start" }}>
+                          <Txt v="body" ltr style={{ color: v2.color.ink }}>{`${m.brand} ${m.model}`}</Txt>
+                          {m.specs.storageOptionsGb.length ? (
+                            <Txt v="caption" ltr style={{ color: v2.color.muted }}>{m.specs.storageOptionsGb.map((g) => `${g}GB`).join(" / ")}</Txt>
+                          ) : null}
+                        </View>
+                        {model?.id === m.id ? <Icon name="check" size={18} tint={v2.color.primary} /> : null}
+                      </Line>
                     </Pressable>
                   ))}
-                </View>
+                  {found.length ? null : (
+                    <Txt v="body-sm" align="center" style={{ color: v2.color.muted, padding: 16 }}>
+                      {results.isPending ? "…" : t(results.isError ? "common.network" : "search.none")}
+                    </Txt>
+                  )}
+                </ScrollView>
               ) : null}
             </View>
 
@@ -286,7 +304,7 @@ export default function NewPost() {
                       const digits = v.replace(/[^\d]/g, "").replace(/^0+(?=\d)/, "");
                       setPrice(digits ? money(Number(digits)) : "");
                     }}
-                    onFocus={() => reveal("price")}
+                    onFocus={() => { setPicking(false); reveal("price"); }}
                     keyboardType="number-pad"
                     placeholder={t("common.optional")}
                     placeholderTextColor={v2.color.subtle}
@@ -301,7 +319,7 @@ export default function NewPost() {
             </Txt>
 
             <View onLayout={(ev) => { yOf.current.notes = ev.nativeEvent.layout.y; }}>
-              <TextField label={t("newPost.notes")} hint={t("common.optional")} value={notes} onChangeText={setNotes} placeholder={t("newPost.notesPh")} onFocus={() => reveal("notes")} />
+              <TextField label={t("newPost.notes")} hint={t("common.optional")} value={notes} onChangeText={setNotes} placeholder={t("newPost.notesPh")} onFocus={() => { setPicking(false); reveal("notes"); }} />
             </View>
             {error ? <Txt v="body-sm" style={{ color: v2.color.danger }}>{error}</Txt> : null}
           </ScrollView>

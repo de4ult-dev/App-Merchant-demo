@@ -36,7 +36,7 @@ export default function Prices() {
   const rtl = useLang() === "ar";
   const [brand, setBrand] = useState<string | undefined>();
   const [move, setMove] = useState<Move>("all");
-  const list = useQuery({ queryKey: ["prices", "list", brand], queryFn: () => prices.list({ brand, limit: 50 }) });
+  const list = useQuery({ queryKey: ["prices", "list", brand], queryFn: () => prices.all(brand) });
   const summary = useQuery({ queryKey: ["prices", "summary"], queryFn: prices.summary });
   const brands = useBrands();
   // Same followed list as the following screen.
@@ -46,7 +46,7 @@ export default function Prices() {
   const refresh = () => Promise.all([list.refetch(), summary.refetch(), follows.refetch()]);
   const pull = usePull(refresh);
 
-  const all = list.data?.prices ?? [];
+  const all = list.data ?? [];
   const ups = all.filter((row) => todayDelta(row) > 0);
   const downs = all.filter((row) => todayDelta(row) < 0);
   const rows = move === "up" ? ups : move === "down" ? downs : all;

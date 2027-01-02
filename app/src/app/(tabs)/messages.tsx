@@ -8,6 +8,7 @@ import { chats } from "../../api/endpoints";
 import type { Chat } from "../../api/types";
 import { HeaderButton } from "../../features/chat/ChatHeader";
 import { Confirm, ConfirmDialog } from "../../features/chat/ConfirmDialog";
+import { DropMenu } from "../../features/chat/DropMenu";
 import { MenuAction, MessageMenu } from "../../features/chat/MessageMenu";
 import { chatSource, prefetchThread, roomSource } from "../../features/chat/useThread";
 import { ChatRow, UnreadBadge } from "../../features/chats/ChatRow";
@@ -24,9 +25,8 @@ import { useAuth } from "../../state/auth";
 import { dark } from "../../theme/dark";
 import { Icon } from "../../ui/Icon";
 import { Button, StateView } from "../../ui/kit";
-import { Chip, Line, Row, ScreenHeader } from "../../ui/layout";
+import { Chip, Line, ScreenHeader } from "../../ui/layout";
 import { SearchField } from "../../ui/SearchField";
-import { Sheet } from "../../ui/Sheet";
 import { Txt } from "../../ui/Txt";
 
 /** How many private chats are loaded before they are opened. */
@@ -51,7 +51,6 @@ function ChatList() {
   const [ask, setAsk] = useState<Confirm | null>(null);
   const [failed, setFailed] = useState(false);
   const [menu, setMenu] = useState(false);
-  const fromMenu = (run: () => void) => { setMenu(false); run(); };
   // The saved names arrive after the first paint; drawing again puts them on the chats.
   const [, setNamed] = useState(false);
   useEffect(() => { void loadContactMap().then(() => setNamed(true)); }, []);
@@ -154,12 +153,16 @@ function ChatList() {
           return <ChatRow chat={chat} name={nameOf(chat)} onPress={() => push({ pathname: "/chat/[id]", params: { id: chat.id } })} onLongPress={() => setMenuFor(chat)} />;
         }}
       />
-      <Sheet open={menu} onClose={() => setMenu(false)}>
-        <Row first icon="chat" title={t("contacts.newTitle")} onPress={() => fromMenu(() => push("/contacts"))} />
-        <Row icon="eye" title={t(unreadOnly ? "chats.all" : "chats.unread")} end={q.data?.unreadTotal ? <UnreadBadge count={q.data.unreadTotal} /> : null} onPress={() => fromMenu(() => setUnreadOnly(!unreadOnly))} />
-        <Row icon="package" title={t("account.myOffersShort")} onPress={() => fromMenu(() => push("/my-offers"))} />
-        <Row icon="bell" title={t("notifications.title")} onPress={() => fromMenu(() => push("/notifications"))} />
-      </Sheet>
+      <DropMenu
+        open={menu}
+        onClose={() => setMenu(false)}
+        actions={[
+          { icon: "chat", label: t("contacts.newTitle"), run: () => push("/contacts") },
+          { icon: "eye", label: t(unreadOnly ? "chats.all" : "chats.unread"), end: q.data?.unreadTotal ? <UnreadBadge count={q.data.unreadTotal} /> : null, run: () => setUnreadOnly(!unreadOnly) },
+          { icon: "package", label: t("account.myOffersShort"), run: () => push("/my-offers") },
+          { icon: "bell", label: t("notifications.title"), run: () => push("/notifications") },
+        ]}
+      />
       <MessageMenu
         open={!!menuFor}
         name={menuFor ? nameOf(menuFor) : ""}

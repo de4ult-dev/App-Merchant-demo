@@ -70,8 +70,16 @@ export const merchants = {
     api<{ merchant: MyMerchant["merchant"] }>("/merchants/me/settings", { method: "PATCH", body }),
 };
 
+/** Every page of a list: the first says how many there are, the rest come together. */
+async function everyPage<P extends { total: number; limit: number }>(load: (page: number) => Promise<P>): Promise<P[]> {
+  const first = await load(1);
+  const more = Math.max(0, Math.ceil(first.total / first.limit) - 1);
+  return [first, ...(await Promise.all(Array.from({ length: more }, (_, i) => load(i + 2))))];
+}
+
 export const prices = {
   list: (q: { q?: string; brand?: string; page?: number; limit?: number }) => api<MarketPage>("/market-prices", { query: q }),
+  all: async (brand?: string) => (await everyPage((page) => prices.list({ brand, page, limit: 50 }))).flatMap((p) => p.prices),
   summary: () => api<PriceSummary>("/market-prices/summary"),
   changes: (q: { direction?: "all" | "up" | "down"; page?: number; limit?: number }) => api<ChangesPage>("/market-prices/changes/today", { query: q }),
   forModel: (id: string) => api<MarketForModel>(`/market-prices/${id}`),
@@ -80,6 +88,7 @@ export const prices = {
 
 export const phoneModels = {
   search: (q: { q?: string; brand?: string; page?: number; limit?: number }) => api<PhoneModelsPage>("/phone-models", { query: q }),
+  all: async (q?: string) => (await everyPage((page) => phoneModels.search({ q, page, limit: 50 }))).flatMap((p) => p.phoneModels),
   get: (id: string) => api<{ phoneModel: PhoneModel }>(`/phone-models/${id}`),
   compare: (ids: string[]) => api<Compare>("/phone-models/compare", { query: { ids: ids.join(",") } }),
 };

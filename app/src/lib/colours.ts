@@ -10,6 +10,7 @@ const TABLE: Record<string, { hex: string; en: string }> = {
   "رمادي": { hex: "#8d9299", en: "Grey" },
   "وردي": { hex: "#e7b6c4", en: "Pink" },
   "تيتانيوم": { hex: "#a8a29a", en: "Titanium" },
+  "برتقالي": { hex: "#d9773a", en: "Orange" },
   "كحلي": { hex: "#1f2c4f", en: "Navy" },
   "فضي": { hex: "#c4c8cf", en: "Silver" },
 };

@@ -92,7 +92,7 @@ export function NewsPost({ item, onPress }: { item: NewsItem; onPress: () => voi
       <View style={{ borderRadius: 11, overflow: "hidden" }}><NewsCover item={item} height={168} /></View>
       <View style={{ paddingHorizontal: 9, paddingTop: 9, paddingBottom: 5, gap: 4 }}>
         <Txt v="label" weight={700} style={{ color: dark.ink, fontSize: 16.5, lineHeight: 26 }}>{isolate(item.title)}</Txt>
-        <Txt v="body-sm" numberOfLines={3} style={{ color: dark.muted, fontSize: 14.5, lineHeight: 23 }}>{isolate(item.body)}</Txt>
+        <Txt v="body-sm" numberOfLines={3} style={{ color: dark.muted, fontSize: 14.5, lineHeight: 23 }}>{isolate(item.body.replace(/\s*\n+\s*/g, " "))}</Txt>
         <Line gap={8} style={{ paddingTop: 2 }}>
           <Txt v="label" weight={600} style={{ flex: 1, color: dark.action, fontSize: 14, lineHeight: 22 }}>{t("news.readMore")}</Txt>
           <Txt v="caption" style={{ color: dark.subtle, fontSize: 12, lineHeight: 18 }}>{`${t(`news.${item.category}`)} · ${ltr(clock(item.publishedAt ?? item.createdAt))}`}</Txt>

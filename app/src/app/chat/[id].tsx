@@ -4,8 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { push, replace, back } from "../../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Keyboard, Modal, Platform, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ActivityIndicator, FlatList, Keyboard, Platform, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../api/client";
@@ -13,12 +12,12 @@ import { chats, market, PickedImage } from "../../api/endpoints";
 import { preparePhoto } from "../../lib/media";
 import { contactNameFor } from "../../features/contacts/store";
 import type { ChatMessage, ChatsList, ClosePost } from "../../api/types";
-import { afterClose } from "../../features/chat/afterClose";
 import { Avatar } from "../../features/chat/Avatar";
 import { Bubble, DayDivider } from "../../features/chat/Bubble";
 import { ChatHeader, HeaderButton } from "../../features/chat/ChatHeader";
 import { Confirm, ConfirmDialog } from "../../features/chat/ConfirmDialog";
 import { ImageViewer } from "../../features/chat/ImageViewer";
+import { DropMenu } from "../../features/chat/DropMenu";
 import { MenuAction, MessageMenu } from "../../features/chat/MessageMenu";
 import { OfferBar } from "../../features/chat/OfferBar";
 import { PhotoEditor } from "../../features/chat/PhotoEditor";
@@ -41,7 +40,6 @@ import { Icon } from "../../ui/Icon";
 import { StateView } from "../../ui/kit";
 import { Line } from "../../ui/layout";
 import { Txt } from "../../ui/Txt";
-import { Press } from "../../ui/Press";
 
 const KEEP_PLACE = { minIndexForVisible: 0 };
 
@@ -50,12 +48,10 @@ type Row = { kind: "msg"; key: string; msg: ChatMessage; first: boolean } | { ki
 /** Private chat between two merchants, usually about one market post. */
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, i18n } = useTranslation();
-  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const me = useAuth((s) => s.user);
 
-  const rtl = i18n.language === "ar";
   /** The thread's own menu: the actions that used to sit as a button on the offer strip. */
   const [menu, setMenu] = useState(false);
   const [menuFor, setMenuFor] = useState<ChatMessage | null>(null);
@@ -271,7 +267,6 @@ export default function ChatScreen() {
 
   /** Run one of the thread's own actions, then let the list know. */
   const act = async (run: () => Promise<unknown>) => {
-    setMenu(false);
     setActionError(null);
     try {
       await run();
@@ -281,7 +276,6 @@ export default function ChatScreen() {
     }
   };
   const confirmHide = () => {
-    setMenu(false);
     const run = async () => {
       try {
         await chats.hide(id);
@@ -292,7 +286,7 @@ export default function ChatScreen() {
         setActionError(t("chats.actionFailed"));
       }
     };
-    afterClose(() => setAsk({ title: t("chats.deleteTitle"), body: t("chats.deleteBody", { name }), action: t("chats.delete"), run: () => { void run(); } }));
+    setAsk({ title: t("chats.deleteTitle"), body: t("chats.deleteBody", { name }), action: t("chats.delete"), run: () => { void run(); } });
   };
 
   /** The message in one line, for the quote and for the menu. */
@@ -424,37 +418,20 @@ export default function ChatScreen() {
         onVoice={(file) => submit({ audio: file })}
         onError={setSendError}
       />
-      <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
-        <Press style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.62)" }} onPress={() => setMenu(false)}>
-          <View
-            style={{
-              position: "absolute",
-              top: insets.top + 54,
-              [rtl ? "left" : "right"]: 8,
-              width: 232,
-              backgroundColor: dark.card,
-              borderRadius: v2.radius.card,
-              paddingVertical: 6,
-              borderWidth: 1,
-              borderColor: dark.border,
-            }}
-          >
-            {mine && open ? (
-              <MenuItem
-                icon="tag"
-                label={t("chat.closeOffer")}
-                onPress={() => {
-                  setMenu(false);
-                  push({ pathname: "/close/[id]", params: { id: post!.id, chatWith: c?.counterpart?.id ?? "", name } });
-                }}
-              />
-            ) : null}
-            <MenuItem icon="pin" label={t(c?.pinned ? "chats.unpin" : "chats.pin")} onPress={() => { void act(() => chats.pin(id, !c?.pinned)); }} />
-            <MenuItem icon={c?.muted ? "bell" : "bell-off"} label={t(c?.muted ? "chats.unmute" : "chats.mute")} onPress={() => { void act(() => chats.mute(id, !c?.muted)); }} />
-            <MenuItem icon="trash" label={t("chats.delete")} danger onPress={confirmHide} />
-          </View>
-        </Press>
-      </Modal>
+      <DropMenu
+        open={menu}
+        onClose={() => setMenu(false)}
+        actions={[
+          ...(mine && open ? [{
+            icon: "tag",
+            label: t("chat.closeOffer"),
+            run: () => push({ pathname: "/close/[id]", params: { id: post!.id, chatWith: c?.counterpart?.id ?? "", name } }),
+          } as const] : []),
+          { icon: "pin", label: t(c?.pinned ? "chats.unpin" : "chats.pin"), run: () => { void act(() => chats.pin(id, !c?.pinned)); } },
+          { icon: c?.muted ? "bell" : "bell-off", label: t(c?.muted ? "chats.unmute" : "chats.mute"), run: () => { void act(() => chats.mute(id, !c?.muted)); } },
+          { icon: "trash", label: t("chats.delete"), danger: true, run: confirmHide },
+        ]}
+      />
       <MessageMenu
         open={!!menuFor}
         name={menuFor?.sender?.name ?? ""}
@@ -474,18 +451,3 @@ export default function ChatScreen() {
 }
 
 /** One row of the thread's menu: an icon, a word, and nothing else. */
-function MenuItem({ icon, label, onPress, danger }: { icon: "tag" | "pin" | "bell" | "bell-off" | "trash"; label: string; onPress: () => void; danger?: boolean }) {
-  return (
-    <Press
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({ backgroundColor: pressed ? dark.sunken : "transparent" })}
-    >
-      <Line gap={12} style={{ height: 48, paddingHorizontal: 16 }}>
-        <Icon name={icon} size={19} tint={danger ? dark.danger : dark.muted} />
-        <Txt v="label" style={{ flex: 1, color: danger ? dark.danger : dark.ink }}>{label}</Txt>
-      </Line>
-    </Press>
-  );
-}
