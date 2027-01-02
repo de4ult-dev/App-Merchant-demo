@@ -25,6 +25,9 @@ services:
         sync: false
       - key: OTP_FIXED_CODE
         sync: false
+      # Notifications for closed apps. Steps: docs/demo-hosting.md
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -41,9 +44,9 @@ services:
         value: mongo
       - key: CORS_ORIGIN
         value: https://souq-mobile-demo-dashboard.onrender.com,https://souq-mobile-demo-app.onrender.com
-      # Cloudflare and Render's own proxies sit in front of the server.
+      # Vercel, Cloudflare and Render's own proxies sit in front of the server.
       - key: TRUST_PROXY_HOPS
-        value: "3"
+        value: "4"
 
   - type: web
     name: souq-mobile-demo-dashboard

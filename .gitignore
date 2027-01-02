@@ -1,0 +1,6 @@
+
+# Firebase service account key: a secret
+*firebase-adminsdk*.json
+
+# Vercel project link
+.vercel
