@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { SeedService } from './seed.service';
+import { DemoMarketService } from './demo/demo-market.service';
 import { DemoSeedOnce } from './demo/demo-seed-once';
 import { DemoSeedService } from './demo/demo-seed.service';
 import { EnsureSuperAdmin } from './ensure-super-admin';
@@ -13,6 +14,7 @@ import { MerchantProfile, MerchantProfileSchema } from '../schemas/merchant-prof
 import { PhoneRequest, PhoneRequestSchema } from '../schemas/phone-request.schema';
 import { Offer, OfferSchema } from '../schemas/offer.schema';
 import { Chat, ChatSchema } from '../schemas/chat.schema';
+import { ChatRead, ChatReadSchema } from '../schemas/chat-read.schema';
 import { Message, MessageSchema } from '../schemas/message.schema';
 import { DeviceSession, DeviceSessionSchema } from '../schemas/device-session.schema';
 import { OtpCode, OtpCodeSchema } from '../schemas/otp-code.schema';
@@ -38,6 +40,7 @@ import { GroupMessage, GroupMessageSchema } from '../groups/group-message.schema
       { name: PhoneRequest.name, schema: PhoneRequestSchema },
       { name: Offer.name, schema: OfferSchema },
       { name: Chat.name, schema: ChatSchema },
+      { name: ChatRead.name, schema: ChatReadSchema },
       { name: Message.name, schema: MessageSchema },
       { name: DeviceSession.name, schema: DeviceSessionSchema },
       { name: OtpCode.name, schema: OtpCodeSchema },
@@ -55,7 +58,7 @@ import { GroupMessage, GroupMessageSchema } from '../groups/group-message.schema
       { name: GroupMessage.name, schema: GroupMessageSchema },
     ]),
   ],
-  providers: [EnsureMobileHashes, SeedService, DemoSeedService, DemoSeedOnce, EnsureSuperAdmin],
-  exports: [SeedService, DemoSeedService, DemoSeedOnce, EnsureSuperAdmin, EnsureMobileHashes],
+  providers: [EnsureMobileHashes, SeedService, DemoSeedService, DemoMarketService, DemoSeedOnce, EnsureSuperAdmin],
+  exports: [SeedService, DemoSeedService, DemoMarketService, DemoSeedOnce, EnsureSuperAdmin, EnsureMobileHashes],
 })
 export class SeedModule {}

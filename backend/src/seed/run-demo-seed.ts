@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 
 import { AppModule } from '../app.module';
+import { DemoMarketService } from './demo/demo-market.service';
 import { DemoSeedService } from './demo/demo-seed.service';
 
 /**
@@ -13,6 +14,7 @@ async function main() {
   });
   const seed = app.get(DemoSeedService);
   const summary = await seed.run();
+  await app.get(DemoMarketService).run();
 
   console.log('\nDemo data ready.\n');
   console.log('Rows:');

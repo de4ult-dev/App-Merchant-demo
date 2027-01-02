@@ -1,4 +1,5 @@
 import { signIn, signInAsSuperAdmin, startServer, TestServer } from './helpers';
+import { DemoMarketService } from '../src/seed/demo/demo-market.service';
 import { DemoSeedService, DemoSeedSummary } from '../src/seed/demo/demo-seed.service';
 
 /**
@@ -17,6 +18,7 @@ describe('The rich demo seed (e2e)', () => {
     api = server.api;
     seed = server.app.get(DemoSeedService);
     first = await seed.run();
+    await server.app.get(DemoMarketService).run();
   }, 60000);
 
   afterAll(async () => {
@@ -92,11 +94,10 @@ describe('The rich demo seed (e2e)', () => {
     const chats = await api.get('/api/chats', { token: session.accessToken });
     expect(chats.body.chats.length).toBeGreaterThanOrEqual(1);
 
-    const messages = await api.get(`/api/chats/${chats.body.chats[0].id}/messages`, {
-      token: session.accessToken,
-    });
-    expect(messages.status).toBe(200);
-    const attachments = messages.body.messages.flatMap((message: any) => message.attachments);
+    const deals = chats.body.chats.filter((chat: any) => chat.request);
+    const threads = await Promise.all(deals.map((deal: any) => api.get(`/api/chats/${deal.id}/messages`, { token: session.accessToken })));
+    expect(threads.every((thread) => thread.status === 200)).toBe(true);
+    const attachments = threads.flatMap((thread) => thread.body.messages).flatMap((message: any) => message.attachments);
     const kinds = attachments.map((attachment: any) => attachment.kind);
     expect(kinds).toContain('image');
     expect(kinds).toContain('audio');
@@ -130,6 +131,39 @@ describe('The rich demo seed (e2e)', () => {
     expect(support.body.messages.length).toBeGreaterThanOrEqual(3);
     expect(support.body.messages.some((message: any) => message.from === 'support')).toBe(true);
   });
+
+  it('adds a busy market once, over what is already there', async () => {
+    const session = await signIn(api, '+201500000021');
+    const read = async () => {
+      const [posts, room, chats, phones] = await Promise.all([
+        api.get('/api/market/posts?status=open&limit=50', { token: session.accessToken }),
+        api.get('/api/groups/merchant/messages?limit=50', { token: session.accessToken }),
+        api.get('/api/chats', { token: session.accessToken }),
+        api.get('/api/phone-models?limit=50', { token: session.accessToken }),
+      ]);
+      return { posts: posts.body.posts, room: room.body.messages, chats: chats.body.chats, phones: phones.body.total };
+    };
+    const before = await read();
+    expect(before.posts.length).toBeGreaterThanOrEqual(40);
+    expect(before.posts.some((post: any) => post.price === null)).toBe(true);
+    expect(before.posts.every((post: any) => new Date(post.createdAt).getTime() <= Date.now())).toBe(true);
+    expect(before.room.length).toBeGreaterThanOrEqual(40);
+    expect(before.room.some((message: any) => message.replyTo)).toBe(true);
+    expect(before.chats.length).toBeGreaterThanOrEqual(7);
+    expect(before.chats.some((chat: any) => chat.unreadCount === 1)).toBe(true);
+    expect(before.chats.some((chat: any) => chat.unreadCount === 0)).toBe(true);
+    expect(before.phones).toBeGreaterThanOrEqual(45);
+
+    const hamza = await api.get(`/api/phone-models?q=${encodeURIComponent('أيفون 17')}`, { token: session.accessToken });
+    expect(hamza.body.total).toBe(3);
+
+    await server.app.get(DemoMarketService).run();
+    const after = await read();
+    expect(after.posts.map((post: any) => [post.id, post.createdAt])).toEqual(before.posts.map((post: any) => [post.id, post.createdAt]));
+    expect(after.room.length).toBe(before.room.length);
+    expect(after.chats.length).toBe(before.chats.length);
+    expect(after.phones).toBe(before.phones);
+  }, 60000);
 
   it('gives the buyer their requests and the offers on them', async () => {
     const session = await signIn(api, '+201500000041');

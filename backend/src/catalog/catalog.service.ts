@@ -12,6 +12,8 @@ import {
 } from './dto/phone-model.dto';
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** "أيفون" finds "ايفون": the alef is typed both ways. */
+const anyAlef = (pattern: string): string => pattern.replace(/[اأإآ]/g, '[اأإآ]');
 
 function serialize(model: any) {
   return {
@@ -115,7 +117,7 @@ export class CatalogService {
 
     if (query.brand) filter.brand = new RegExp(`^${escapeRegex(query.brand)}$`, 'i');
     if (query.q) {
-      const term = new RegExp(escapeRegex(query.q.trim()), 'i');
+      const term = new RegExp(anyAlef(escapeRegex(query.q.trim())), 'i');
       filter.$or = [{ brand: term }, { modelName: term }, { aliases: term }];
     }
 

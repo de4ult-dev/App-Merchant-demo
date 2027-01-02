@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { createHash } from 'crypto';
 import { Model, Types } from 'mongoose';
-import sharp from 'sharp';
 
 import { User, UserDocument } from '../../schemas/user.schema';
 import { MerchantProfile, MerchantProfileDocument } from '../../schemas/merchant-profile.schema';
@@ -25,6 +24,7 @@ import { GroupMessage, GroupMessageDocument } from '../../groups/group-message.s
 import { MERCHANT_GROUP } from '../../groups/groups.service';
 import { STORAGE_SERVICE, StorageService } from '../../storage/storage.interface';
 import { toWebp } from '../../storage/image';
+import { phonesPicture } from './demo-art';
 import { EnsureSuperAdmin } from '../ensure-super-admin';
 import {
   DEMO_ADMINS,
@@ -39,7 +39,7 @@ const HOUR = 60 * 60 * 1000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
 
 /** A stable id per demo row, so running the seed twice lands on the same documents. */
-function idFor(key: string): Types.ObjectId {
+export function idFor(key: string): Types.ObjectId {
   return new Types.ObjectId(createHash('md5').update(`souq-demo:${key}`).digest('hex').slice(0, 24));
 }
 
@@ -68,14 +68,9 @@ function voiceNoteWav(seconds = 2, frequency = 220): Buffer {
   return buffer;
 }
 
-/** A plain coloured picture, standing in for a photo a merchant took. */
-async function picture(rgb: [number, number, number], width = 900, height = 1200): Promise<Buffer> {
-  return sharp({
-    create: { width, height, channels: 3, background: { r: rgb[0], g: rgb[1], b: rgb[2] } },
-  })
-    .png()
-    .toBuffer();
-}
+/** A drawn phone, standing in for a photo a merchant took. */
+const picture = (rgb: [number, number, number], width = 900, height = 1200): Promise<Buffer> =>
+  phonesPicture(`rgb(${rgb.join(',')})`, width, height);
 
 interface SeedRequest {
   key: string;
@@ -326,8 +321,8 @@ export interface DemoSeedSummary {
  * account), so running it twice refreshes the demo instead of doubling it.
  */
 /** Demo price shape: each storage step adds 14%, each colour 150 EGP. */
-const STORAGE_STEP = 0.14;
-const COLOUR_STEP = 150;
+export const STORAGE_STEP = 0.14;
+export const COLOUR_STEP = 150;
 
 @Injectable()
 export class DemoSeedService {
