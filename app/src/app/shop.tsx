@@ -18,7 +18,7 @@ import { AppBar, Screen } from "../ui/kit";
 import { ListRow, Sheet } from "../ui/Sheet";
 import { Txt } from "../ui/Txt";
 import { v2 } from "../theme/v2";
-import { Group, Line, NavyHeader, Note } from "../ui/layout";
+import { Group, Line, ScreenHeader, Note, useBottomSpace } from "../ui/layout";
 
 /** "•••• 3456": only the last four digits of the registry number are shown. */
 const masked = (v: string | null | undefined) => (v ? ltr(`•••• ${v.slice(-4)}`) : "—");
@@ -35,6 +35,7 @@ function maskedMobile(m: string | null | undefined) {
  * when a reviewed field changes. The logo can be changed here directly.
  */
 export default function Shop() {
+  const bottom = useBottomSpace();
   const { t } = useTranslation();
   const lang = useLang();
   const mine = useAuth((s) => s.merchant);
@@ -68,40 +69,39 @@ export default function Shop() {
 
   return (
     <Screen top={false}>
-      {/*: the shop's face sits on the same navy band as the account tab it opens from. */}
-      <NavyHeader back title={t("shopInfo.title")} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        <View style={{ alignItems: "center", gap: 6, paddingTop: 4, paddingBottom: 24, backgroundColor: v2.color.primary, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 }}>
+      <ScreenHeader back title={t("shopInfo.title")} />
+      <ScrollView contentContainerStyle={{ paddingBottom: bottom }}>
+        <View style={{ alignItems: "center", gap: 6, paddingTop: 4, paddingBottom: 20 }}>
           <Pressable onPress={changeLogo} accessibilityLabel={t("shopInfo.logo")} style={{ width: 96, height: 96 }}>
-            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: v2.color.primaryTile, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: v2.color.sunken, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
               {m.files.logo ? (
                 <Image source={fileSource(m.files.logo)} style={{ width: 96, height: 96 }} contentFit="cover" />
               ) : (
-                <Txt v="hero" style={{ color: "#ffffff" }}>{m.displayName.slice(0, 1).toUpperCase()}</Txt>
+                <Txt v="hero" style={{ color: v2.color.accent }}>{m.displayName.slice(0, 1).toUpperCase()}</Txt>
               )}
-              {busy ? <View style={{ position: "absolute", inset: 0, backgroundColor: "rgba(255,255,255,0.6)", alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} /></View> : null}
+              {busy ? <View style={{ position: "absolute", inset: 0, backgroundColor: "rgba(0,0,0,0.62)", alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} /></View> : null}
             </View>
-            <View style={{ position: "absolute", bottom: 0, end: 0, width: 32, height: 32, borderRadius: 16, backgroundColor: v2.color.accent, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: v2.color.primary }}>
+            <View style={{ position: "absolute", bottom: 0, end: 0, width: 32, height: 32, borderRadius: 16, backgroundColor: v2.color.accent, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: v2.color.page }}>
               <Icon name="camera" size={16} tint={v2.color.onAccent} />
             </View>
           </Pressable>
           <Line gap={6}>
-            <Txt v="title" weight={700} style={{ color: "#ffffff" }}>{m.displayName}</Txt>
-            {approved ? <Icon name="verified" size={20} tint={v2.color.badgeInk} /> : null}
+            <Txt v="title" weight={700}>{m.displayName}</Txt>
+            {approved ? <Icon name="verified" size={20} tint={v2.color.down} /> : null}
           </Line>
           {approved ? (
-            <Line gap={4} style={{ backgroundColor: "rgba(255,255,255,0.10)", borderRadius: v2.radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
-              <Icon name="check" size={14} tint={v2.color.badgeInk} />
-              <Txt v="caption" weight={600} style={{ color: v2.color.badgeInk }}>
+            <Line gap={4} style={{ backgroundColor: v2.color.downSoft, borderRadius: v2.radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
+              <Icon name="check" size={14} tint={v2.color.down} />
+              <Txt v="caption" weight={600} style={{ color: v2.color.down }}>
                 {docIsId ? t("account.verifiedId") : t("account.verifiedRegistry")}
               </Txt>
             </Line>
           ) : (
             <View style={{ backgroundColor: v2.color.accentSoft, borderRadius: v2.radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
-              <Txt v="caption" weight={600} style={{ color: "#8a5a00" }}>{t(`status.${m.status}`)}</Txt>
+              <Txt v="caption" weight={600} style={{ color: v2.color.accent }}>{t(`status.${m.status}`)}</Txt>
             </View>
           )}
-          {since ? <Txt v="caption" style={{ color: "#c9d3e1" }}>{t("shopInfo.since", { d: since })}</Txt> : null}
+          {since ? <Txt v="caption" style={{ color: v2.color.muted }}>{t("shopInfo.since", { d: since })}</Txt> : null}
         </View>
 
         <Group title={t("shopInfo.public")}>
@@ -139,7 +139,7 @@ function ReviewTag() {
   const { t } = useTranslation();
   return (
     <View style={{ alignSelf: "flex-start", backgroundColor: v2.color.accentSoft, borderRadius: 6, paddingHorizontal: 6 }}>
-      <Txt v="caption" weight={600} style={{ color: "#8a5a00" }}>{t("shopInfo.needsReview")}</Txt>
+      <Txt v="caption" weight={600} style={{ color: v2.color.accent }}>{t("shopInfo.needsReview")}</Txt>
     </View>
   );
 }

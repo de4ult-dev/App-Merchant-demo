@@ -3,49 +3,52 @@ import { AndroidImportance } from "expo-notifications";
 import { Platform } from "react-native";
 
 /**
- * Two sounds, two channels.
+ * Two channels, two sounds: the app's own chime for what matters to the merchant (a new offer, a
+ * phone he follows, an answer to him) and the phone's usual sound for the rest.
  *
- * Android keeps a channel's sound for ever once the channel exists: changing the sound in code
- * does nothing to a channel the phone has already created. The only way to change it is a new
- * channel id, which is why each id carries a version - bump the version when a sound changes and
- * the phone creates the channel again with the new sound. The old channel stays behind in the
- * phone's settings until the user deletes it.
+ * Android never changes the sound of a channel it already has. A new sound needs a new id, so
+ * bump the version, add the old ids to RETIRED, and change backend push.service.ts with it.
  */
-const CHANNEL_VERSION = 1;
-export const CHANNEL = {
-  followed: `followed-v${CHANNEL_VERSION}`,
-  other: `other-v${CHANNEL_VERSION}`,
-} as const;
+const CHANNEL = { important: "important-v2", ordinary: "ordinary-v2" } as const;
+const RETIRED = ["followed-v1", "other-v1", "default"];
+const IMPORTANT_SOUND = "important.wav";
 
-export const SOUND = {
-  followed: "followed.wav",
-  other: "other.wav",
-} as const;
+/** True once the server pushes to this phone, so a closed or hidden app need not raise anything. */
+let pushed = false;
+export const isPushed = () => pushed;
+export const setPushed = (value: boolean) => { pushed = value; };
 
-let ready = false;
+let ready: Promise<void> | null = null;
 
-/** Create the two channels once per launch. Android 8+ needs the sound on the channel, not on the
- *  notification, for it to play at all. */
-export async function ensureChannels(): Promise<void> {
-  if (ready || Platform.OS !== "android") return;
-  ready = true;
-  await Notifications.setNotificationChannelAsync(CHANNEL.followed, {
-    name: "متابَعاتك",
-    description: "أسعار الموديلات والماركات اللي بتتابعها، والطلبات بتاعتك، والمحادثات المثبتة.",
+/** Android plays the channel's sound, not the notification's, so the channels must come first. */
+export function ensureChannels(): Promise<void> {
+  if (Platform.OS !== "android") return Promise.resolve();
+  ready ??= createChannels().catch(() => { ready = null; });
+  return ready;
+}
+
+async function createChannels() {
+  await Notifications.setNotificationChannelAsync(CHANNEL.important, {
+    name: "العروض والمهم",
+    description: "العروض الجديدة، والموديلات اللي بتتابعها، والردود عليك في البورصة.",
     importance: AndroidImportance.HIGH,
-    sound: SOUND.followed,
-  }).catch(() => undefined);
-  await Notifications.setNotificationChannelAsync(CHANNEL.other, {
+    sound: IMPORTANT_SOUND,
+    vibrationPattern: [0, 180, 90, 180],
+  });
+  // No sound named: the phone's own default.
+  await Notifications.setNotificationChannelAsync(CHANNEL.ordinary, {
     name: "إشعارات تانية",
-    description: "كل الإشعارات اللي مش من حاجة بتتابعها.",
-    importance: AndroidImportance.DEFAULT,
-    sound: SOUND.other,
-  }).catch(() => undefined);
+    description: "الرسايل والأخبار وباقي الإشعارات.",
+    importance: AndroidImportance.HIGH,
+  });
+  await Promise.all(RETIRED.map((id) => Notifications.deleteNotificationChannelAsync(id).catch(() => undefined)));
 }
 
 /** Whether the phone will show what we send, asking once if it has never been asked. */
 export async function ensurePermission(): Promise<boolean> {
   if (Platform.OS === "web") return false;
+  // Android 13 only asks once a channel exists.
+  await ensureChannels();
   const current = await Notifications.getPermissionsAsync().catch(() => null);
   if (current?.granted) return true;
   const asked = await Notifications.requestPermissionsAsync().catch(() => null);
@@ -53,25 +56,21 @@ export async function ensurePermission(): Promise<boolean> {
 }
 
 /**
- * Put a notification in the shade from inside the app.
- *
- * This is a local notification: it needs no push service, and it works in a development build
- * while the app is running. Nothing here can fire when the app is killed - only a push can.
+ * Puts a notification in the shade from inside the app. It needs no push service and works while
+ * the app is running; only a push can reach a phone whose app is closed.
  */
-export async function raiseLocal(input: { title: string; body?: string; followed: boolean; data?: Record<string, unknown> }) {
+export async function raiseLocal(input: { id?: string | null; title: string; body?: string; important: boolean; data?: Record<string, unknown> }) {
   if (Platform.OS === "web") return;
   await ensureChannels();
-  const channelId = input.followed ? CHANNEL.followed : CHANNEL.other;
   await Notifications.scheduleNotificationAsync({
+    // The push carries the same id, so if both arrive one replaces the other.
+    ...(input.id ? { identifier: input.id } : {}),
     content: {
       title: input.title,
       body: input.body ?? "",
       data: input.data ?? {},
-      sound: input.followed ? SOUND.followed : SOUND.other,
+      sound: input.important ? IMPORTANT_SOUND : "default",
     },
-    trigger: Platform.OS === "android" ? { channelId } : null,
-  }).catch((error) => {
-    // Silence here is what hid this whole path: say it out loud in development.
-    if (__DEV__) console.warn("[notifications] could not raise", error);
-  });
+    trigger: Platform.OS === "android" ? { channelId: input.important ? CHANNEL.important : CHANNEL.ordinary } : null,
+  }).catch((error) => console.warn("[notifications] could not raise", error));
 }

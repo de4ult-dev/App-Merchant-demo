@@ -40,18 +40,18 @@ export default function Review() {
 
   return (
     <Screen top={false} bg="surface-page">
-      {/*: the state of the application is the header itself, in the room's navy. */}
-      <View style={{ backgroundColor: v2.color.primary, paddingTop: insets.top + 28, paddingBottom: 22, paddingHorizontal: 20, gap: 10 }}>
-        <View style={{ width: 56, height: 56, borderRadius: 16, backgroundColor: blocked ? v2.color.dangerSoft : v2.color.primaryTile, alignItems: "center", justifyContent: "center" }}>
+      {/*: the state of the application is the header itself. */}
+      <View style={{ paddingTop: insets.top + 28, paddingBottom: 22, paddingHorizontal: 20, gap: 10 }}>
+        <View style={{ width: 56, height: 56, borderRadius: 16, backgroundColor: blocked ? v2.color.dangerSoft : v2.color.sunken, alignItems: "center", justifyContent: "center" }}>
           <Icon name={blocked ? "info" : "clock"} size={28} tint={blocked ? v2.color.danger : v2.color.accent} />
         </View>
-        <Txt v="title-lg" weight={700} style={{ color: "#ffffff", fontSize: 24, lineHeight: 34 }}>
+        <Txt v="title-lg" weight={700} style={{ fontSize: 24, lineHeight: 34 }}>
           {m.status === "rejected" ? t("review.rejected") : m.status === "suspended" ? t("review.suspended") : t("review.title")}
         </Txt>
         {blocked ? (
-          m.statusReason ? <Txt v="body-sm" style={{ color: "#c9d3e1" }}>{t("review.reason")}: {m.statusReason}</Txt> : null
+          m.statusReason ? <Txt v="body-sm" style={{ color: v2.color.muted }}>{t("review.reason")}: {m.statusReason}</Txt> : null
         ) : (
-          <Txt v="body-sm" style={{ color: "#c9d3e1" }}>{t("review.sub")}</Txt>
+          <Txt v="body-sm" style={{ color: v2.color.muted }}>{t("review.sub")}</Txt>
         )}
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={check} />}>
@@ -62,11 +62,11 @@ export default function Review() {
               const now = s === "in_progress";
               return (
                 <Line key={i} gap={12} style={{ paddingHorizontal: 16, paddingVertical: 13, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: v2.color.border }}>
-                  <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: done ? 0 : 2, borderColor: now ? v2.color.accent : v2.color.border, backgroundColor: done ? v2.color.followInk : v2.color.card, alignItems: "center", justifyContent: "center" }}>
-                    {done ? <Icon name="check" size={15} tint="#ffffff" strokeWidth={3} /> : now ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.accent }} /> : null}
+                  <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: done ? 0 : 2, borderColor: now ? v2.color.accent : v2.color.border, backgroundColor: done ? v2.color.down : v2.color.card, alignItems: "center", justifyContent: "center" }}>
+                    {done ? <Icon name="check" size={15} tint={v2.color.page} strokeWidth={3} /> : now ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: v2.color.accent }} /> : null}
                   </View>
                   <Txt v="label" weight={now ? 600 : 500} style={{ flex: 1, color: s === "pending" ? v2.color.muted : v2.color.ink }}>{label}</Txt>
-                  {now ? <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: v2.color.accentSoft }}><Txt v="caption" weight={600} style={{ color: "#8a5a00" }}>{t("review.nowStep")}</Txt></View> : null}
+                  {now ? <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: v2.color.accentSoft }}><Txt v="caption" weight={600} style={{ color: v2.color.accent }}>{t("review.nowStep")}</Txt></View> : null}
                 </Line>
               );
             })}

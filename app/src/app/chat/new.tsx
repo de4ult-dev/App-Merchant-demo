@@ -5,11 +5,14 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../api/client";
 import { contacts } from "../../api/endpoints";
+import { Avatar } from "../../features/chat/Avatar";
+import { ChatHeader } from "../../features/chat/ChatHeader";
 import { Composer } from "../../features/chat/ui";
+import { ThreadPage } from "../../features/chat/ThreadPage";
 import { replace } from "../../lib/nav";
 import { emitAck, newClientId } from "../../realtime/socket";
-import { colors } from "../../theme";
-import { AppBar, Screen } from "../../ui/kit";
+import { dark } from "../../theme/dark";
+import { shadow } from "../../theme";
 import { Txt } from "../../ui/Txt";
 
 /**
@@ -42,18 +45,14 @@ export default function NewChatScreen() {
   }
 
   return (
-    <Screen bg="surface-page">
-      <AppBar title={name || t("contacts.newTitle")} />
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
-        {error ? (
-          <Txt v="caption" color="danger" align="center">{error}</Txt>
-        ) : (
-          <Txt v="caption" color="ink-muted" align="center">{t("chat.hidden")}</Txt>
-        )}
+    <ThreadPage>
+      <ChatHeader avatar={<Avatar id={userId} name={name} />} title={name || t("contacts.newTitle")} subtitle={t("chat.merchantRole")} />
+      <View style={{ flex: 1, alignItems: "center", padding: 16 }}>
+        <View style={{ backgroundColor: dark.notice, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6, ...shadow.card }}>
+          <Txt v="caption" align="center" style={{ color: dark.muted }}>{t("chat.hidden")}</Txt>
+        </View>
       </View>
-      <View style={{ backgroundColor: colors.surface }}>
-        <Composer placeholder={t("chat.ph")} onSend={(text) => void send(text)} busy={busy} error={error} />
-      </View>
-    </Screen>
+      <Composer placeholder={t("chat.ph")} onSend={(text) => void send(text)} busy={busy} error={error} />
+    </ThreadPage>
   );
 }

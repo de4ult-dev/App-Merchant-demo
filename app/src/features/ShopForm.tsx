@@ -16,7 +16,8 @@ import { colors, radius, shadow } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Button, TextField } from "../ui/kit";
 import { v2 } from "../theme/v2";
-import { Line } from "../ui/layout";
+import { useKeyboardLift } from "./chat/ui";
+import { Line, useBottomSpace } from "../ui/layout";
 import { Txt } from "../ui/Txt";
 
 const schema = z.object({
@@ -40,6 +41,8 @@ type Form = z.infer<typeof schema>;
  *   (The backend shows the person's name when there is no shop name.)
  */
 export function ShopForm({ existing, onDone }: { existing?: Merchant; onDone: () => void }) {
+  const bottom = useBottomSpace(16);
+  const lift = useKeyboardLift();
   const { t } = useTranslation();
   const lang = useLang();
   const [docImg, setDocImg] = useState<PickedImage | null>(null);
@@ -113,12 +116,12 @@ export function ShopForm({ existing, onDone }: { existing?: Merchant; onDone: ()
   const req = (k: keyof Form) => (errors[k] ? t("register.required") : undefined);
 
   return (
-    <>
+    <View style={{ flex: 1, paddingBottom: lift }}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
         <Txt v="title-lg">{hasShop ? t("register.title") : t("register.titleNoShop")}</Txt>
         <Txt v="body-sm" color="ink-muted" style={{ marginTop: -8 }}>{t("register.sub")}</Txt>
 
-        {/*: the two ways in as two cards side by side, the chosen one outlined in navy. */}
+        {/*: the two ways in as two cards side by side, the chosen one outlined in green. */}
         <Line gap={10}>
           {([["shop", "store", t("register.hasShop")], ["noshop", "user", t("register.noShop")]] as const).map(([key, icon, label]) => {
             const on = (key === "shop") === hasShop;
@@ -183,13 +186,13 @@ export function ShopForm({ existing, onDone }: { existing?: Merchant; onDone: ()
         {error ? <Txt v="body-sm" color="danger">{error}</Txt> : null}
       </ScrollView>
 
-      <View style={{ backgroundColor: colors.surface, padding: 16, borderTopWidth: 1, borderTopColor: colors.border, ...shadow.sheet }}>
+      <View style={{ backgroundColor: colors.surface, padding: 16, paddingBottom: bottom, borderTopWidth: 1, borderTopColor: colors.border, ...shadow.sheet }}>
         <Button label={t("register.send")} onPress={submit} loading={busy} full />
       </View>
 
       <Modal visible={govOpen} transparent animationType="slide" onRequestClose={() => setGovOpen(false)}>
         <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={() => setGovOpen(false)} />
-        <View style={{ maxHeight: "60%", backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingVertical: 8, direction: lang === "ar" ? "rtl" : "ltr" }}>
+        <View style={{ maxHeight: "60%", backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingTop: 8, paddingBottom: bottom, direction: lang === "ar" ? "rtl" : "ltr" }}>
           <ScrollView>
             {GOVERNORATES.map((g) => (
               <Pressable key={g.ar} onPress={() => { setValue("governorate", g.ar, { shouldValidate: true }); setGovOpen(false); }} style={{ paddingHorizontal: 20, height: 48, justifyContent: "center", borderBottomWidth: 1, borderBottomColor: colors.border }}>
@@ -199,7 +202,7 @@ export function ShopForm({ existing, onDone }: { existing?: Merchant; onDone: ()
           </ScrollView>
         </View>
       </Modal>
-    </>
+    </View>
   );
 }
 

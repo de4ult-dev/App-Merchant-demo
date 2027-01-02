@@ -15,7 +15,7 @@ import { colors, radius } from "../theme";
 import { fontFamily } from "../theme/type";
 import { Icon } from "../ui/Icon";
 import { Button, Card, PriceRow, Screen, StateView } from "../ui/kit";
-import { LightChip } from "../ui/layout";
+import { Chip, useBottomSpace } from "../ui/layout";
 import { Txt } from "../ui/Txt";
 
 /**
@@ -24,6 +24,7 @@ import { Txt } from "../ui/Txt";
  * /search?pick=follow follows the phone and goes back to /following (25).
  */
 export default function Search() {
+  const bottom = useBottomSpace(16);
   const { t } = useTranslation();
   const rtl = useIsRTL();
   const params = useLocalSearchParams<{ pick?: string; ids?: string }>();
@@ -58,7 +59,7 @@ export default function Search() {
   }
 
   return (
-    <Screen bg="surface">
+    <Screen>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 8 }}>
         <Pressable onPress={() => back()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Icon name="back" />
@@ -82,7 +83,7 @@ export default function Search() {
         </View>
       </View>
 
-      <ScrollView style={{ backgroundColor: colors["surface-page"] }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ backgroundColor: colors["surface-page"] }} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: bottom }} keyboardShouldPersistTaps="handled">
         {!q ? (
           <View style={{ gap: 16 }}>
             {recent.list.length ? (
@@ -105,7 +106,7 @@ export default function Search() {
               <View style={{ gap: 8 }}>
                 <Txt v="caption" weight={600} color="ink-muted">{t("search.brands")}</Txt>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  {brands.data.map((b) => <LightChip key={b} ltr label={b} onPress={() => setText(b)} />)}
+                  {brands.data.map((b) => <Chip key={b} ltr label={b} onPress={() => setText(b)} />)}
                 </View>
               </View>
             ) : null}

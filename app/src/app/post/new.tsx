@@ -77,7 +77,7 @@ export default function NewPost() {
     setColour(e.colour);
     setCondition(e.condition ?? "new");
     setQty(e.quantity);
-    setPrice(money(e.price));
+    setPrice(e.price ? money(e.price) : "");
     setNotes(e.notes ?? "");
   }
 
@@ -87,11 +87,12 @@ export default function NewPost() {
     enabled: !model && !e && search.trim().length > 0,
   });
   const today = useQuery({ queryKey: ["prices", "model", model?.id], queryFn: () => prices.forModel(model!.id), enabled: !!model });
-  const todayPrice = today.data?.lowestSellingPrice ?? null;
+  const todayPrice = (e ? e.todayPrice : today.data?.lowestSellingPrice) ?? null;
 
   const save = useMutation({
     mutationFn: async () => {
-      const p = Number(price.replace(/[^\d]/g, ""));
+      // Left empty, the price is to be agreed.
+      const p = Number(price.replace(/[^\d]/g, "")) || null;
       if (e) {
         return market.update(e.id, { price: p, quantity: qty, condition, colour: colour ?? undefined, notes: notes || undefined });
       }
@@ -110,11 +111,8 @@ export default function NewPost() {
     onError: (err) => setError(err instanceof ApiError && err.status === 0 ? t("common.network") : (err as Error).message),
   });
 
-  const priceNum = Number(price.replace(/[^\d]/g, ""));
-  const priceOk = priceNum > 0;
-  const valid = (e || model) && priceOk;
+  const valid = !!(e || model);
   const storages = model ? model.specs.storageOptionsGb.map((s) => (model.specs.ramGb ? `${model.specs.ramGb}/${s}` : `${s}GB`)) : [];
-  const saving = todayPrice !== null && priceOk && priceNum < todayPrice ? todayPrice - priceNum : 0;
 
   const label = (s: string) => <Txt v="label" weight={600} style={{ color: v2.color.muted, fontSize: 13 }}>{s}</Txt>;
 
@@ -135,7 +133,7 @@ export default function NewPost() {
   );
 
   return (
-    <View style={{ flex: 1, justifyContent: "flex-end", paddingBottom: lift, backgroundColor: "rgba(15,27,45,0.35)" }}>
+    <View style={{ flex: 1, justifyContent: "flex-end", paddingBottom: lift, backgroundColor: "rgba(0,0,0,0.62)" }}>
       <Pressable onPress={back} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 120 }} accessibilityLabel={t("common.cancel")} />
       <View style={{ backgroundColor: v2.color.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: cap, overflow: "hidden" }}>
         {/* The head keeps its own surface: the body scrolls under it and nothing shows through. */}
@@ -213,12 +211,6 @@ export default function NewPost() {
                       <Icon key="c" name="chevron-down" size={18} tint={v2.color.muted} />,
                     ])}
               </Pressable>
-              {todayPrice !== null ? (
-                <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 5, justifyContent: rtl ? "flex-end" : "flex-start" }}>
-                  <Icon name="tag" size={13} tint={v2.color.muted} />
-                  <Txt v="caption" style={{ color: v2.color.muted, fontSize: 12.5 }}>{t("newPost.todayHint", { p: money(todayPrice) })}</Txt>
-                </View>
-              ) : null}
               {picking && !model && !e ? (
                 <View style={{ gap: 8, marginTop: 4 }}>
                   <TextField label="" value={search} onChangeText={setSearch} placeholder={t("search.ph")} autoFocus onFocus={() => reveal("model")} />
@@ -296,7 +288,7 @@ export default function NewPost() {
                     }}
                     onFocus={() => reveal("price")}
                     keyboardType="number-pad"
-                    placeholder="0"
+                    placeholder={t("common.optional")}
                     placeholderTextColor={v2.color.subtle}
                     style={[{ flex: 1, height: 48, paddingHorizontal: 2, fontFamily: fontFamily[700], fontSize: 18, color: v2.color.ink, textAlign: "left", writingDirection: "ltr" }, Platform.OS === "web" && ({ outlineStyle: "none" } as object)]}
                   />
@@ -304,12 +296,9 @@ export default function NewPost() {
               </View>
             </View>
 
-            {saving ? (
-              <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 5, justifyContent: rtl ? "flex-end" : "flex-start" }}>
-                <Txt v="caption" weight={600} style={{ color: v2.color.downInk, fontSize: 12.5 }}>{t("newPost.below", { d: money(saving) })}</Txt>
-                <Icon name="arrow-down" size={14} tint={v2.color.downInk} />
-              </View>
-            ) : null}
+            <Txt v="caption" style={{ color: v2.color.muted, fontSize: 12.5, marginTop: -6, textAlign: rtl ? "right" : "left" }}>
+              {[t("newPost.priceHint"), todayPrice !== null ? t("newPost.todayHint", { p: money(todayPrice) }) : null].filter(Boolean).join(" · ")}
+            </Txt>
 
             <View onLayout={(ev) => { yOf.current.notes = ev.nativeEvent.layout.y; }}>
               <TextField label={t("newPost.notes")} hint={t("common.optional")} value={notes} onChangeText={setNotes} placeholder={t("newPost.notesPh")} onFocus={() => reveal("notes")} />

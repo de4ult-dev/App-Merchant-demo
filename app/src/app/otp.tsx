@@ -65,7 +65,7 @@ export default function Otp() {
   }
 
   return (
-    <Screen bg="surface">
+    <Screen>
       <AppBar onBack={() => replace("/login")} />
       <View style={{ flex: 1, padding: 24, gap: 20 }}>
         <View style={{ gap: 8 }}>
@@ -82,7 +82,7 @@ export default function Otp() {
           {Array.from({ length: LENGTH }).map((_, i) => {
             const active = i === code.length;
             return (
-              <View key={i} style={{ width: 46, height: 58, borderRadius: 12, borderWidth: active || error ? 2 : 1, borderColor: error ? v2.color.danger : active ? v2.color.primary : v2.color.border, alignItems: "center", justifyContent: "center", backgroundColor: code[i] ? v2.color.primarySoft : v2.color.card }}>
+              <View key={i} style={{ flex: 1, maxWidth: 46, height: 58, borderRadius: 12, borderWidth: active || error ? 2 : 1, borderColor: error ? v2.color.danger : active ? v2.color.primary : v2.color.border, alignItems: "center", justifyContent: "center", backgroundColor: code[i] ? v2.color.primarySoft : v2.color.card }}>
                 <Txt v="price" ltr align="center">{code[i] ?? ""}</Txt>
               </View>
             );

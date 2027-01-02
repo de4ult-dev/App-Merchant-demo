@@ -1,5 +1,5 @@
 import { ReactNode, useState } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import { Modal, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
@@ -9,6 +9,7 @@ import { colors, radius } from "../theme";
 import { ChevronForward, Icon, IconName } from "./Icon";
 import { Txt } from "./Txt";
 import { Toggle } from "./layout";
+import { Press } from "./Press";
 
 type C = keyof typeof colors;
 
@@ -22,7 +23,7 @@ export function Sheet({ open, onClose, title, sub, children }: { open: boolean; 
       {/* The sheet is pinned to the bottom of the screen and capped by the space it has, so a
           long sheet scrolls inside itself instead of running off the bottom edge. */}
       <View style={{ flex: 1, direction: lang === "ar" ? "rtl" : "ltr", justifyContent: "flex-end" }}>
-        <Pressable onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(15, 23, 42, 0.45)" }} accessibilityLabel="close" />
+        <Press onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.62)" }} accessibilityLabel="close" />
         <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: insets.bottom + 12, maxHeight: "85%" }}>
           <View style={{ alignItems: "center", paddingTop: 8 }}>
             <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors["border-strong"] }} />
@@ -65,8 +66,8 @@ export function SheetOption({ label, sub, selected, danger, icon, onPress }: { l
   );
   const leading = icon ? <View style={{ width: 20, flexShrink: 0 }}><Icon name={icon} size={20} color={danger ? "danger" : "ink-muted"} /></View> : null;
   return (
-    <Pressable onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} accessibilityRole="button" accessibilityState={{ selected }} style={{ marginHorizontal: 16, marginBottom: 8 }}>
-      <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: pressed ? colors["surface-sunken"] : colors.surface, overflow: "hidden" }}>
+    <Press onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} accessibilityRole="button" accessibilityState={{ selected }} style={{ marginHorizontal: 16, marginBottom: 8 }}>
+      <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: selected ? colors.primary : "transparent", backgroundColor: selected ? colors["primary-soft"] : colors["surface-sunken"], opacity: pressed ? 0.75 : 1, overflow: "hidden" }}>
         {/* Geometry on a plain View with its own direction, every block sized: nothing is left to
             an inherited direction or to a child's intrinsic width. */}
         <View
@@ -86,7 +87,7 @@ export function SheetOption({ label, sub, selected, danger, icon, onPress }: { l
           {rtl ? <>{radio ?? leading}{label_}{radio ? leading : null}</> : <>{leading}{label_}{radio}</>}
         </View>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -108,7 +109,7 @@ export function ListRow({
 }) {
   const rtl = useSettings((s) => s.lang) === "ar";
   return (
-    <Pressable
+    <Press
       onPress={onPress}
       disabled={!onPress}
       style={({ pressed }) => ({
@@ -144,7 +145,7 @@ export function ListRow({
       {value ? <Txt v="body-sm" color={valueColor} weight={valueColor === "success" ? 600 : 400} style={{ maxWidth: "50%" }} numberOfLines={1}>{value}</Txt> : null}
       {chevron && onPress && !danger ? <ChevronForward /> : null}
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -167,7 +168,7 @@ export function ToggleRow({ label, sub, value, onChange, last, children }: { lab
 function CloseButton({ onPress, label }: { onPress: () => void; label: string }) {
   const [pressed, setPressed] = useState(false);
   return (
-    <Pressable
+    <Press
       onPress={onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
@@ -179,6 +180,6 @@ function CloseButton({ onPress, label }: { onPress: () => void; label: string })
       <View style={{ flex: 1, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? colors["border-strong"] : colors["surface-sunken"] }}>
         <Icon name="x" size={18} color="ink-muted" />
       </View>
-    </Pressable>
+    </Press>
   );
 }

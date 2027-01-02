@@ -16,7 +16,7 @@ import { Button, Card, PhoneThumb, PriceChange, Screen, SectionHeader, StateView
 import { Sheet, SheetOption } from "../ui/Sheet";
 import { Txt } from "../ui/Txt";
 import { v2 } from "../theme/v2";
-import { LightChip } from "../ui/layout";
+import { Chip, useBottomSpace } from "../ui/layout";
 
 type Brand = FollowingData["brands"][number];
 type Pick = { kind: "model"; row: FollowedModel } | { kind: "brand"; row: Brand } | { kind: "add" } | null;
@@ -30,6 +30,7 @@ function levelOf(m: FollowedModel): "off" | "any" | "500" | "1000" {
 
 /** Following: whole brands and single phones, each with its own alert setting. */
 export default function FollowingScreen() {
+  const bottom = useBottomSpace();
   const { t } = useTranslation();
   const lang = useLang();
   const qc = useQueryClient();
@@ -75,7 +76,7 @@ export default function FollowingScreen() {
       {q.isLoading ? <StateView kind="loading" /> : null}
       {q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : null}
       {d ? (
-        <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: bottom }}>
           <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 20, paddingVertical: 12 }}>
             <Icon name="bell" size={18} color="ink-muted" />
             <Txt v="caption" color="ink-muted" style={{ flex: 1 }}>{t("following.note")}</Txt>
@@ -91,7 +92,7 @@ export default function FollowingScreen() {
                 {d.brands.map((b, i) => (
                   <View key={b.brand} style={{ flexDirection: "row", gap: 12, padding: 14, borderBottomWidth: i === d.brands.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
                     <View style={{ width: 56, height: 56, borderRadius: 14, backgroundColor: colors.ink, alignItems: "center", justifyContent: "center" }}>
-                      <Txt v="title" color="on-primary" ltr>{b.brand.slice(0, 2)}</Txt>
+                      <Txt v="title" color="surface-page" ltr>{b.brand.slice(0, 2)}</Txt>
                     </View>
                     <View style={{ flex: 1, gap: 4 }}>
                       <Txt v="label" weight={700}>{t("following.all", { b: b.brand })}</Txt>
@@ -189,7 +190,7 @@ export default function FollowingScreen() {
             <View style={{ paddingHorizontal: 20, paddingTop: 4 }}>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 16 }}>
                 {(brands.data ?? []).map((b) => (
-                  <LightChip key={b} label={b} on={followedBrands.has(b)} onPress={() => (followedBrands.has(b) ? setPick(null) : run(() => following.followBrand(b, { notify: true })))} />
+                  <Chip key={b} label={b} on={followedBrands.has(b)} onPress={() => (followedBrands.has(b) ? setPick(null) : run(() => following.followBrand(b, { notify: true })))} />
                 ))}
               </View>
             </View>
@@ -202,7 +203,7 @@ export default function FollowingScreen() {
 
 function AlertPill({ label, off, onPress }: { label: string; off?: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={6} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: off ? v2.color.border : v2.color.primary, backgroundColor: off ? "#ffffff" : v2.color.primarySoft }}>
+    <Pressable onPress={onPress} hitSlop={6} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: off ? v2.color.border : v2.color.primary, backgroundColor: off ? "transparent" : v2.color.primarySoft }}>
       <Icon name={off ? "bell-off" : "bell"} size={16} color={off ? "ink-muted" : "primary"} />
       <Txt v="caption" weight={600} color={off ? "ink-muted" : "primary"}>{label}</Txt>
       <Icon name="chevron-down" size={14} color={off ? "ink-muted" : "primary"} />

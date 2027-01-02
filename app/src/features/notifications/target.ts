@@ -8,7 +8,8 @@ export function target(n: Pick<AppNotification, "type" | "data">): string | obje
     case "daily_digest": return "/changes";
     case "chat_reply": return n.data.chatId ? { pathname: "/chat/[id]", params: { id: n.data.chatId } } : "/messages";
     case "support_reply": return "/support";
-    case "mention": case "offer_on_request": return "/market";
+    case "market_post": return n.data.postId ? { pathname: "/room", params: { offer: n.data.postId } } : "/room";
+    case "mention": case "group_message": case "offer_on_request": return "/room";
     case "news": return n.data.announcementId ? { pathname: "/news/[id]", params: { id: n.data.announcementId } } : "/news";
     case "account_status": return n.data.status === "approved" ? "/shop" : "/review";
     default: return null;

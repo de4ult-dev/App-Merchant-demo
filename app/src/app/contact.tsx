@@ -10,7 +10,7 @@ import { ChevronForward, Icon, IconName } from "../ui/Icon";
 import { Screen } from "../ui/kit";
 import { ListRow, Sheet } from "../ui/Sheet";
 import { Txt } from "../ui/Txt";
-import { Group, Line, NavyHeader, Row } from "../ui/layout";
+import { Group, Line, ScreenHeader, Row, useBottomSpace } from "../ui/layout";
 
 /** Set EXPO_PUBLIC_SUPPORT_PHONE (e.g. 19XXX or 201XXXXXXXXX) once the client gives the number. */
 const SUPPORT_PHONE = process.env.EXPO_PUBLIC_SUPPORT_PHONE ?? "";
@@ -30,6 +30,7 @@ function isOpenNow() {
 
 /** Contact us: in-app message, call, and common questions. */
 export default function Contact() {
+  const bottom = useBottomSpace();
   const { t } = useTranslation();
   const [openQ, setOpenQ] = useState<number | null>(null);
   const [noNumber, setNoNumber] = useState(false);
@@ -40,14 +41,14 @@ export default function Contact() {
 
   return (
     <Screen top={false} bg="surface-page">
-      {/*: whether someone answers right now is the first thing said, in the navy header. */}
-      <NavyHeader back title={t("contact.title")} sub={t("contact.hours")}>
-        <Line gap={8} style={{ height: 32, paddingHorizontal: 12, borderRadius: v2.radius.pill, backgroundColor: v2.color.primaryTile }}>
-          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: open ? v2.color.badgeInk : v2.color.subtle }} />
-          <Txt v="caption" weight={600} style={{ color: open ? v2.color.badgeInk : "#c9d3e1" }}>{open ? t("contact.available") : t("contact.closedNow")}</Txt>
+      {/*: whether someone answers right now is the first thing said, in the header. */}
+      <ScreenHeader back title={t("contact.title")} sub={t("contact.hours")}>
+        <Line gap={8} style={{ height: 32, paddingHorizontal: 12, borderRadius: v2.radius.pill, backgroundColor: v2.color.sunken }}>
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: open ? v2.color.down : v2.color.subtle }} />
+          <Txt v="caption" weight={600} style={{ color: open ? v2.color.down : v2.color.muted }}>{open ? t("contact.available") : t("contact.closedNow")}</Txt>
         </Line>
-      </NavyHeader>
-      <ScrollView contentContainerStyle={{ paddingTop: 16, gap: 4, paddingBottom: 32 }}>
+      </ScreenHeader>
+      <ScrollView contentContainerStyle={{ paddingTop: 16, gap: 4, paddingBottom: bottom }}>
         <Line gap={12} style={{ paddingHorizontal: 16 }}>
           <Tile primary icon="chat" title={t("contact.message")} sub={t("contact.inApp")} onPress={() => push("/support")} />
           <Tile icon="phone" title={t("contact.call")} sub={SUPPORT_PHONE || t("contact.outsideApp")} onPress={call} />
@@ -57,7 +58,7 @@ export default function Contact() {
           {[1, 2, 3, 4, 5].map((n, i) => {
             const on = openQ === n;
             return (
-              <Pressable key={n} onPress={() => setOpenQ(on ? null : n)} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 8, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: v2.color.border, backgroundColor: on ? "#f7faff" : v2.color.card }}>
+              <Pressable key={n} onPress={() => setOpenQ(on ? null : n)} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 8, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: v2.color.border, backgroundColor: on ? v2.color.sunken : v2.color.card }}>
                 <Line gap={8}>
                   <Txt v="label" weight={on ? 600 : 500} style={{ flex: 1, color: on ? v2.color.primary : v2.color.ink }}>{t(`contact.q${n}`)}</Txt>
                   {on ? <Icon name="chevron-down" size={18} tint={v2.color.primary} /> : <ChevronForward />}
@@ -83,8 +84,8 @@ export default function Contact() {
 }
 
 /**
- * One action card. The in-app message is the primary action (filled navy), the call is tonal
- * (white with a border and the navy icon). The pressed state is tracked in React rather than in
+ * One action card. The in-app message is the primary action (filled green), the call is tonal
+ * (a dark card with a green icon). The pressed state is tracked in React rather than in
  * the Pressable style function, which the phone drops: that is what made these cards collapse
  * and overlap the section heading below them.
  */
@@ -114,8 +115,8 @@ function Tile({ icon, title, sub, onPress, primary }: { icon: IconName; title: s
           ...shadow.card,
         }}
       >
-        <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: primary ? v2.color.primaryTile : v2.color.primarySoft }}>
-          <Icon name={icon} size={24} color={primary ? "on-primary" : "primary"} />
+        <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: primary ? v2.color.sunken : v2.color.primarySoft }}>
+          <Icon name={icon} size={24} color="primary" />
         </View>
         <Txt v="label" weight={700} color={primary ? "on-primary" : "ink"} align="center">{title}</Txt>
         <Txt v="caption" color={primary ? "on-primary" : "ink-muted"} align="center" numberOfLines={1} ltr={/\d/.test(sub)}>{sub}</Txt>

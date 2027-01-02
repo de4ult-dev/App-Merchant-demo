@@ -5,7 +5,8 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0b0d0e",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.souqmobile.merchant",
@@ -57,7 +58,7 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 120,
-          "backgroundColor": "#14325c"
+          "backgroundColor": "#0b0d0e"
         }
       ],
       [
@@ -70,10 +71,9 @@
       [
         "expo-notifications",
         {
-          "color": "#14325c",
+          "color": "#21c063",
           "sounds": [
-            "./assets/sounds/followed.wav",
-            "./assets/sounds/other.wav"
+            "./assets/sounds/important.wav"
           ]
         }
       ],

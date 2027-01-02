@@ -12,10 +12,11 @@ import { Button, Screen } from "../ui/kit";
 import { LangToggle } from "../ui/LangToggle";
 import { AppMark } from "../ui/AppMark";
 import { Txt } from "../ui/Txt";
-import { Note } from "../ui/layout";
+import { Note, useBottomSpace } from "../ui/layout";
 
 /** Login: one screen for sign in and sign up; the backend knows if the number is new. */
 export default function Login() {
+  const bottom = useBottomSpace();
   const { t } = useTranslation();
   const [mobile, setMobile] = useState(useAuth.getState().pendingMobile?.replace(/^\+20/, "0") ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -44,9 +45,9 @@ export default function Login() {
   }
 
   return (
-    <Screen bg="surface">
+    <Screen>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, gap: 24 }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, gap: 24, paddingBottom: bottom }} keyboardShouldPersistTaps="handled">
           <LangToggle />
           <View style={{ gap: 8, marginTop: 24 }}>
             <AppMark />

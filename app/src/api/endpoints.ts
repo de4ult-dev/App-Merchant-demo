@@ -19,7 +19,7 @@ export const auth = {
     }),
   me: () => api<Me>("/auth/me"),
   /** Gives the backend this phone's push token, so it can send notifications when the app is closed. */
-  setPushToken: (deviceId: string, pushToken: string) => api(`/auth/devices/${encodeURIComponent(deviceId)}`, { method: "PATCH", body: { pushToken } }),
+  setPushToken: (deviceId: string, pushToken: string) => api<{ push?: boolean }>(`/auth/devices/${encodeURIComponent(deviceId)}`, { method: "PATCH", body: { pushToken } }),
   logout: (refreshToken?: string | null) => api("/auth/logout", { method: "POST", body: { refreshToken } }),
 };
 

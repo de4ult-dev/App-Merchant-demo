@@ -4,7 +4,7 @@ import { chats, group } from "../../api/endpoints";
 import type { ChatsList, GroupInfo } from "../../api/types";
 
 const CHATS_KEY = ["chats"];
-const ROOM_KEY = ["group", "info"];
+export const ROOM_KEY = ["group", "info"];
 const REFRESH_MS = 15_000;
 
 /** Private chats, shared by the chats tab and the tab bar badge. */
@@ -36,6 +36,7 @@ export async function markRoomRead(client: QueryClient) {
   await client.cancelQueries({ queryKey: ROOM_KEY });
   client.setQueryData<GroupInfo>(ROOM_KEY, (cur) => (cur ? { group: { ...cur.group, unreadCount: 0 } } : cur));
   await group.read().catch(() => undefined);
+  void client.invalidateQueries({ queryKey: ["notifications"] });
   await client.invalidateQueries({ queryKey: ROOM_KEY });
 }
 

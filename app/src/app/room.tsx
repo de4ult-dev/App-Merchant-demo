@@ -1,37 +1,58 @@
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { back, push, replace } from "../lib/nav";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { push } from "../lib/nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ActivityIndicator, FlatList, Keyboard, Platform, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { ApiError, apiHost, errorTag } from "../api/client";
-import { group, legal, market, PickedImage, uploads } from "../api/endpoints";
-import { preparePhoto, readBase64 } from "../lib/media";
+import { ApiError } from "../api/client";
+import { group, legal, market, PickedImage } from "../api/endpoints";
+import { preparePhoto } from "../lib/media";
 import type { GroupMessage, MarketPost } from "../api/types";
+import { AttachSheet } from "../features/chat/AttachSheet";
+import { Avatar } from "../features/chat/Avatar";
+import { AVATAR, Bubble, DayDivider } from "../features/chat/Bubble";
+import { ChatHeader, HeaderButton } from "../features/chat/ChatHeader";
+import { Confirm, ConfirmDialog } from "../features/chat/ConfirmDialog";
+import { ImageViewer } from "../features/chat/ImageViewer";
+import { MenuAction, MessageMenu } from "../features/chat/MessageMenu";
 import { PhotoEditor } from "../features/chat/PhotoEditor";
+import { makeQuote, splitQuote } from "../features/chat/quote";
+import { FlashCard } from "../features/chat/FlashCard";
+import { ScrollToEnd, useAwayFromEnd } from "../features/chat/ScrollToEnd";
+import { sendErrorText } from "../features/chat/sendError";
+import { rowKey, ThreadMessage } from "../features/chat/thread";
+import { useJump } from "../features/chat/useJump";
+import { Draft, roomSource, useThread } from "../features/chat/useThread";
+import { ThreadPage } from "../features/chat/ThreadPage";
+import { Composer } from "../features/chat/ui";
 import { markRoomRead, useRoomInfo } from "../features/chats/unread";
-import { Bubble, Composer, DayDivider, makeQuote, useKeyboardLift } from "../features/chat/ui";
 import { ComingSoon } from "../features/ComingSoon";
 import { openPostChat, useShareQueue } from "../features/market/actions";
+import { openBoard, roomPosts } from "../features/market/board";
 import { RoomOfferCard } from "../features/market/PostCard";
-import { AttachSheet } from "../features/room/AttachSheet";
 import { DropIn } from "../features/room/DropIn";
-import { dateDMY, isToday, isYesterday, money } from "../lib/format";
-import { emitAck, newClientId, useRoom, useSocketEvent } from "../realtime/socket";
+import { useLatest } from "../lib/useLatest";
+import { dateDMY, isToday, isYesterday } from "../lib/format";
+import { priceText } from "../features/market/price";
+import { emitAck, useOnline, useRoom, useSocketEvent } from "../realtime/socket";
 import { useAuth } from "../state/auth";
-import { colors, radius, shadow } from "../theme";
-import { v2 } from "../theme/v2";
-import { Icon, IconName } from "../ui/Icon";
-import { AuthImage } from "../ui/AuthImage";
-import { Txt } from "../ui/Txt";
+import { dark } from "../theme/dark";
+import { Icon } from "../ui/Icon";
+import { Chip, Line } from "../ui/layout";
+
+type RoomMessage = GroupMessage & ThreadMessage;
+
+const NO_PAYLOAD = {};
+const KEEP_PLACE = { minIndexForVisible: 0 };
+/** Rows drawn before the screen appears: enough to fill a tall phone. */
+const FIRST_ROWS = 12;
 
 type Item =
-  | { kind: "msg"; at: string; key: string; msg: GroupMessage & { pending?: boolean; clientId?: string } }
-  | { kind: "post"; at: string; key: string; post: MarketPost }
+  | { kind: "msg"; at: string; key: string; msg: RoomMessage; first: boolean }
+  | { kind: "post"; at: string; key: string; post: MarketPost; first: boolean }
   | { kind: "day"; at: string; key: string; label: string };
 
 /**
@@ -48,9 +69,7 @@ export default function MarketRoom() {
 }
 
 function Room() {
-  const { t, i18n } = useTranslation();
-  const rtl = i18n.language === "ar";
-  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const me = useAuth((s) => s.user);
   const myName = useAuth((s) => s.merchant?.merchant.displayName) ?? me?.name ?? "";
   /** Offer to scroll to, when opened from a ticket on the chats tab. */
@@ -60,20 +79,27 @@ function Room() {
   const qc = useQueryClient();
   const info = useRoomInfo();
   const openCount = useQuery({ queryKey: ["market", "open-count"], queryFn: () => market.list({ type: "all", limit: 1 }) });
-  const posts = useQuery({ queryKey: ["market", "room-posts"], queryFn: () => market.list({ type: "all", status: "all", limit: 30 }), refetchInterval: 30_000 });
+  const posts = useQuery({ ...roomPosts, refetchInterval: 30_000 });
   const rules = useQuery({ queryKey: ["legal", "market-rules"], queryFn: legal.marketRules });
 
-  const [messages, setMessages] = useState<(GroupMessage & { pending?: boolean; clientId?: string })[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const thread = useThread<RoomMessage>(roomSource, () => { void markRoomRead(qc); });
+  const { messages, loading, loadOlder, update } = thread;
   const [typing, setTyping] = useState<string | null>(null);
   const [reply, setReply] = useState<{ id?: string; name: string; text: string } | null>(null);
   const [menuFor, setMenuFor] = useState<Item | null>(null);
+  const [ask, setAsk] = useState<Confirm | null>(null);
+  const { away, onScroll } = useAwayFromEnd();
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachment, setAttachment] = useState<PickedImage | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [viewer, setViewer] = useState<string | null>(null);
+  /** Which of the room's photos is open, by position. */
+  const [viewerAt, setViewerAt] = useState<number | null>(null);
+  const gallery = useMemo(
+    () => messages.flatMap((m) => m.attachments.filter((a) => a.kind === "image" && a.url).map((a) => a.url as string)),
+    [messages],
+  );
+  const galleryRef = useLatest(gallery);
+  const openPhoto = useCallback((url: string) => setViewerAt(Math.max(0, galleryRef.current.indexOf(url))), [galleryRef]);
   /** What the room is showing: everything, the offers only, or one kind of offer. */
   const [filter, setFilter] = useState<"all" | "sale" | "wanted">("all");
   // Rows drop in one after another after a chip switch; rows that arrive later just appear.
@@ -97,29 +123,6 @@ function Room() {
     if (rules.data && !rules.data.accepted) push("/rules");
   }, [rules.data]);
 
-  const loadHistory = useCallback(async (before?: string) => {
-    const h = await group.history(before).catch(() => null);
-    if (h) {
-      setMessages((cur) => (before ? [...h.messages, ...cur] : h.messages));
-      setHasMore(h.hasMore);
-    }
-    setLoading(false);
-  }, []);
-  useEffect(() => {
-    let alive = true;
-    group.history().then(
-      (h) => {
-        if (!alive) return;
-        setMessages(h.messages);
-        setHasMore(h.hasMore);
-        setLoading(false);
-      },
-      () => alive && setLoading(false),
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
   // Keyed on the stable refetch functions: `posts` and `openCount` are new objects every
   // render, which made this effect refetch on every render.
   const { refetch: refetchPosts } = posts;
@@ -127,33 +130,23 @@ function Room() {
   useFocusEffect(useCallback(() => { refetchPosts(); refetchOpen(); }, [refetchPosts, refetchOpen]));
 
   // Realtime: join the room, receive messages and typing.
-  useRoom("group:join", "group:leave", {});
+  useRoom("group:join", null, NO_PAYLOAD);
   /** My own message in the room, gone for everyone once I confirm. */
   async function deleteRoomMessage(id: string) {
     const mine = messages.some((m) => m.id === id && m.sender?.id === me?.id);
     try {
       await group.deleteMessage(id);
       // Own message: deleted for everyone. Others': hidden for this user.
-      setMessages((cur) => (mine ? cur.map((m) => (m.id === id ? { ...m, body: "", attachments: [], deleted: true } : m)) : cur.filter((m) => m.id !== id)));
+      update((cur) => (mine ? cur.map((m) => (m.id === id ? { ...m, body: "", attachments: [], deleted: true } : m)) : cur.filter((m) => m.id !== id)));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "NETWORK";
       setSendError(`${t("chat.deleteFailed")} (${code})`);
     }
   }
 
-  useSocketEvent<{ message: GroupMessage }>("group:message", ({ message }) => {
-    if (message.sender?.id !== me?.id) void markRoomRead(qc);
-    setMessages((cur) => {
-      if (cur.some((m) => m.id === message.id)) return cur;
-      // My own message coming back before the ack: drop its pending copy.
-      const mine = message.sender?.id === me?.id;
-      const withoutPending = mine ? cur.filter((m) => !(m.pending && m.body === message.body)) : cur;
-      return [...withoutPending, message];
-    });
-  });
   // A message deleted by its sender, while the room is open on my phone.
   useSocketEvent<{ messageId: string }>("group:message:deleted", ({ messageId }) => {
-    setMessages((cur) => cur.map((m) => (m.id === messageId ? { ...m, body: "", attachments: [], deleted: true } : m)));
+    update((cur) => cur.map((m) => (m.id === messageId ? { ...m, body: "", attachments: [], deleted: true } : m)));
   });
   useSocketEvent<{ userId: string; name: string }>("group:typing", ({ name }) => {
     setTyping(name || t("market.merchant"));
@@ -171,44 +164,26 @@ function Room() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared]);
 
-  async function send(text: string) {
-    const img = attachment;
+  function send(text: string) {
     // A message belongs to the room, not to a filter: sending one shows the room again.
     setFilter("all");
-    setReply(null);
-    setSendError(null);
-    setBusy(true);
     // A swipe reply carries the real message id; the long-press menu still writes the "> " line.
     const body = reply && !reply.id ? `${makeQuote(reply.name, reply.text)}\n${text}` : text;
-    const clientId = newClientId();
-    const local = img ? [{ key: `local-${clientId}`, url: img.uri, mimeType: img.type, size: 0, kind: "image" as const }] : [];
-    const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body, attachments: local, createdAt: new Date().toISOString(), pending: true };
-    setMessages((cur) => [...cur, pending]);
-    let stage: "upload" | "send" = "upload";
-    try {
-      let keys: string[] | undefined;
-      if (img) {
-        const up = await uploads.image(img);
-        keys = [up.attachment.key];
-      }
-      stage = "send";
-      const ack = await emitAck<GroupMessage>("group:message", { body, attachments: keys, clientId, replyTo: reply?.id });
-      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
-      setMessages((cur) => {
-        const rest = cur.filter((m) => m.clientId !== clientId);
-        return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
-      });
-      setAttachment(null);
-    } catch (e) {
-      console.warn(`[market] ${stage} failed`, e);
-      setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
-      const tag = errorTag(e);
-      const tooBig = e instanceof ApiError && (e.status === 413 || e.code === "FILE_TOO_LARGE");
-      const why = tooBig ? t("chat.imageTooBig") : stage === "upload" ? t("chat.imageFailed") : t("chat.sendFailed");
-      setSendError(`${why} (${tag} · ${apiHost()})`);
-    } finally {
-      setBusy(false);
-    }
+    submit({ body, images: attachment ? [attachment] : undefined, reply });
+    setReply(null);
+    setAttachment(null);
+  }
+
+  /** Shows the message, goes down to it, and says why if it did not go. */
+  function submit(draft: Draft) {
+    setSendError(null);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    thread.send(draft).catch((e) => setSendError(sendErrorText(e, t)));
+  }
+
+  function retry(message: RoomMessage) {
+    setSendError(null);
+    thread.retry(message).catch((e) => setSendError(sendErrorText(e, t)));
   }
 
   /** Photo or camera: ask for the permission, keep the pick, and send it with the next message. */
@@ -229,68 +204,32 @@ function Room() {
     setEditing(await preparePhoto(picked));
   }
 
-
-  /** A recorded voice note in the market room: same path as a photo, with the audio endpoint. */
-  async function sendVoice(file: { uri: string; name: string; type: string }) {
-    setSendError(null);
-    setBusy(true);
-    const clientId = newClientId();
-    const pending = { id: clientId, clientId, group: "merchant_group", sender: { id: me?.id ?? null, name: myName, role: "merchant" }, body: "", attachments: [{ key: `local-${clientId}`, url: file.uri, mimeType: file.type, size: 0, kind: "audio" as const }], createdAt: new Date().toISOString(), pending: true };
-    setMessages((cur) => [...cur, pending]);
-    let stage: "upload" | "send" = "upload";
-    try {
-      // A recording the app cannot read is its own failure: sending an empty body would come back as
-      // a type refusal and hide the real reason.
-      const bytes = await readBase64(file.uri);
-      if (!bytes && Platform.OS !== "web") throw new ApiError(0, "RECORDING_EMPTY", "recording has no bytes");
-      const up = await uploads.audio(bytes ? { ...file, base64: bytes } : file);
-      stage = "send";
-      const ack = await emitAck<GroupMessage>("group:message", { body: "", attachments: [up.attachment.key], clientId });
-      if (!ack.ok) throw new ApiError(0, ack.error?.code ?? "SEND_FAILED", ack.error?.message ?? "send failed");
-      setMessages((cur) => {
-        const rest = cur.filter((m) => m.clientId !== clientId);
-        return ack.message && !rest.some((m) => m.id === ack.message!.id) ? [...rest, ack.message] : rest;
-      });
-    } catch (e) {
-      console.warn(`[market] voice ${stage} failed`, e);
-      setMessages((cur) => cur.filter((m) => m.clientId !== clientId));
-      const tag = errorTag(e);
-      const tooBig = e instanceof ApiError && (e.status === 413 || e.code === "FILE_TOO_LARGE");
-      const why =
-        e instanceof ApiError && e.code === "RECORDING_EMPTY"
-          ? t("chat.recordingEmpty")
-          : tooBig
-            ? t("chat.imageTooBig")
-            : stage === "upload"
-              ? t("chat.voiceFailed")
-              : t("chat.sendFailed");
-      setSendError(`${why} (${tag} · ${apiHost()})`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   // One timeline: messages and posts by time, with day dividers. Newest last.
   const items = useMemo(() => {
     // Chips filter the loaded timeline client-side; nothing is re-fetched.
     const type = filter === "all" ? null : filter;
     const loaded = posts.data?.posts ?? [];
     // An older offer opened from the chats tab joins the timeline at its own time.
-    const roomPosts = extraPost && !loaded.some((p) => p.id === extraPost.id) ? [...loaded, extraPost] : loaded;
-    const shownPosts = roomPosts.filter((p) => !type || p.type === type);
+    const offers = extraPost && !loaded.some((p) => p.id === extraPost.id) ? [...loaded, extraPost] : loaded;
+    const shownPosts = offers.filter((p) => !type || p.type === type);
     const all: Item[] = [
-      ...(filter === "all" ? messages.map((m) => ({ kind: "msg" as const, at: m.createdAt, key: `m-${m.id}`, msg: m })) : []),
-      ...shownPosts.map((p) => ({ kind: "post" as const, at: p.createdAt, key: `p-${p.id}`, post: p })),
+      ...(filter === "all" ? messages.map((m) => ({ kind: "msg" as const, at: m.createdAt, key: `m-${rowKey(m)}`, msg: m, first: true })) : []),
+      ...shownPosts.map((p) => ({ kind: "post" as const, at: p.createdAt, key: `p-${p.id}`, post: p, first: true })),
     ].sort((a, b) => a.at.localeCompare(b.at));
     const out: Item[] = [];
     let lastDay = "";
+    let sender: string | null | undefined;
     for (const it of all) {
       const day = new Date(it.at).toDateString();
       if (day !== lastDay) {
         lastDay = day;
+        sender = undefined;
         out.push({ kind: "day", at: it.at, key: `d-${day}`, label: isToday(it.at) ? t("common.today") : isYesterday(it.at) ? t("common.yesterday") : dateDMY(it.at) });
       }
-      out.push(it);
+      // A run is one sender's messages in a row; an offer card stands on its own.
+      const from = it.kind === "msg" ? it.msg.sender?.id ?? null : undefined;
+      out.push(it.kind === "day" ? it : { ...it, first: from === undefined || from !== sender });
+      sender = from;
     }
     return out.reverse(); // the list is inverted
   }, [messages, posts.data, t, filter, extraPost]);
@@ -299,20 +238,13 @@ function Room() {
   /** Online count from the room, replaced by who is typing. */
   // The count is spoken in the reader's own grammar: one trader, two traders, eleven traders.
   const online = g?.onlineCount ?? 0;
-  const subtitle = typing ? `${typing} ${t("chat.typing")}` : t("market.roomOnline", { count: online, n: online.toLocaleString("en-US") });
+  const connected = useOnline();
+  const subtitle = !connected ? t("chat.connecting") : typing ? `${typing} ${t("chat.typing")}` : t("market.roomOnline", { count: online, n: online.toLocaleString("en-US") });
   const chips: { key: "all" | "sale" | "wanted"; label: string }[] = [
     { key: "all", label: t("market.roomAll") },
     { key: "sale", label: t("market.roomSale") },
     { key: "wanted", label: t("market.roomWanted") },
   ];
-  const canGoBack = () => router.canGoBack();
-  // Tapping a quote in the room goes to the message it answers, and flashes it.
-  const kbLift = useKeyboardLift();
-  // With the keys up, the composer's own home-indicator padding would sit between the box and the
-  // keyboard as a white strip. A negative offset tucks that padding under the keyboard, leaving 8
-  // points, inside the same KeyboardAvoidingView animation: no second layout change to fight it.
-  const kbInsets = useSafeAreaInsets();
-  const kbOffset = Platform.OS === "ios" ? -Math.max(kbInsets.bottom - 8, 0) : 0;
   const listRef = useRef<FlatList<Item>>(null);
   // The list is inverted, so the newest message is offset 0: when the keyboard opens the timeline
   // goes back down to it instead of sitting behind the composer.
@@ -322,122 +254,142 @@ function Room() {
     });
     return () => show.remove();
   }, []);
-  const [highlightId, setHighlightId] = useState<string | null>(null);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  // The latest timeline for the jump's later passes: rows that arrive meanwhile shift the index.
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  const jumpToMessage = useCallback(
-    (messageId: string) => {
-      // A message or an offer: both are rows of the one timeline, and both flash when reached.
-      const find = () => itemsRef.current.findIndex((i) => (i.kind === "msg" && i.msg.id === messageId) || (i.kind === "post" && i.post.id === messageId));
-      if (find() < 0) return;
-      timers.current.forEach(clearTimeout);
-      timers.current = [];
-      // The first scroll is an estimate from the average row height; each pass measures the target
-      // and the next pass lands on it exactly.
-      let attempt = 0;
-      const go = () => {
-        const index = find();
-        if (index >= 0) listRef.current?.scrollToIndex({ index, animated: attempt === 0, viewPosition: 0.5 });
-        attempt += 1;
-        if (attempt < 4) timers.current.push(setTimeout(go, 260));
-      };
-      go();
-      timers.current.push(setTimeout(() => setHighlightId(messageId), 820));
-      timers.current.push(setTimeout(() => setHighlightId(null), 2600));
-    },
-    [],
-  );
-  // Scroll to the requested offer. If it is older than the loaded page, fetch it and insert it.
-  const focused = useRef(false);
-  const fetching = useRef(false);
-  useEffect(() => {
-    // Wait for the room's messages too: on the phone they land after the offers, and a jump made
-    // before them was undone when they pushed every row up.
-    if (!focusOffer || focused.current || !posts.data || loading) return;
-    if (items.some((i) => i.kind === "post" && i.post.id === focusOffer)) {
-      focused.current = true;
-      timers.current.push(setTimeout(() => jumpToMessage(focusOffer), 450));
-    } else if (!fetching.current) {
-      fetching.current = true;
-      void market.get(focusOffer).then(({ post }) => setExtraPost(post)).catch(() => { focused.current = true; });
-    }
-  }, [focusOffer, posts.data, items, jumpToMessage, loading]);
-  return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors["surface-chat"] , paddingBottom: kbLift }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={kbOffset}>
-      {/* Header: room name, who is online, offers search; filter chips underneath. */}
-      <View style={{ backgroundColor: v2.color.card, paddingTop: insets.top + 4, borderBottomWidth: 1, borderBottomColor: v2.color.border }}>
-        <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 }}>
-          {(rtl
-            ? [
-                <Pressable key="search" onPress={() => push({ pathname: "/offers", params: { focus: "1" } })} accessibilityRole="button" accessibilityLabel={t("offers.title")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="search" size={21} tint={v2.color.ink} />
-                </Pressable>,
-                <Pressable key="who" onPress={() => push("/rules")} accessibilityRole="button" accessibilityLabel={t("rules.title")} style={{ flex: 1, minWidth: 0, alignItems: "flex-end" }}>
-                  <Txt v="title" numberOfLines={1} style={{ color: v2.color.ink, fontSize: 20, lineHeight: 26 }}>{t("market.roomTitle")}</Txt>
-                  <Txt v="caption" numberOfLines={1} style={{ color: v2.color.muted, fontSize: 12, lineHeight: 17 }}>{subtitle}</Txt>
-                </Pressable>,
-                <Pressable key="back" onPress={() => (canGoBack() ? back() : replace("/messages"))} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="back" size={22} tint={v2.color.ink} />
-                </Pressable>,
-              ]
-            : [
-                <Pressable key="back" onPress={() => (canGoBack() ? back() : replace("/messages"))} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="back" size={22} tint={v2.color.ink} />
-                </Pressable>,
-                <Pressable key="who" onPress={() => push("/rules")} accessibilityRole="button" accessibilityLabel={t("rules.title")} style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>
-                  <Txt v="title" numberOfLines={1} style={{ color: v2.color.ink, fontSize: 20, lineHeight: 26 }}>{t("market.roomTitle")}</Txt>
-                  <Txt v="caption" numberOfLines={1} style={{ color: v2.color.muted, fontSize: 12, lineHeight: 17 }}>{subtitle}</Txt>
-                </Pressable>,
-                <Pressable key="search" onPress={() => push({ pathname: "/offers", params: { focus: "1" } })} accessibilityRole="button" accessibilityLabel={t("offers.title")} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="search" size={21} tint={v2.color.ink} />
-                </Pressable>,
-              ])}
-        </View>
-        {/* Pinned left-to-right with the order written per language: the row reads the same in
-            every state, and only the fill moves when he picks another chip. */}
-        <View style={{ direction: "ltr", flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10, justifyContent: rtl ? "flex-end" : "flex-start" }}>
-          {(rtl ? [...chips].reverse() : chips).map((c) => {
-            const on = filter === c.key;
-            return (
-              <Pressable
-                key={c.key}
-                onPress={() => chooseFilter(c.key)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={c.label}
-                style={{ height: 32, paddingHorizontal: 14, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: on ? v2.color.primary : v2.color.sunken }}
-              >
-                <Txt v="caption" weight={on ? 700 : 600} style={{ color: on ? v2.color.card : v2.color.ink, fontSize: 13, lineHeight: 18 }}>{c.label}</Txt>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
+  // The list is inverted and grows at the end, so rows are looked up when the jump happens.
+  const itemsRef = useLatest(items);
+  const { flashId, jump, place, onScrollToIndexFailed } = useJump(listRef, (id) =>
+    itemsRef.current.findIndex((i) => (i.kind === "msg" && i.msg.id === id) || (i.kind === "post" && i.post.id === id)));
 
-      <FlatList
+  // Opened on an offer: the list waits until the offer is in it, opens already on it, and only
+  // then shows. An offer older than the loaded page comes from the chats tab's list, or the server.
+  const [placed, setPlaced] = useState(!focusOffer);
+  const loaded = posts.data?.posts;
+  const missing = !!focusOffer && !!loaded && !loaded.some((p) => p.id === focusOffer) && extraPost?.id !== focusOffer;
+  useEffect(() => {
+    if (!missing || !focusOffer) return;
+    let alive = true;
+    const known = qc.getQueryData(openBoard.queryKey)?.posts.find((p) => p.id === focusOffer);
+    (known ? Promise.resolve(known) : market.get(focusOffer).then(({ post: found }) => found)).then(
+      (found) => { if (alive) setExtraPost(found); },
+      () => { if (alive) setPlaced(true); },
+    );
+    return () => { alive = false; };
+  }, [missing, focusOffer, qc]);
+  const focusIndex = placed || !focusOffer ? -1 : items.findIndex((i) => i.kind === "post" && i.post.id === focusOffer);
+  const showList = placed || (focusIndex >= 0 && !loading);
+  // Every row up to the offer is drawn in the first pass, so its place is known at once.
+  const firstRows = Math.max(FIRST_ROWS, focusIndex + 6);
+  useEffect(() => {
+    if (placed) return;
+    // Never leave the room hidden, whatever happens to the offer.
+    const giveUp = setTimeout(() => setPlaced(true), showList ? 1500 : 8000);
+    return () => clearTimeout(giveUp);
+  }, [placed, showList]);
+  const placing = useRef(false);
+  const onContentSizeChange = () => {
+    if (placed || placing.current || !focusOffer) return;
+    placing.current = true;
+    place(focusOffer, () => setPlaced(true));
+  };
+  const snippet = (m: GroupMessage) => splitQuote(m.body).text || t(m.attachments.some((a) => a.kind === "audio") ? "chats.voice" : "chats.photo");
+
+  /** What a long press offers on a message or on an offer card. */
+  function menuOf(item: Item | null): { name: string; text: string; actions: MenuAction[] } {
+    if (!item || item.kind === "day") return { name: "", text: "", actions: [] };
+    if (item.kind === "post") {
+      const { post } = item;
+      const name = post.seller?.displayName ?? t("market.merchant");
+      const text = `${post.brand} ${post.model} · ${priceText(t, post.price)}`;
+      const live = post.status === "open";
+      return {
+        name,
+        text,
+        actions: [
+          { icon: "reply", label: t("menu.reply"), run: () => setReply({ name, text }) },
+          ...(live && !post.isMine ? [{ icon: "chat" as const, label: t("menu.replyPrivately"), run: () => { void openPostChat(post.id); } }] : []),
+          { icon: "copy", label: t("menu.copy"), run: () => { void Clipboard.setStringAsync(text); } },
+          ...(live && post.isMine ? [{ icon: "x" as const, label: t("menu.close"), danger: true, run: () => push({ pathname: "/close/[id]", params: { id: post.id } }) }] : []),
+        ],
+      };
+    }
+    const { msg } = item;
+    if (msg.failed) {
+      return {
+        name: myName,
+        text: snippet(msg),
+        actions: [
+          { icon: "refresh", label: t("chat.retry"), run: () => retry(msg) },
+          { icon: "trash", label: t("menu.delete"), danger: true, run: () => thread.remove(msg.id) },
+        ],
+      };
+    }
+    const mine = msg.sender?.id === me?.id;
+    const name = msg.sender?.name ?? t("market.merchant");
+    const words = splitQuote(msg.body).text;
+    return {
+      name,
+      text: snippet(msg),
+      actions: [
+        { icon: "reply", label: t("menu.reply"), run: () => setReply({ id: msg.id, name, text: snippet(msg) }) },
+        ...(words ? [{ icon: "copy" as const, label: t("menu.copy"), run: () => { void Clipboard.setStringAsync(words); } }] : []),
+        {
+          icon: "trash",
+          label: t(mine ? "menu.delete" : "menu.hide"),
+          danger: true,
+          run: () => setAsk({
+            title: t(mine ? "chat.deleteTitle" : "chat.hideTitle"),
+            body: t(mine ? "market.deleteBody" : "market.hideBody"),
+            action: t("chat.delete"),
+            run: () => { void deleteRoomMessage(msg.id); },
+          }),
+        },
+      ],
+    };
+  }
+
+  return (
+    <ThreadPage>
+      <ChatHeader
+        avatar={<RoomAvatar />}
+        title={t("market.roomTitle")}
+        subtitle={subtitle}
+        live={!!typing}
+        onPress={() => push("/rules")}
+        pressLabel={t("rules.title")}
+        actions={<HeaderButton icon="search" label={t("offers.title")} onPress={() => push({ pathname: "/offers", params: { focus: "1" } })} />}
+      >
+        <Line gap={8} style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
+          {chips.map((c) => <Chip key={c.key} label={c.label} on={filter === c.key} onPress={() => chooseFilter(c.key)} />)}
+        </Line>
+      </ChatHeader>
+
+      {showList ? null : <View style={{ flex: 1, justifyContent: "center" }}><ActivityIndicator color={dark.muted} /></View>}
+      {showList ? <FlatList
         ref={listRef}
+        style={{ opacity: placed ? 1 : 0 }}
+        onContentSizeChange={onContentSizeChange}
+        initialNumToRender={firstRows}
+        windowSize={11}
+        // Reading older messages: new ones must not push them away.
+        maintainVisibleContentPosition={away ? KEEP_PLACE : undefined}
         inverted
         data={items}
         keyExtractor={(i) => i.key}
         contentContainerStyle={{ paddingVertical: 8 }}
-        onEndReached={() => hasMore && messages[0] && loadHistory(messages[0].id)}
+        onScroll={onScroll}
+        scrollEventThrottle={100}
+        onEndReached={() => { void loadOlder(); }}
         onEndReachedThreshold={0.3}
-        onScrollToIndexFailed={(info) => {
-          listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
-          setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 140);
-        }}
-        ListFooterComponent={loading ? <Txt v="caption" color="ink-muted" align="center">…</Txt> : undefined}
+        onScrollToIndexFailed={onScrollToIndexFailed}
+        ListFooterComponent={loading || thread.loadingOlder ? <ActivityIndicator color={dark.muted} style={{ paddingVertical: 12 }} /> : undefined}
         renderItem={({ item, index }) => (
           <DropIn index={index} switchedAt={switchedAt}>
           {(() => {
           if (item.kind === "day") return <DayDivider label={item.label} />;
           if (item.kind === "post") {
             return (
-              <View style={{ paddingHorizontal: 10, marginVertical: 4, alignItems: item.post.isMine ? "flex-end" : "flex-start" }}>
-                <View style={{ width: 300, maxWidth: "100%", borderRadius: 20, padding: highlightId === item.post.id ? 4 : 0, backgroundColor: highlightId === item.post.id ? v2.color.accentSoft : "transparent" }}>
+              <Line align="flex-start" gap={4} style={{ paddingHorizontal: 8, marginTop: 8, justifyContent: item.post.isMine ? "flex-end" : "flex-start" }}>
+                {item.post.isMine ? null : <Avatar id={item.post.seller?.id} name={item.post.seller?.displayName ?? t("market.merchant")} size={AVATAR} />}
+                <FlashCard on={flashId === item.post.id}>
                   <RoomOfferCard
                     post={item.post}
                     onPrivate={() => openPostChat(item.post.id)}
@@ -450,54 +402,46 @@ function Room() {
                     onClose={() => push({ pathname: "/close/[id]", params: { id: item.post.id } })}
                     onLongPress={() => setMenuFor(item)}
                   />
-                </View>
-              </View>
+                </FlashCard>
+              </Line>
             );
           }
           const m = item.msg;
-          if (m.deleted) {
-            return (
-              <View style={{ alignItems: "center", paddingVertical: 6 }}>
-                <Txt v="caption" color="ink-subtle">{t("chat.deleted")}</Txt>
-              </View>
-            );
-          }
           return (
             <Bubble
               mine={m.sender?.id === me?.id}
-              invert
+              first={item.first}
+              deleted={m.deleted}
               showName
+              showAvatar
               senderId={m.sender?.id}
               senderName={m.sender?.name ?? t("market.merchant")}
               body={m.body}
               attachments={m.attachments}
               at={m.createdAt}
               pending={m.pending}
-              onPressImage={setViewer}
-              onLongPress={() => setMenuFor(item)}
+              failed={m.failed}
+              onRetry={m.failed ? () => retry(m) : undefined}
+              onPressImage={openPhoto}
+              onLongPress={m.pending ? undefined : () => setMenuFor(item)}
               replyTo={m.replyTo}
-              onPressReply={jumpToMessage}
-              highlight={highlightId === m.id}
-              onSwipeReply={() =>
-                setReply({
-                  id: m.id,
-                  name: m.sender?.name ?? t("market.merchant"),
-                  text: m.body || (m.attachments.some((a) => a.kind === "audio") ? t("chats.voice") : t("chats.photo")),
-                })
-              }
+              onPressReply={jump}
+              highlight={flashId === m.id}
+              onSwipeReply={m.pending || m.failed ? undefined : () => setReply({ id: m.id, name: m.sender?.name ?? t("market.merchant"), text: snippet(m) })}
             />
           );
           })()}
           </DropIn>
         )}
-      />
+      /> : null}
 
+      <ScrollToEnd visible={away} onPress={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })} />
       <Composer
-        variant="room"
         // Short placeholder: the box is narrow next to the offer button.
         placeholder={t("market.roomComposer")}
         onSend={send}
         onPlus={() => setAttachOpen(true)}
+        onCamera={() => { void pickImage(true); }}
         onOffer={() => push("/post/new")}
         onEditAttachment={attachment ? () => setEditing(attachment) : undefined}
         onTyping={() => {
@@ -510,11 +454,10 @@ function Room() {
         attachment={attachment}
         onClearAttachment={() => setAttachment(null)}
         error={sendError}
-        busy={busy}
-        onVoice={(file) => { void sendVoice(file); }}
+        onVoice={(file) => submit({ audio: file })}
         onError={setSendError}
       />
-      <ImageViewer url={viewer} onClose={() => setViewer(null)} />
+      <ImageViewer urls={gallery} at={viewerAt} onChange={setViewerAt} onClose={() => setViewerAt(null)} />
       <PhotoEditor
         photo={editing}
         onCancel={() => { setAttachment(editing); setEditing(null); }}
@@ -523,6 +466,8 @@ function Room() {
 
       <AttachSheet
         open={attachOpen}
+        choices={["photo", "camera", "phone"]}
+        hint={t("attach.chatHint")}
         onClose={() => setAttachOpen(false)}
         onPick={(what) => {
           setAttachOpen(false);
@@ -530,14 +475,9 @@ function Room() {
           else void pickImage(what === "camera");
         }}
       />
-      <MessageMenu
-        item={menuFor}
-        myId={me?.id}
-        onClose={() => setMenuFor(null)}
-        onReply={(name, text) => setReply({ name, text })}
-        onDelete={(id) => { void deleteRoomMessage(id); }}
-      />
-    </KeyboardAvoidingView>
+      <MessageMenu open={!!menuFor} {...menuOf(menuFor)} onClose={() => setMenuFor(null)} />
+      <ConfirmDialog ask={ask} onClose={() => setAsk(null)} />
+    </ThreadPage>
   );
 }
 
@@ -545,50 +485,11 @@ function getTypingEmit() {
   emitAck("group:typing", {}, 1000).catch(() => undefined);
 }
 
-function MessageMenu({ item, myId, onClose, onReply, onDelete }: { item: Item | null; myId?: string; onClose: () => void; onReply: (name: string, text: string) => void; onDelete: (id: string) => void }) {
-  const { t } = useTranslation();
-  if (!item || item.kind === "day") return null;
-  const post = item.kind === "post" ? item.post : null;
-  const msg = item.kind === "msg" ? item.msg : null;
-  const mine = post ? post.isMine : msg?.sender?.id === myId;
-  const name = post ? post.seller?.displayName ?? t("market.merchant") : msg?.sender?.name ?? t("market.merchant");
-  const text = post ? `${post.brand} ${post.model} · ${money(post.price)} ${t("common.currency")}` : msg?.body.replace(/^> .*\n/, "") ?? "";
-
-  const rows: { icon: IconName; label: string; run: () => void; show: boolean }[] = [
-    { icon: "reply", label: t("menu.reply"), run: () => onReply(name, text), show: true },
-    { icon: "chat", label: t("menu.replyPrivately"), run: () => post && openPostChat(post.id), show: !!post && !mine && post.status === "open" },
-    { icon: "copy", label: t("menu.copy"), run: () => Clipboard.setStringAsync(text), show: !!text },
-    { icon: "x", label: mine ? t("menu.delete") : t("menu.hide"), run: () => msg && onDelete(msg.id), show: !!msg },
-    { icon: "x", label: t("menu.close"), run: () => post && push({ pathname: "/close/[id]", params: { id: post.id } }), show: !!post && mine && post.status === "open" },
-  ];
+/** The room's picture: the brand's amber with a shopping bag. */
+function RoomAvatar() {
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: "center", padding: 24 }} onPress={onClose}>
-        <View style={{ backgroundColor: colors["bubble-in"], borderRadius: radius.lg, padding: 12, marginBottom: 12, ...shadow.pop }}>
-          <Txt v="caption" weight={600} color="primary">{name}</Txt>
-          <Txt v="body" numberOfLines={4}>{text}</Txt>
-        </View>
-        <View style={{ backgroundColor: colors.surface, borderRadius: radius.lg, overflow: "hidden", ...shadow.pop }}>
-          {rows.filter((r) => r.show).map((r, i, all) => (
-            <Pressable key={r.label} onPress={() => { onClose(); r.run(); }} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 48, paddingHorizontal: 16, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
-              <Txt v="body">{r.label}</Txt>
-              <Icon name={r.icon} size={20} color="ink-muted" />
-            </Pressable>
-          ))}
-        </View>
-      </Pressable>
-    </Modal>
-  );
-}
-
-/** Full-screen photo: tap anywhere to close. */
-function ImageViewer({ url, onClose }: { url: string | null; onClose: () => void }) {
-  const { width, height } = useWindowDimensions();
-  return (
-    <Modal visible={!!url} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.94)", alignItems: "center", justifyContent: "center" }} onPress={onClose} accessibilityLabel="close image">
-        {url ? <AuthImage url={url} width={width} maxHeight={Math.round(height * 0.8)} radius={0} /> : null}
-      </Pressable>
-    </Modal>
+    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: dark.accent, alignItems: "center", justifyContent: "center" }}>
+      <Icon name="bag" size={20} tint={dark.onAccent} />
+    </View>
   );
 }

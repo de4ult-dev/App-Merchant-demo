@@ -42,11 +42,17 @@ export function setSignedOutHandler(fn: () => void) {
   onSignedOut = fn;
 }
 
-let refreshing: Promise<boolean> | null = null;
+type Renewal = "ok" | "refused" | "unreachable";
+let refreshing: Promise<Renewal> | null = null;
 
 export async function refreshTokens(): Promise<boolean> {
-  if (!tokens.refresh) return false;
-  refreshing ??= (async () => {
+  return (await renew()) === "ok";
+}
+
+/** "refused" ends the session. "unreachable" never does: the server may be asleep or the phone offline. */
+async function renew(): Promise<Renewal> {
+  if (!tokens.refresh) return "refused";
+  refreshing ??= (async (): Promise<Renewal> => {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -56,12 +62,12 @@ export async function refreshTokens(): Promise<boolean> {
         body: JSON.stringify({ refreshToken: tokens.refresh }),
         signal: controller.signal,
       }).finally(() => clearTimeout(timer));
-      if (!res.ok) return false;
+      if (!res.ok) return [400, 401, 403].includes(res.status) ? "refused" : "unreachable";
       const data = await res.json();
       await tokens.save(data.accessToken, data.refreshToken);
-      return true;
+      return "ok";
     } catch {
-      return false;
+      return "unreachable";
     } finally {
       setTimeout(() => (refreshing = null), 0);
     }
@@ -104,7 +110,9 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
   }
 
   if (res.status === 401 && opts.auth !== false && !retried) {
-    if (await refreshTokens()) return api<T>(path, opts, true);
+    const renewal = await renew();
+    if (renewal === "ok") return api<T>(path, opts, true);
+    if (renewal === "unreachable") throw new ApiError(0, "NETWORK", "network");
     await tokens.clear();
     onSignedOut?.();
   }
@@ -137,20 +145,14 @@ export function errorTag(e: unknown): string {
 }
 
 /**
- * A file url is built by the server from PUBLIC_BASE_URL. On a laptop that is often localhost, which
- * means the laptop to the server and the phone itself to the phone - so the picture never loads and
- * the bubble sits there grey. The app can only reach the host it already talks to, so a loopback url
- * is pointed at the API's own host.
+ * A file url is built by the server from PUBLIC_BASE_URL, which this phone may not reach: a laptop's
+ * localhost, or a host behind the address the app talks to. The server's files are always asked for
+ * where the app already talks.
  */
 export function absoluteFileUrl(url: string): string {
   try {
-    const target = new URL(url);
-    const api = new URL(API_URL);
-    const loopback = ["localhost", "127.0.0.1", "0.0.0.0", "[::1]"].includes(target.hostname);
-    if (loopback && api.hostname && api.hostname !== target.hostname) {
-      return `${api.origin}${target.pathname}${target.search}`;
-    }
-    return url;
+    const target = new URL(url, API_URL);
+    return target.pathname.startsWith("/api/files/") ? `${new URL(API_URL).origin}${target.pathname}${target.search}` : url;
   } catch {
     return url;
   }

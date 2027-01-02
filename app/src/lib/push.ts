@@ -1,15 +1,14 @@
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import { AndroidImportance } from "expo-notifications";
 import { push } from "../lib/nav";
 import { useEffect } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import { auth, notifications } from "../api/endpoints";
 import { queryClient } from "./query";
 import { deviceId } from "../api/tokens";
+import { ensurePermission, isPushed, setPushed } from "../features/notifications/local";
 import { target } from "../features/notifications/target";
-import i18n from "../i18n";
 
 // Show notifications that arrive while the app is open, like WhatsApp does.
 if (Platform.OS !== "web") {
@@ -19,28 +18,22 @@ if (Platform.OS !== "web") {
 }
 
 /**
- * Asks for permission once, then gives the backend this phone's FCM/APNs token
- * (PATCH /auth/devices/:deviceId). It quietly does nothing on web, simulators, and Expo Go,
- * where remote push isn't available: it needs a development or store build with Firebase set up.
+ * Gives the backend this phone's Firebase token (PATCH /auth/devices/:deviceId), so notifications
+ * arrive with the app closed. Once the server confirms it pushes, the app raises its own only
+ * while it is in front.
+ * It does nothing on web, simulators and Expo Go, or in a build without google-services.json.
  */
-export async function registerForPush() {
+async function registerForPush() {
   if (Platform.OS === "web" || !Device.isDevice) return;
   try {
-    if (Platform.OS === "android") {
-      // Android 13+ only shows the permission prompt once a channel exists.
-      await Notifications.setNotificationChannelAsync("default", {
-        name: i18n.t("pushNotif.channel"),
-        importance: AndroidImportance.HIGH,
-      });
-    }
-    const current = await Notifications.getPermissionsAsync();
-    const granted = current.granted || (await Notifications.requestPermissionsAsync()).granted;
-    if (!granted) return;
+    if (!(await ensurePermission())) return;
     const token = await Notifications.getDevicePushTokenAsync();
     if (typeof token.data !== "string" || !token.data) return;
-    await auth.setPushToken(await deviceId(), token.data);
-  } catch {
-    // Expo Go, no Firebase config, or offline: the app works without push.
+    const answer = await auth.setPushToken(await deviceId(), token.data);
+    setPushed(answer.push === true);
+  } catch (error) {
+    // The app keeps ringing by itself while it runs.
+    console.warn("[notifications] no push", error);
   }
 }
 
@@ -81,6 +74,9 @@ export function usePush(enabled: boolean) {
     // A tap that opened the app from closed, then taps while it's running.
     Notifications.getLastNotificationResponseAsync().then(openFrom).catch(() => undefined);
     const sub = Notifications.addNotificationResponseReceivedListener(openFrom);
-    return () => sub.remove();
+    // Firebase replaces the token now and then, and a server that was asleep may have missed it.
+    const renewed = Notifications.addPushTokenListener(() => { void registerForPush(); });
+    const back = AppState.addEventListener("change", (state) => { if (state === "active" && !isPushed()) void registerForPush(); });
+    return () => { sub.remove(); renewed.remove(); back.remove(); setPushed(false); };
   }, [enabled]);
 }

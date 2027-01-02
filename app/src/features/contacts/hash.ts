@@ -12,7 +12,7 @@ const PEPPER = process.env.EXPO_PUBLIC_CONTACTS_PEPPER ?? "souq-mobile-contacts-
  * account registered as +201012345678 land on the same string - and therefore the same hash.
  */
 export function normalizeMobile(raw: string): string | null {
-  const digits = String(raw ?? "").replace(/[^\d]/g, "");
+  const digits = latinDigits(String(raw ?? "")).replace(/[^\d]/g, "");
   if (!digits) return null;
   let normalized: string;
   if (digits.startsWith("00")) normalized = `+${digits.slice(2)}`;
@@ -24,6 +24,10 @@ export function normalizeMobile(raw: string): string | null {
   if (length < 8 || length > 15) return null;
   return normalized;
 }
+
+/** ٠١٠ and ۰۱۰ are 010: an Arabic phone may save a number either way. */
+const latinDigits = (text: string) =>
+  text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
 
 /** SHA-256 of the normalised number, or null when the contact entry is not a number. */
 export async function hashMobile(raw: string): Promise<string | null> {

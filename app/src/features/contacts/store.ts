@@ -12,6 +12,11 @@ const FILE = `${FileSystem.documentDirectory ?? ""}contacts-map.json`;
 let map: Record<string, ContactEntry> = {};
 let loaded = false;
 
+/** Opening the screen again soon after shows the saved list instead of reading everything again. */
+const FRESH_MS = 30 * 60 * 1000;
+let syncedAt = 0;
+export const syncedRecently = () => Date.now() - syncedAt < FRESH_MS;
+
 export async function loadContactMap(): Promise<void> {
   if (loaded) return;
   loaded = true;
@@ -36,6 +41,7 @@ async function save(): Promise<void> {
 
 export async function replaceContactMap(entries: ContactEntry[]): Promise<void> {
   map = Object.fromEntries(entries.map((entry) => [entry.userId, entry]));
+  syncedAt = Date.now();
   await save();
 }
 
@@ -50,8 +56,10 @@ export function contactEntryFor(userId?: string | null): ContactEntry | null {
   return map[userId] ?? null;
 }
 
+/** On sign-out: the next account on this phone has its own list. */
 export async function clearContactMap(): Promise<void> {
   map = {};
+  syncedAt = 0;
   await save();
 }
 

@@ -10,7 +10,7 @@ import { AppBar, Screen } from "../ui/kit";
 export default function Register() {
   const { t } = useTranslation();
   return (
-    <Screen bg="surface">
+    <Screen>
       <AppBar sub={t("register.last")} onBack={() => useAuth.getState().signOut()} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ShopForm onDone={() => replace("/review")} />

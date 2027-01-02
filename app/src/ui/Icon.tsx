@@ -1,7 +1,7 @@
 import {
   ArrowLeft, Bell, BellOff, Camera, Check, ChevronDown, ChevronLeft, CircleHelp, Clock, FileText, GitCompareArrows,
   Globe, Image as ImageIcon, Info, Lock, LogOut, Megaphone, MessageCircle, Newspaper, Search, Share2, ShieldCheck,
-  ShoppingBag, Store, Tag, User, X, BadgeCheck, RefreshCw, Phone, Plus, Settings, SendHorizontal, EllipsisVertical, Smartphone, Copy, Reply, Pin, Minus, Bookmark, Eye, FileSearch, Mic, Play, Pause, Package, Star, ArrowUp, ArrowDown, Paperclip, Smile, MoreHorizontal, LucideIcon,
+  ShoppingBag, Store, Tag, User, Users, X, BadgeCheck, RefreshCw, Phone, Plus, Settings, SendHorizontal, EllipsisVertical, Smartphone, Copy, Reply, Pin, Minus, Bookmark, Eye, FileSearch, Mic, Play, Pause, Package, Star, ArrowUp, ArrowDown, Paperclip, Smile, MoreHorizontal, Trash2, LucideIcon,
 } from "lucide-react-native";
 
 import { colors } from "../theme";
@@ -11,12 +11,12 @@ const ICONS = {
   back: ArrowLeft, bell: Bell, "bell-off": BellOff, camera: Camera, check: Check, "chevron-down": ChevronDown,
   "chevron-start": ChevronLeft, help: CircleHelp, clock: Clock, file: FileText, compare: GitCompareArrows, globe: Globe,
   image: ImageIcon, info: Info, lock: Lock, logout: LogOut, news: Newspaper, megaphone: Megaphone, chat: MessageCircle,
-  search: Search, share: Share2, shield: ShieldCheck, bag: ShoppingBag, store: Store, tag: Tag, user: User, x: X,
+  search: Search, share: Share2, shield: ShieldCheck, bag: ShoppingBag, store: Store, tag: Tag, user: User, users: Users, x: X,
   verified: BadgeCheck, refresh: RefreshCw, phone: Phone, plus: Plus, settings: Settings,
   send: SendHorizontal, mobile: Smartphone, more: EllipsisVertical, copy: Copy, reply: Reply, pin: Pin, minus: Minus,
   bookmark: Bookmark, eye: Eye, "file-search": FileSearch, mic: Mic, play: Play, pause: Pause,
   package: Package, star: Star, "arrow-up": ArrowUp, "arrow-down": ArrowDown,
-  paperclip: Paperclip, smile: Smile, "more-horizontal": MoreHorizontal,
+  paperclip: Paperclip, smile: Smile, "more-horizontal": MoreHorizontal, trash: Trash2,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

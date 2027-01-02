@@ -1,0 +1,41 @@
+/** The app's palette: near-black surfaces, green for actions, amber for money and offers. */
+export const dark = {
+  page: "#0b0d0e",
+  card: "#15191b",
+  sunken: "#22272a",
+  /** A pill on a raised card. */
+  raised: "#333b3f",
+  border: "#262c2f",
+  borderStrong: "#4b5458",
+  ink: "#f1f4f5",
+  muted: "#a7b0b4",
+  subtle: "#8b959a",
+  scrim: "rgba(0,0,0,0.62)",
+  link: "#8ab8f0",
+  accent: "#f2a51a",
+  accentSoft: "#2b2211",
+  accentEdge: "#6b4d14",
+  onAccent: "#1f1300",
+  danger: "#ff7b72",
+  dangerSoft: "#3a1a18",
+  /** A price that went up, and one that went down. */
+  up: "#ff9a7d",
+  upSoft: "#3a2018",
+  down: "#5fd4c0",
+  downSoft: "#12312d",
+  verified: "#5fd4c0",
+  /** The thread. */
+  wallpaper: "#0b0d0e",
+  doodle: "#1a1f21",
+  bubbleIn: "#22282b",
+  bubbleOut: "#124d39",
+  bubbleMeta: "#a9bab3",
+  tickRead: "#53bdeb",
+  wave: "#61706a",
+  notice: "#2b2616",
+  /** Buttons, links, unread counts, whatever is chosen. */
+  action: "#21c063",
+  onAction: "#07130c",
+  actionSoft: "#103529",
+  actionInk: "#d2f8dc",
+} as const;

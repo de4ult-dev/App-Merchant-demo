@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { merchants } from "../api/endpoints";
 import type { NotificationSettings } from "../api/types";
+import { SoundTest } from "../features/notifications/SoundTest";
 import { hourLabel } from "../lib/dates";
 import { useAuth } from "../state/auth";
 import { useLang } from "../state/settings";
@@ -13,6 +14,7 @@ import { colors, radius } from "../theme";
 import { Icon } from "../ui/Icon";
 import { AppBar, Card, Screen, SectionHeader } from "../ui/kit";
 import { ToggleRow } from "../ui/Sheet";
+import { useBottomSpace } from "../ui/layout";
 import { Txt } from "../ui/Txt";
 
 type S = NotificationSettings;
@@ -21,12 +23,11 @@ type Key = Exclude<keyof S, "quietHoursStart" | "quietHoursEnd" | "newOffers" | 
 /** The backend's defaults (merchants/dto/merchant.dto.ts examples). */
 const DEFAULTS: S = {
   prices: true, dailyDigest: true, directMessages: true, replyToMyOffer: true, offersOnMyRequest: true,
-  allMarketMessages: false, mentions: true, importantNewsOnly: false, quietHoursEnabled: false, quietHoursStart: 23, quietHoursEnd: 8,
+  marketOffers: true, allMarketMessages: false, mentions: true, importantNewsOnly: false, quietHoursEnabled: false, quietHoursStart: 23, quietHoursEnd: 8,
   newOffers: true, newMessages: true, announcements: true,
 };
 
-// The backend stores every switch but only returns four of them on /merchants/me,
-// so the app remembers the rest on the phone to show them correctly next time.
+// An older server returns only some of the switches: the phone remembers the rest.
 const KEY = "souq.notifSettings";
 async function readLocal(): Promise<Partial<S>> {
   const raw = Platform.OS === "web" ? globalThis.localStorage?.getItem(KEY) ?? null : await SecureStore.getItemAsync(KEY);
@@ -44,6 +45,7 @@ function writeLocal(s: S) {
 
 /** Notification settings. Every change is saved straight away. */
 export default function NotificationSettingsScreen() {
+  const bottom = useBottomSpace();
   const { t } = useTranslation();
   const lang = useLang();
   const server = useAuth((s) => s.merchant?.merchant.settings.notifications);
@@ -90,7 +92,10 @@ export default function NotificationSettingsScreen() {
         title={t("notifSettings.title")}
         right={status ? <Txt v="caption" weight={600} color={status === "saved" ? "success" : "danger"} style={{ paddingHorizontal: 12 }}>{t(`notifSettings.${status}`)}</Txt> : null}
       />
-      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: bottom }}>
+        <SectionHeader title={t("soundTest.title")} />
+        <SoundTest />
+
         <SectionHeader title={t("notifSettings.prices")} />
         <Card style={{ marginHorizontal: 16 }}>
           <ToggleRow label={t("notifSettings.followed")} sub={t("notifSettings.followedSub")} value={s.prices} onChange={toggle("prices")}>
@@ -108,6 +113,7 @@ export default function NotificationSettingsScreen() {
 
         <SectionHeader title={t("notifSettings.market")} />
         <Card style={{ marginHorizontal: 16 }}>
+          <ToggleRow label={t("notifSettings.marketOffers")} sub={t("notifSettings.marketOffersSub")} value={s.marketOffers} onChange={toggle("marketOffers")} />
           <ToggleRow label={t("notifSettings.allMarket")} sub={t("notifSettings.allMarketSub")} value={s.allMarketMessages} onChange={toggle("allMarketMessages")} />
           <ToggleRow label={t("notifSettings.mentions")} value={s.mentions} onChange={toggle("mentions")} last />
         </Card>

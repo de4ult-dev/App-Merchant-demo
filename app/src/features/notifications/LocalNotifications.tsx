@@ -1,45 +1,43 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { usePathname } from "expo-router";
 import { useEffect } from "react";
+import { AppState } from "react-native";
 
 import type { AppNotification } from "../../api/types";
 import { useSocketEvent } from "../../realtime/socket";
 import { useAuth } from "../../state/auth";
 import { refreshUnread } from "../chats/unread";
-import { ensureChannels, ensurePermission, raiseLocal } from "./local";
+import { ensurePermission, isPushed, raiseLocal } from "./local";
 
 /**
- * The app's own notifications, raised on the phone.
- *
- * When the server tells this socket about a new notification, the app puts it in the shade with
- * its sound: followed items get one tone, everything else another. No
- * push service is involved, so this only happens while the app is running - in the foreground, or
- * in the background while Android keeps the socket alive.
- *
- * It waits for a session before touching the socket. Listening earlier built the app's only socket
- * with no token in the handshake, the server refused it, and that dead socket then swallowed every
- * notification of the session - the rows were in the list, the phone never rang.
+ * Raises on the phone what the server tells this socket about, each with its sound, and keeps the
+ * lists fresh. With the app hidden or closed the server's push does it instead (lib/push.ts). It waits for a session: a socket opened without a
+ * token is refused.
  */
 export function LocalNotifications() {
   const qc = useQueryClient();
   const signedIn = useAuth((state) => state.status === "signedIn");
+  const path = usePathname();
 
   useEffect(() => {
-    if (!signedIn) return;
-    void ensureChannels();
-    // Ask up front; without permission the phone shows nothing.
-    void ensurePermission();
+    if (signedIn) void ensurePermission();
   }, [signedIn]);
 
   useSocketEvent<{ notification: AppNotification }>(
     "notification:new",
     ({ notification }) => {
       if (!notification) return;
-      if (notification.category === "messages") refreshUnread(qc);
-      if (__DEV__) console.log("[notifications] socket event", notification.type, "followed:", notification.followed === true);
+      if (notification.type === "chat_reply" || notification.type === "support_reply") refreshUnread(qc);
+      if (notification.id) void qc.invalidateQueries({ queryKey: ["notifications"] });
+      // Android shows a push only while the app is not in front; in front, it is ours to raise,
+      // unless he is reading that very conversation.
+      const inFront = AppState.currentState === "active";
+      if (inFront ? path === conversation(notification) : isPushed()) return;
       void raiseLocal({
+        id: notification.id,
         title: notification.title,
         body: notification.body,
-        followed: notification.followed === true,
+        important: notification.followed === true,
         data: { ...notification.data, notificationId: notification.id, type: notification.type },
       });
     },
@@ -47,4 +45,14 @@ export function LocalNotifications() {
   );
 
   return null;
+}
+
+/** The page a message is read on; null for anything that is not a message. */
+function conversation({ type, data }: AppNotification): string | null {
+  switch (type) {
+    case "chat_reply": return `/chat/${data.chatId}`;
+    case "support_reply": return "/support";
+    case "mention": case "group_message": return "/room";
+    default: return null;
+  }
 }

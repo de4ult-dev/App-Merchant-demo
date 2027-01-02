@@ -1,18 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
+import { FlatList, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { support } from "../api/endpoints";
 import type { SupportMessage } from "../api/types";
-import { Bubble, Composer, DayDivider } from "../features/chat/ui";
+import { Bubble, DayDivider } from "../features/chat/Bubble";
+import { ChatHeader } from "../features/chat/ChatHeader";
+import { Composer } from "../features/chat/ui";
+import { ThreadPage } from "../features/chat/ThreadPage";
 import { dateDMY, isToday, isYesterday } from "../lib/format";
 import { useAuth } from "../state/auth";
-import { v2 } from "../theme/v2";
+import { dark } from "../theme/dark";
 import { Icon } from "../ui/Icon";
-import { Screen, StateView } from "../ui/kit";
+import { StateView } from "../ui/kit";
 import { Txt } from "../ui/Txt";
-import { NavyHeader } from "../ui/layout";
 
 type Thread = { count: number; messages: SupportMessage[] };
 
@@ -42,23 +44,21 @@ export default function Support() {
   const dayOf = (iso: string) => (isToday(iso) ? t("common.today") : isYesterday(iso) ? t("common.yesterday") : dateDMY(iso));
 
   return (
-    <Screen top={false} bg="surface-chat">
-      {/*: the team's thread wears the room's navy header, so it reads as a chat, not a form. */}
-      <NavyHeader back title={t("support.title")} sub={t("support.sub")} />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <ThreadPage>
+      <ChatHeader avatar={<TeamAvatar />} title={t("support.title")} subtitle={t("support.sub")} />
         <FlatList
           ref={list}
           data={messages}
           keyExtractor={(m) => m.id}
-          contentContainerStyle={{ padding: 12, gap: 4, flexGrow: 1 }}
+          contentContainerStyle={{ paddingVertical: 8, flexGrow: 1 }}
           onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={
             q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : (
               <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 32 }}>
-                <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: v2.color.primarySoft, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="chat" size={28} tint={v2.color.primary} />
+                <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: dark.card, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="chat" size={28} tint={dark.link} />
                 </View>
-                <Txt v="body" color="ink-muted" align="center">{t("support.empty")}</Txt>
+                <Txt v="body" style={{ color: dark.muted }} align="center">{t("support.empty")}</Txt>
               </View>
             )
           }
@@ -73,7 +73,8 @@ export default function Support() {
                   mine={mine}
                   senderName={mine ? me : t("support.team")}
                   senderId={mine ? "me" : "platform"}
-                  showName={!mine && prev?.from !== "platform"}
+                  first={newDay || prev?.from !== item.from}
+                  showName
                   body={item.body}
                   attachments={[]}
                   at={item.createdAt}
@@ -84,7 +85,15 @@ export default function Support() {
           }}
         />
         <Composer placeholder={t("support.ph")} onSend={(text) => send.mutate(text)} />
-      </KeyboardAvoidingView>
-    </Screen>
+    </ThreadPage>
+  );
+}
+
+/** The platform team's picture in the header. */
+function TeamAvatar() {
+  return (
+    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: dark.actionSoft, alignItems: "center", justifyContent: "center" }}>
+      <Icon name="help" size={21} tint={dark.action} />
+    </View>
   );
 }

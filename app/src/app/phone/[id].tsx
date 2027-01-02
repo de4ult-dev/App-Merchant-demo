@@ -13,9 +13,10 @@ import { colourHex, colourName } from "../../lib/colours";
 import { ltr, money } from "../../lib/format";
 import { useLang } from "../../state/settings";
 import { v2 } from "../../theme/v2";
+import { PriceLine } from "../../features/prices/PriceLine";
 import { AppBar, Button, IconButton, PriceChange, Screen, StateView } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
-import { Group, LightChip, Line, PricePill, Row } from "../../ui/layout";
+import { Group, Chip, Line, PricePill, Row } from "../../ui/layout";
 
 /**
  * Phone page: today's platform price for the selected variant with its recent history, open room
@@ -51,8 +52,8 @@ export default function PhoneDetails() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["following"] }),
   });
 
-  if (q.isLoading) return <Screen bg="surface"><AppBar /><StateView kind="loading" /></Screen>;
-  if (q.isError || !model) return <Screen bg="surface"><AppBar /><StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /></Screen>;
+  if (q.isLoading) return <Screen><AppBar /><StateView kind="loading" /></Screen>;
+  if (q.isError || !model) return <Screen><AppBar /><StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /></Screen>;
 
   const variant = q.data!.variants.find((v) => v.storageGb === storage && v.colour === colour)
     ?? q.data!.variants.find((v) => v.storageGb === storage)
@@ -63,12 +64,8 @@ export default function PhoneDetails() {
   // Only offers on this very model: the text search also matches neighbours ("A55" in "A55s").
   const roomOffers = (offers.data?.posts ?? []).filter((p) => !p.phoneModelId || p.phoneModelId === id);
 
-  // Oldest day first; the newest bar is drawn darker.
-  const days = [...(history.data?.series ?? [])].reverse();
-  const lows = days.map((d) => d.low);
-  const min = lows.length ? Math.min(...lows) : 0;
-  const max = lows.length ? Math.max(...lows) : 0;
-  const barHeight = (v: number) => (max === min ? 22 : 10 + ((v - min) / (max - min)) * 26);
+  // Oldest day first.
+  const lows = [...(history.data?.series ?? [])].reverse().map((d) => d.low);
 
   return (
     <Screen bg="surface-page">
@@ -81,28 +78,25 @@ export default function PhoneDetails() {
         }
       />
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        {/* Today's price: the amber card. */}
-        <View style={{ backgroundColor: v2.color.accent, borderRadius: 16, marginHorizontal: 16, marginTop: 14, padding: 16, gap: 2 }}>
-          <Txt v="label" weight={500} style={{ color: v2.color.onAccent }}>{t("phone.todayPrice")}</Txt>
-          {price !== null && price !== undefined ? (
-            <View style={{ flexDirection: "row", direction: "ltr", alignItems: "baseline", gap: 6, alignSelf: rtl ? "flex-end" : "flex-start" }}>
-              {rtl ? <Txt v="label" weight={700} style={{ color: v2.color.onAccent }}>{t("common.currency")}</Txt> : null}
-              <Txt v="price-lg" ltr style={{ color: v2.color.onAccent, fontSize: 32, lineHeight: 40 }}>{money(price)}</Txt>
-              {rtl ? null : <Txt v="label" weight={700} style={{ color: v2.color.onAccent }}>{t("common.currency")}</Txt>}
-            </View>
-          ) : (
-            <Txt v="title" weight={600} style={{ color: v2.color.onAccent }}>{t("prices.unpricedToday")}</Txt>
-          )}
-          <Line gap={8}>
-            <PriceChange delta={delta} size="sm" />
-            {days.length > 1 ? <Txt v="caption" style={{ color: v2.color.onAccent }}>{t("phone.sinceWeek")}</Txt> : null}
-          </Line>
-          {days.length > 1 ? (
-            <Line gap={5} align="flex-end" style={{ height: 40, marginTop: 8 }}>
-              {days.map((d, i) => (
-                <View key={d.date} style={{ flex: 1, height: barHeight(d.low), borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: i === days.length - 1 ? v2.color.onAccent : "rgba(31,19,0,0.22)" }} />
-              ))}
-            </Line>
+        {/* Today's price, and where it has been. */}
+        <View style={{ backgroundColor: v2.color.card, borderRadius: 22, marginHorizontal: 16, marginTop: 6, overflow: "hidden" }}>
+          <View style={{ padding: 18, paddingBottom: 12, gap: 4 }}>
+            <Txt v="label" style={{ color: v2.color.muted }}>{t("phone.todayPrice")}</Txt>
+            {price !== null && price !== undefined ? (
+              <View style={{ flexDirection: rtl ? "row-reverse" : "row", direction: "ltr", alignItems: "baseline", gap: 6 }}>
+                <Txt v="price-lg" ltr style={{ color: v2.color.accent, fontSize: 40, lineHeight: 50 }}>{money(price)}</Txt>
+                <Txt v="label" weight={600} style={{ color: v2.color.accent }}>{t("common.currency")}</Txt>
+              </View>
+            ) : (
+              <Txt v="title" weight={600}>{t("prices.unpricedToday")}</Txt>
+            )}
+            <Line gap={8}><PriceChange delta={delta} size="sm" /></Line>
+          </View>
+          {lows.length > 1 ? (
+            <>
+              <Txt v="caption" style={{ color: v2.color.muted, paddingHorizontal: 18 }}>{t("phone.sinceWeek")}</Txt>
+              <PriceLine values={lows} />
+            </>
           ) : null}
         </View>
 
@@ -111,7 +105,7 @@ export default function PhoneDetails() {
           <View style={{ paddingHorizontal: 16, paddingTop: 14, gap: 10 }}>
             {model.specs.storageOptionsGb.length > 1 ? (
               <Line gap={8} style={{ flexWrap: "wrap" }}>
-                {model.specs.storageOptionsGb.map((s) => <LightChip key={s} ltr label={`${s} GB`} on={storage === s} onPress={() => setStorage(s)} />)}
+                {model.specs.storageOptionsGb.map((s) => <Chip key={s} ltr label={`${s} GB`} on={storage === s} onPress={() => setStorage(s)} />)}
               </Line>
             ) : null}
             {model.colours.length > 1 ? (
@@ -161,7 +155,7 @@ export default function PhoneDetails() {
           ))}
         </Group>
       </ScrollView>
-      <Line gap={10} style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: v2.color.card, borderTopWidth: 1, borderTopColor: v2.color.border }}>
+      <Line gap={10} style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: v2.color.page, borderTopWidth: 1, borderTopColor: v2.color.border }}>
         <View style={{ flex: 1 }}><Button kind="secondary" icon="compare" label={t("phone.compare")} onPress={() => push({ pathname: "/compare", params: { ids: id } })} full /></View>
         <View style={{ flex: 1.2 }}>
           <Button

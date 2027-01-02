@@ -9,10 +9,11 @@ import { v2 } from "../theme/v2";
 import { Icon } from "../ui/Icon";
 import { Button, Screen } from "../ui/kit";
 import { Txt } from "../ui/Txt";
-import { Group, Line, NavyHeader } from "../ui/layout";
+import { Group, Line, ScreenHeader, useBottomSpace } from "../ui/layout";
 
 /** Market rules. Must be accepted once before writing in the market. */
 export default function Rules() {
+  const bottom = useBottomSpace(16);
   const { t } = useTranslation();
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ["legal", "market-rules"], queryFn: legal.marketRules });
@@ -29,7 +30,7 @@ export default function Rules() {
   return (
     <Screen top={false} bg="surface-page">
       {/* No way back until they are accepted: the room is behind this screen. */}
-      <NavyHeader back={!!accepted} title={t("rules.title")} sub={t("rules.intro")} />
+      <ScreenHeader back={!!accepted} title={t("rules.title")} sub={t("rules.intro")} />
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         <Group title={t("rules.allowed")}>
           {ok.map((k, i) => <Rule key={k} ok first={i === 0} text={t(`rules.${k}`)} />)}
@@ -49,7 +50,7 @@ export default function Rules() {
           ))}
         </Group>
       </ScrollView>
-      <View style={{ padding: 16, backgroundColor: v2.color.card, ...shadow.sheet }}>
+      <View style={{ padding: 16, paddingBottom: bottom, backgroundColor: v2.color.card, ...shadow.sheet }}>
         <Button label={accepted ? t("common.back") : t("rules.accept")} loading={accept.isPending} onPress={() => (accepted ? back() : accept.mutate())} full />
       </View>
     </Screen>
@@ -59,8 +60,8 @@ export default function Rules() {
 function Rule({ ok, text, first }: { ok?: boolean; text: string; first?: boolean }) {
   return (
     <Line gap={12} style={{ paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: v2.color.border }}>
-      <View style={{ width: 26, height: 26, borderRadius: 9, backgroundColor: ok ? v2.color.followSoft : v2.color.dangerSoft, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={ok ? "check" : "x"} size={15} tint={ok ? v2.color.followInk : v2.color.danger} strokeWidth={2.5} />
+      <View style={{ width: 26, height: 26, borderRadius: 9, backgroundColor: ok ? v2.color.downSoft : v2.color.dangerSoft, alignItems: "center", justifyContent: "center" }}>
+        <Icon name={ok ? "check" : "x"} size={15} tint={ok ? v2.color.down : v2.color.danger} strokeWidth={2.5} />
       </View>
       <Txt v="body-sm" style={{ flex: 1, color: v2.color.ink }}>{text}</Txt>
     </Line>

@@ -1,41 +1,31 @@
+import { dark } from "./dark";
+
 /** Design tokens for the current look. Screens still on `colors` move here over time. */
 export const v2 = {
   color: {
-    primary: "#14325c",
-    primaryHover: "#0d2445",
-    primaryTile: "#274269",
-    primarySoft: "#e6edf7",
-    accent: "#f2a51a",
-    accentSoft: "#fff3d6",
-    onAccent: "#1f1300",
-    page: "#f5f7fa",
-    card: "#ffffff",
-    sunken: "#eef1f5",
-    border: "#d5dce5",
-    borderStrong: "#8a94a5",
-    ink: "#0f1b2d",
-    muted: "#4f5470",
-    subtle: "#6b7789",
-    danger: "#b42318",
-    dangerSoft: "#fdecea",
-    /** Verified badge: mint check and label on a 10% white pill. */
-    badgeInk: "#7fe0d3",
-    /** Price drop: mint pill, teal text. */
-    downSoft: "#e3f4f1",
-    downInk: "#0f766e",
-    /** The thread: what the other side sent, and what I sent, read off the chat frame. */
-    bubbleIn: "#e3ebf8",
-    bubbleOut: "#ffffff",
-    /** "Follow" on the offer card: a mint fill with a deeper mint edge, not a flat chip. */
-    followSoft: "#e6f7ee",
-    followEdge: "#0f8a4d",
-    followInk: "#0b6b3d",
-    /** The price on the offer card: the amber chip, with dark ink on it. */
-    priceChip: "#f2a51a",
-    priceInk: "#1f1300",
+    primary: dark.action,
+    onPrimary: dark.onAction,
+    primarySoft: dark.actionSoft,
+    accent: dark.accent,
+    accentSoft: dark.accentSoft,
+    onAccent: dark.onAccent,
+    page: dark.page,
+    card: dark.card,
+    sunken: dark.sunken,
+    border: dark.border,
+    borderStrong: dark.borderStrong,
+    ink: dark.ink,
+    muted: dark.muted,
+    subtle: dark.subtle,
+    danger: dark.danger,
+    dangerSoft: dark.dangerSoft,
+    down: dark.down,
+    downSoft: dark.downSoft,
+    up: dark.up,
+    upSoft: dark.upSoft,
   },
-  /** Flat surfaces: cards 16, inputs 12, chips and buttons a pill. No shadows anywhere. */
-  radius: { card: 16, input: 12, pill: 999 },
+  /** Flat surfaces: cards 18, inputs 14, chips and buttons a pill. No shadows anywhere. */
+  radius: { card: 18, input: 14, pill: 999 },
   /** The type scale, Arabic and English alike (the face differs, the metrics do not). */
   type: {
     title: { size: 19, lineHeight: 30, weight: "600" as const },

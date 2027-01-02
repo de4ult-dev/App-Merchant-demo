@@ -2,7 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { push } from "../../lib/nav";
 import { Image } from "expo-image";
 import { useCallback, useState } from "react";
-import { Alert, DevSettings, Platform, Pressable, ScrollView, View } from "react-native";
+import { Alert, DevSettings, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
@@ -12,12 +12,14 @@ import { useCounters } from "../../api/hooks";
 import { useAuth } from "../../state/auth";
 import { needsDirectionRestart, useSettings } from "../../state/settings";
 import { v2 } from "../../theme/v2";
-import { ChevronForward, Icon, IconName } from "../../ui/Icon";
+import { ChevronForward, Icon } from "../../ui/Icon";
 import { Button } from "../../ui/kit";
+import { Group, Line, Row, StatTile } from "../../ui/layout";
 import { Sheet, SheetOption } from "../../ui/Sheet";
 import { Txt } from "../../ui/Txt";
+import { Press } from "../../ui/Press";
 
-/** Account tab: merchant card over the navy header, then grouped settings rows. */
+/** Account tab: the merchant's card, his numbers, then grouped settings rows. */
 export default function Account() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -58,87 +60,56 @@ export default function Account() {
 
   return (
     <View style={{ flex: 1, backgroundColor: v2.color.page }}>
-        {/* The navy profile block is outside the scroll view, so it stays fixed at the top and a
-            pull only moves the rows under it. */}
-        <View
-          style={{
-            backgroundColor: v2.color.primary,
-            paddingTop: insets.top + 20,
-            paddingHorizontal: 18,
-            paddingBottom: 20,
-          }}
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 24, gap: 14 }}>
+        {/* The whole card is the way into the shop's own screen. */}
+        <Press
+          onPress={() => push(approved ? "/shop" : "/review")}
+          accessibilityRole="button"
+          accessibilityLabel={t("account.shop")}
+          style={({ pressed }) => ({ marginHorizontal: 16, borderRadius: 22, backgroundColor: pressed ? v2.color.sunken : v2.color.card })}
         >
-          {/* The whole block is the way into the shop's own screen: the circle, the name, the
-              badge and the address are one button. */}
-          <Pressable
-            onPress={() => push(approved ? "/shop" : "/review")}
-            accessibilityRole="button"
-            accessibilityLabel={t("account.shop")}
-            style={{ alignItems: "center", gap: 10 }}
-          >
-            <View
-              style={{
-                width: 112,
-                height: 112,
-                borderRadius: 56,
-                backgroundColor: v2.color.accent,
-                alignItems: "center",
-                justifyContent: "center",
-                overflow: "hidden",
-              }}
-            >
+          <Line gap={14} style={{ padding: 16 }}>
+            <View style={{ width: 72, height: 72, borderRadius: 36, flexShrink: 0, backgroundColor: v2.color.accent, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
               {m?.files.logo ? (
-                <Image source={fileSource(m.files.logo)} style={{ width: 112, height: 112 }} contentFit="cover" />
+                <Image source={fileSource(m.files.logo)} style={{ width: 72, height: 72 }} contentFit="cover" />
               ) : (
-                <Txt v="title" weight={600} style={{ color: v2.color.onAccent, fontSize: 36, lineHeight: 44 }}>
-                  {(m?.displayName ?? "؟").slice(0, 1).toUpperCase()}
-                </Txt>
+                <Txt v="title" weight={700} align="center" style={{ color: v2.color.onAccent, fontSize: 28, lineHeight: 38 }}>{(m?.displayName ?? "؟").slice(0, 1).toUpperCase()}</Txt>
               )}
             </View>
-
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Txt v="body" weight={600} color="on-primary" numberOfLines={1} style={{ maxWidth: 260 }}>{m?.displayName ?? ""}</Txt>
-              {approved ? <Icon name="verified" size={18} tint={v2.color.primarySoft} strokeWidth={v2.icon.stroke} /> : null}
+            <View style={{ flex: 1, minWidth: 0, gap: 2, alignItems: "flex-start" }}>
+              <Line gap={6} style={{ maxWidth: "100%" }}>
+                <Txt v="title" weight={700} numberOfLines={1} style={{ flexShrink: 1 }}>{m?.displayName ?? ""}</Txt>
+                {approved ? <Icon name="verified" size={18} tint={v2.color.down} /> : null}
+              </Line>
+              {place ? <Txt v="caption" color="ink-muted" numberOfLines={1}>{place}</Txt> : null}
+              {!approved && m ? (
+                <View style={{ paddingHorizontal: 10, height: 24, justifyContent: "center", borderRadius: v2.radius.pill, backgroundColor: v2.color.accentSoft }}>
+                  <Txt v="caption" weight={600} style={{ color: v2.color.accent }}>{t(`status.${m.status}`)}</Txt>
+                </View>
+              ) : null}
             </View>
+            <ChevronForward />
+          </Line>
+        </Press>
 
-            {place ? (
-              <Txt v="caption" color="on-primary-muted" numberOfLines={1}>{place}</Txt>
-            ) : null}
+        <Line gap={10} style={{ paddingHorizontal: 16 }}>
+          <StatTile value={c ? String(c.rows.postsOpen) : "–"} label={t("account.myOffersShort")} tint={v2.color.accent} onPress={() => push("/my-offers")} />
+          <StatTile value={follows === undefined ? "–" : String(follows)} label={t("account.following")} onPress={() => push("/following")} />
+          <StatTile value={c ? String(c.rows.saved) : "–"} label={t("account.savedNews")} onPress={() => push("/saved")} />
+        </Line>
 
-            {!approved && m ? (
-              <View style={{ paddingHorizontal: 10, height: 22, justifyContent: "center", borderRadius: v2.radius.pill, backgroundColor: v2.color.accent }}>
-                <Txt v="caption" weight={500} style={{ color: v2.color.onAccent, fontSize: 12, lineHeight: 18 }}>{t(`status.${m.status}`)}</Txt>
-              </View>
-            ) : null}
-          </Pressable>
-        </View>
-
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        <View style={{ paddingHorizontal: 18, paddingTop: 15, gap: 15 }}>
-          <Group>
-            <Row icon="package" label={t("account.myOffersShort")} value={c ? String(c.rows.postsOpen) : undefined} onPress={() => push("/my-offers")} />
-            <Row icon="star" label={t("account.followedShort")} value={follows === undefined ? undefined : String(follows)} onPress={() => push("/following")} />
-            <Row icon="bookmark" label={t("account.savedNews")} value={c ? String(c.rows.saved) : undefined} onPress={() => push("/saved")} last />
-          </Group>
-
-          <Group>
-            <Row icon="bell" label={t("account.notifications")} onPress={() => push("/notification-settings")} />
-            <Row icon="globe" label={t("account.language")} value={lang === "ar" ? t("account.arabic") : t("account.english")} onPress={() => setSheet("lang")} />
-            <Row icon="help" label={t("account.support")} onPress={() => push("/contact")} last />
-          </Group>
-
-          <Group>
-            <Row icon="logout" label={t("account.logout")} danger onPress={() => setSheet("logout")} last />
-          </Group>
-
-          {/* The frame has no row for these two, so they sit under the sign-out card as small
-              links: nothing a merchant could reach before is lost. */}
-          <View style={{ flexDirection: "row", justifyContent: "center", gap: 18, paddingTop: 2 }}>
-            <Link label={t("account.rules")} onPress={() => push("/rules")} />
-            <Link label={t("account.privacy")} onPress={() => setSheet("privacy")} />
-          </View>
-
-        </View>
+        <Group>
+          <Row first icon="bell" title={t("account.notifications")} onPress={() => push("/notification-settings")} />
+          <Row icon="globe" title={t("account.language")} end={<Txt v="caption" color="ink-subtle">{lang === "ar" ? t("account.arabic") : t("account.english")}</Txt>} onPress={() => setSheet("lang")} />
+        </Group>
+        <Group>
+          <Row first icon="help" title={t("account.support")} onPress={() => push("/contact")} />
+          <Row icon="file" title={t("account.rules")} onPress={() => push("/rules")} />
+          <Row icon="lock" title={t("account.privacy")} onPress={() => setSheet("privacy")} />
+        </Group>
+        <Group>
+          <Row first icon="logout" title={t("account.logout")} danger chevron={false} onPress={() => setSheet("logout")} />
+        </Group>
       </ScrollView>
 
       <Sheet open={sheet === "lang"} onClose={() => setSheet(null)} title={t("langSheet.title")} sub={t("langSheet.sub")}>
@@ -156,61 +127,5 @@ export default function Account() {
         <SheetOption icon="x" label={t("common.back")} onPress={() => setSheet(null)} />
       </Sheet>
     </View>
-  );
-}
-
-/** A white card of 56dp rows, divided by hairlines. */
-function Group({ children }: { children: React.ReactNode }) {
-  return (
-    <View style={{ backgroundColor: v2.color.card, borderRadius: v2.radius.card, borderWidth: 1, borderColor: v2.color.border, overflow: "hidden" }}>
-      {children}
-    </View>
-  );
-}
-
-function Row({
-  icon, label, value, onPress, danger, last,
-}: { icon: IconName; label: string; value?: string; onPress: () => void; danger?: boolean; last?: boolean }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={{
-        height: 56,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        paddingHorizontal: 16,
-        borderBottomWidth: last ? 0 : 1,
-        borderBottomColor: v2.color.sunken,
-      }}
-    >
-      <View
-        style={{
-          width: v2.icon.circle,
-          height: v2.icon.circle,
-          borderRadius: v2.icon.circle / 2,
-          backgroundColor: danger ? v2.color.dangerSoft : v2.color.sunken,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Icon name={icon} size={20} tint={danger ? v2.color.danger : v2.color.primary} strokeWidth={v2.icon.stroke} />
-      </View>
-      <Txt v="label" weight={500} numberOfLines={1} style={{ flex: 1, color: danger ? v2.color.danger : v2.color.ink }}>
-        {label}
-      </Txt>
-      {value ? <Txt v="caption" style={{ color: v2.color.subtle }}>{value}</Txt> : null}
-      <ChevronForward size={18} color={danger ? "danger" : "ink-subtle"} />
-    </Pressable>
-  );
-}
-
-function Link({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button">
-      <Txt v="caption" style={{ color: v2.color.subtle, textDecorationLine: "underline" }}>{label}</Txt>
-    </Pressable>
   );
 }

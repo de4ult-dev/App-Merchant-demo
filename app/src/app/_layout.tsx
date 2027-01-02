@@ -58,18 +58,20 @@ export default function RootLayout() {
 
   const signedIn = status === "signedIn";
   const dir = lang === "ar" ? "rtl" : "ltr";
+  // Android grows a new screen from 85% by default. A plain slide from the reading side's end instead.
+  const animation = Platform.OS === "android" ? (lang === "ar" ? "ios_from_left" : "ios_from_right") : "default";
 
   return (
     <QueryClientProvider client={queryClient}>
       <SafeAreaProvider>
         {/* Direction follows the app language: no reload, works in Expo Go. */}
         <View style={{ flex: 1, direction: dir, backgroundColor: colors["surface-page"] }} {...(Platform.OS === "web" ? ({ dir } as object) : {})}>
-          <StatusBar style={status === "loading" ? "light" : "dark"} />
+          <StatusBar style="light" />
           {/* Notifications raised by the app itself, on whichever screen is open. Renders nothing. */}
           <LocalNotifications />
           {/* Until the saved session is known, show the splash: rendering the routes now would
               fail their guards and lose a deep link (e.g. a notification opening /phone/123). */}
-          {status === "loading" ? <SplashView /> : <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors["surface-page"] } }}>
+          {status === "loading" ? <SplashView /> : <Stack screenOptions={{ headerShown: false, animation, contentStyle: { backgroundColor: colors["surface-page"] } }}>
             <Stack.Screen name="index" />
             <Stack.Protected guard={status === "signedOut"} redirectTo="index">
               <Stack.Screen name="login" />
@@ -91,7 +93,8 @@ export default function RootLayout() {
               <Stack.Screen name="post/new" options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }} />
               <Stack.Screen name="close/[id]" options={{ presentation: "transparentModal", animation: "fade" }} />
               <Stack.Screen name="chat/[id]" />
-              <Stack.Screen name="rules" options={{ presentation: "modal" }} />
+              <Stack.Screen name="room" />
+              <Stack.Screen name="rules" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
               <Stack.Screen name="news/[id]" />
               <Stack.Screen name="my-offers" />
               <Stack.Screen name="following" />

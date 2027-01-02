@@ -242,12 +242,12 @@ export function PhotoEditor({ photo, onCancel, onDone }: { photo: PickedImage | 
 
   return (
     <Modal visible={!!photo} animationType="slide" onRequestClose={onCancel} transparent={false}>
-      <View style={{ flex: 1, backgroundColor: "#0B1220", paddingTop: insets.top }}>
+      <View style={{ flex: 1, backgroundColor: "#0b0d0e", paddingTop: insets.top }}>
         <View style={{ flexDirection: "row", alignItems: "center", height: 56, paddingHorizontal: 8 }}>
           <Pressable onPress={onCancel} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel={t("editor.cancel")}>
-            <Icon name="x" size={22} color="on-primary" />
+            <Icon name="x" size={22} color="ink" />
           </Pressable>
-          <Txt v="label" weight={600} color="on-primary" style={{ flex: 1 }} align="center">{t("editor.title")}</Txt>
+          <Txt v="label" weight={600} color="ink" style={{ flex: 1 }} align="center">{t("editor.title")}</Txt>
           <Pressable onPress={finish} disabled={busy} style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", opacity: busy ? 0.6 : 1 }} accessibilityLabel={t("editor.done")}>
             {busy ? <ActivityIndicator size="small" color={colors["on-accent"]} /> : <Txt v="label" weight={700} color="on-accent">{t("editor.done")}</Txt>}
           </Pressable>
@@ -294,11 +294,11 @@ export function PhotoEditor({ photo, onCancel, onDone }: { photo: PickedImage | 
           {error ? <Txt v="caption" color="danger" style={{ marginTop: 10 }}>{error}</Txt> : null}
         </View>
 
-        <View style={{ paddingHorizontal: 12, paddingBottom: Math.max(insets.bottom, 12), paddingTop: 10, gap: 10, backgroundColor: "#0B1220" }}>
+        <View style={{ paddingHorizontal: 12, paddingBottom: Math.max(insets.bottom, 12), paddingTop: 10, gap: 10, backgroundColor: "#0b0d0e" }}>
           {mode === "crop" ? (
             <View style={{ flexDirection: "row", gap: 10 }}>
               <Pressable onPress={() => { setMode("pen"); setCrop(null); }} style={{ flex: 1, height: 44, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" }} accessibilityLabel={t("editor.cancelCrop")}>
-                <Txt v="label" weight={600} color="on-primary">{t("editor.cancelCrop")}</Txt>
+                <Txt v="label" weight={600} color="ink">{t("editor.cancelCrop")}</Txt>
               </Pressable>
               <Pressable onPress={applyCrop} disabled={busy} style={{ flex: 1, height: 44, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }} accessibilityLabel={t("editor.applyCrop")}>
                 <Txt v="label" weight={700} color="on-accent">{t("editor.applyCrop")}</Txt>
@@ -325,8 +325,8 @@ export function PhotoEditor({ photo, onCancel, onDone }: { photo: PickedImage | 
                 ))}
               </View>
               <Pressable onPress={() => setStrokes((s) => s.slice(0, -1))} disabled={!canUndo} style={{ height: 44, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.12)", flexDirection: "row", alignItems: "center", gap: 6, opacity: canUndo ? 1 : 0.4 }} accessibilityLabel={t("editor.undo")}>
-                <Icon name="back" size={18} color="on-primary" />
-                <Txt v="label" weight={600} color="on-primary">{t("editor.undo")}</Txt>
+                <Icon name="back" size={18} color="ink" />
+                <Txt v="label" weight={600} color="ink">{t("editor.undo")}</Txt>
               </Pressable>
             </View>
           )}

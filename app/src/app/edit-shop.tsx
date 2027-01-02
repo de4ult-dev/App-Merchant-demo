@@ -11,7 +11,7 @@ export default function EditShop() {
   const { t } = useTranslation();
   const merchant = useAuth((s) => s.merchant);
   return (
-    <Screen bg="surface">
+    <Screen>
       <AppBar sub={t("register.last")} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ShopForm existing={merchant?.merchant} onDone={() => back()} />

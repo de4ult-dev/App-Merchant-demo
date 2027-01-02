@@ -65,16 +65,16 @@ export default function ClosePostSheet() {
     const on = result === v;
     const good = v === "sold";
     return (
-      <Pressable onPress={() => setResult(v)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ flex: 1, height: 54, borderRadius: 14, borderWidth: on ? 2 : 1.5, borderColor: on ? (good ? v2.color.downInk : v2.color.primary) : v2.color.border, backgroundColor: on ? (good ? v2.color.downSoft : v2.color.primarySoft) : v2.color.card, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 }}>
-        {on && good ? <Icon name="check" size={18} tint={v2.color.downInk} /> : null}
-        <Txt v="label" weight={600} style={{ color: on ? (good ? v2.color.downInk : v2.color.primary) : v2.color.ink }}>{label}</Txt>
+      <Pressable onPress={() => setResult(v)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ flex: 1, height: 54, borderRadius: 14, borderWidth: on ? 2 : 1.5, borderColor: on ? (good ? v2.color.down : v2.color.primary) : v2.color.border, backgroundColor: on ? (good ? v2.color.downSoft : v2.color.primarySoft) : v2.color.card, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 }}>
+        {on && good ? <Icon name="check" size={18} tint={v2.color.down} /> : null}
+        <Txt v="label" weight={600} style={{ color: on ? (good ? v2.color.down : v2.color.primary) : v2.color.ink }}>{label}</Txt>
       </Pressable>
     );
   };
 
   return (
     <View style={{ flex: 1, justifyContent: "flex-end", direction: rtl ? "rtl" : "ltr" }}>
-      <Pressable style={{ ...StyleFill, backgroundColor: "rgba(15,27,45,0.45)" }} onPress={() => back()} />
+      <Pressable style={{ ...StyleFill, backgroundColor: "rgba(0,0,0,0.62)" }} onPress={() => back()} />
       <View style={{ backgroundColor: v2.color.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 20, paddingTop: 8, paddingBottom: insets.bottom + 16, gap: 14 }}>
         <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: v2.color.border }} />
         <Line>

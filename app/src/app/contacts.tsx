@@ -1,48 +1,74 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, Pressable, RefreshControl, TextInput, View } from "react-native";
+import { Alert, AppState, FlatList, Pressable, RefreshControl, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { push } from "../lib/nav";
 import { colors, radius } from "../theme";
 import { AppBar, Button, Screen, StateView } from "../ui/kit";
 import { Icon } from "../ui/Icon";
+import { useBottomSpace } from "../ui/layout";
 import { Txt } from "../ui/Txt";
-import { contactsSupported, permissionGranted, SyncState, syncContacts } from "../features/contacts/sync";
-import { loadContactMap, matchedContacts } from "../features/contacts/store";
+import { askPermission, contactsSupported, permissionGranted, syncContacts } from "../features/contacts/sync";
+import { ContactEntry, loadContactMap, matchedContacts, syncedRecently } from "../features/contacts/store";
+
+type State =
+  | { kind: "unsupported" | "loading" | "ask" | "denied" | "syncing" }
+  | { kind: "ready"; contacts: ContactEntry[] }
+  | { kind: "error"; message: string };
 
 /**
  * Address-book contacts who use the app, with search. Tapping one opens a draft thread; no chat
  * is created until a message is sent.
  */
 export default function ContactsScreen() {
+  const bottom = useBottomSpace();
   const { t } = useTranslation();
-  const [state, setState] = useState<SyncState>({ kind: contactsSupported ? "ask" : "unsupported" });
+  const [state, setState] = useState<State>({ kind: contactsSupported ? "loading" : "unsupported" });
+  const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
 
-  const run = useCallback(async () => {
-    setState({ kind: "syncing" });
+  /** The saved list stays on screen while the new one is made, and if making it fails. */
+  const sync = useCallback(async (quiet: boolean) => {
+    const before = matchedContacts();
+    setState(before.length ? { kind: "ready", contacts: before } : { kind: "syncing" });
     try {
-      const matched = await syncContacts();
-      setState({ kind: "ready", contacts: matched });
+      setState({ kind: "ready", contacts: await syncContacts() });
     } catch (error: any) {
-      setState(error?.code === "denied" ? { kind: "denied" } : { kind: "error", message: error?.message ?? t("contacts.failed") });
+      const message = error?.message ?? t("contacts.failed");
+      if (!before.length) setState({ kind: "error", message });
+      else if (!quiet) Alert.alert(t("contacts.title"), message);
     }
   }, [t]);
 
+  const allow = useCallback(async () => {
+    if (await askPermission()) await sync(false);
+    else setState({ kind: "denied" });
+  }, [sync]);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await sync(false);
+    setRefreshing(false);
+  }, [sync]);
+
   useEffect(() => {
     if (!contactsSupported) return;
-    // A permission granted earlier needs no tap: read the saved names and sync quietly.
-    (async () => {
+    void (async () => {
       await loadContactMap();
-      if (!(await permissionGranted())) return;
-      try {
-        const matched = await syncContacts();
-        setState({ kind: "ready", contacts: matched });
-      } catch {
-        setState({ kind: "ready", contacts: matchedContacts() });
-      }
+      if (!(await permissionGranted())) setState({ kind: "ask" });
+      else if (syncedRecently()) setState({ kind: "ready", contacts: matchedContacts() });
+      else await sync(true);
     })();
-  }, []);
+  }, [sync]);
+
+  // Back from the phone's settings, where he may have just allowed it.
+  useEffect(() => {
+    if (state.kind !== "denied") return;
+    const back = AppState.addEventListener("change", (next) => {
+      if (next === "active") void permissionGranted().then((ok) => { if (ok) void sync(true); });
+    });
+    return () => back.remove();
+  }, [state.kind, sync]);
 
   const list = useMemo(() => {
     if (state.kind !== "ready") return [];
@@ -52,7 +78,7 @@ export default function ContactsScreen() {
   }, [state, query]);
 
   return (
-    <Screen bg="surface">
+    <Screen>
       <AppBar title={t("contacts.title")} />
       {state.kind === "unsupported" ? (
         <View style={{ padding: 16 }}>
@@ -83,7 +109,7 @@ export default function ContactsScreen() {
 
           {state.kind === "ask" ? (
             <View style={{ padding: 16 }}>
-              <Pressable onPress={run} accessibilityRole="button" accessibilityLabel={t("contacts.allow")}>
+              <Pressable onPress={allow} accessibilityRole="button" accessibilityLabel={t("contacts.allow")}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: colors["surface-page"], borderWidth: 1, borderColor: colors.border }}>
                   <Icon name="user" size={20} color="primary" />
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -101,7 +127,7 @@ export default function ContactsScreen() {
                 <Txt v="label" weight={600}>{t("contacts.denied")}</Txt>
                 <Txt v="caption" color="ink-muted" style={{ marginTop: 2 }}>{t("contacts.deniedBody")}</Txt>
                 <View style={{ marginTop: 10 }}>
-                  <Button label={t("contacts.allow")} onPress={run} />
+                  <Button label={t("contacts.allow")} onPress={allow} />
                 </View>
               </View>
             </View>
@@ -116,7 +142,7 @@ export default function ContactsScreen() {
           {state.kind === "error" ? (
             <View style={{ padding: 16, gap: 8 }}>
               <Txt v="caption" color="ink-muted">{state.message}</Txt>
-              <Button label={t("common.retry")} onPress={run} />
+              <Button label={t("common.retry")} onPress={() => void sync(false)} />
             </View>
           ) : null}
 
@@ -124,8 +150,8 @@ export default function ContactsScreen() {
             <FlatList
               data={list}
               keyExtractor={(entry) => entry.userId}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
-              refreshControl={<RefreshControl refreshing={false} onRefresh={() => void run()} />}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottom }}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
               ListEmptyComponent={
                 query.trim() ? (
                   <View style={{ paddingTop: 32 }}>

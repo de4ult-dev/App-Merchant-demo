@@ -8,6 +8,9 @@ import { colors } from "../theme";
 
 const LOCAL = /^(file:|content:|blob:|data:|ph:|assets-library:)/;
 
+/** Shapes already seen, so a photo takes its final height from the first frame the next time. */
+const shapes = new Map<string, { w: number; h: number }>();
+
 /**
  * Chat and room images are served by the backend behind the bearer token. A photo the user just
  * picked lives on the phone until it is uploaded, so it is shown as it is.
@@ -28,7 +31,7 @@ export function AuthImage({
 }) {
   const local = !!url && LOCAL.test(url);
   /** The picture's own shape, read once it has loaded, so nothing is cropped to fit a square. */
-  const [shape, setShape] = useState<{ w: number; h: number } | null>(null);
+  const [shape, setShape] = useState(() => (url ? shapes.get(url) ?? null : null));
   const [src, setSrc] = useState<string | null>(local ? url : Platform.OS === "web" ? null : url);
 
   useEffect(() => {
@@ -70,7 +73,10 @@ export function AuthImage({
       contentFit={height ? "cover" : "contain"}
       onLoad={(e) => {
         const s = e?.source;
-        if (s?.width && s?.height) setShape({ w: s.width, h: s.height });
+        if (!s?.width || !s?.height || (shape?.w === s.width && shape.h === s.height)) return;
+        const seen = { w: s.width, h: s.height };
+        if (url) shapes.set(url, seen);
+        setShape(seen);
       }}
       transition={150}
     />

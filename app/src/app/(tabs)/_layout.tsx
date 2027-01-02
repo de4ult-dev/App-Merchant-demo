@@ -5,62 +5,60 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { LiveUpdates } from "../../features/chats/LiveUpdates";
 import { badgeText, useUnreadMessages } from "../../features/chats/unread";
 import { usePush } from "../../lib/push";
 import { useAuth } from "../../state/auth";
-import { colors } from "../../theme";
+import { dark } from "../../theme/dark";
 import { Icon, IconName } from "../../ui/Icon";
 import { Txt } from "../../ui/Txt";
 
 /**
- * Four tabs, and the app opens on the chats. The open market is the room itself now, with its
- * "offers only" chip, so the old market tab stays as a route (links into it still work) but has
- * no place on the bar.
+ * WhatsApp's bar: chats, news, prices and the account. Offers live inside the merchants' room, so
+ * the market keeps its route for old links but has no place here.
  */
 const TABS: { name: string; icon: IconName; label: string }[] = [
   { name: "messages", icon: "chat", label: "tabs.messages" },
-  { name: "prices", icon: "tag", label: "tabs.prices" },
   { name: "news", icon: "news", label: "tabs.news" },
+  { name: "prices", icon: "tag", label: "tabs.prices" },
   { name: "account", icon: "user", label: "tabs.account" },
 ];
 
-/** The design system's TabBar: 64px, icon over label, primary when active, badge on messages. */
 function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const approved = useAuth((s) => s.merchant?.merchant.status === "approved");
   const unreadMessages = useUnreadMessages(approved);
-  // The full home-indicator inset (34 on an iPhone) left a tall white strip under the labels. The
-  // indicator only needs part of it to stay clear of the tabs.
-  const bottomPad = insets.bottom > 0 ? Math.max(insets.bottom - 16, 10) : 0;
-  return (
-    <View style={{ flexDirection: "row", backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingBottom: bottomPad, height: 56 + bottomPad }}>
-      {state.routes.map((route, i) => {
-        const tab = TABS.find((x) => x.name === route.name);
-        if (!tab) return null;
-        const on = state.index === i;
-        return (
-          <Pressable
-            key={route.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onPress={() => !on && navigateToTab(route.key)}
-            style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 1 }}
-          >
-            {/* A short bar over the tab that is open, instead of a heavier icon and label. */}
-            <View style={{ position: "absolute", top: 0, width: 18, height: 3, borderBottomStartRadius: 3, borderBottomEndRadius: 3, backgroundColor: on ? colors.primary : "transparent" }} />
-            <View>
-              <Icon name={tab.icon} size={21} color={on ? "primary" : "ink-subtle"} strokeWidth={on ? 2.2 : 1.9} />
-              {tab.name === "messages" && unreadMessages > 0 ? (
-                <View style={{ position: "absolute", top: -4, end: -10, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
-                  <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 11, lineHeight: 14 }}>{badgeText(unreadMessages)}</Txt>
-                </View>
-              ) : null}
+  // iPhone's home line may overlap the bar's empty edge. Android's buttons may not.
+  const bottomPad = Platform.OS === "ios" ? Math.max(insets.bottom - 16, 0) : insets.bottom;
+
+  const items = TABS.map((tab) => {
+    const index = state.routes.findIndex((r) => r.name === tab.name);
+    const on = state.index === index;
+    const ink = on ? dark.ink : dark.subtle;
+    return (
+      <Pressable
+        key={tab.name}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: on }}
+        onPress={() => !on && navigateToTab(state.routes[index].key)}
+        style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3 }}
+      >
+        <View style={{ width: 52, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: on ? dark.actionSoft : "transparent" }}>
+          <Icon name={tab.icon} size={21} tint={on ? dark.actionInk : ink} strokeWidth={on ? 2.3 : 1.9} />
+          {tab.name === "messages" && unreadMessages > 0 ? (
+            <View style={{ position: "absolute", top: -3, end: 2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: dark.action, alignItems: "center", justifyContent: "center" }}>
+              <Txt v="caption" weight={700} color="on-primary" ltr style={{ fontSize: 11, lineHeight: 14 }}>{badgeText(unreadMessages)}</Txt>
             </View>
-            <Txt v="caption" weight={on ? 600 : 400} color={on ? "primary" : "ink-subtle"} style={{ fontSize: 11, lineHeight: 14 }}>{t(tab.label)}</Txt>
-          </Pressable>
-        );
-      })}
+          ) : null}
+        </View>
+        <Txt v="caption" weight={on ? 600 : 400} style={{ color: ink, fontSize: 11.5, lineHeight: 15 }}>{t(tab.label)}</Txt>
+      </Pressable>
+    );
+  });
+  return (
+    <View style={{ flexDirection: "row", backgroundColor: dark.card, borderTopWidth: 1, borderTopColor: dark.border, paddingBottom: bottomPad, height: 64 + bottomPad }}>
+      {items}
     </View>
   );
 }
@@ -84,10 +82,14 @@ export default function TabsLayout() {
   // The tabs only show for a signed-in merchant, so this is where the phone registers for push.
   usePush(true);
   const keyboardUp = useKeyboardUp();
+  const approved = useAuth((s) => s.merchant?.merchant.status === "approved");
   return (
+    <>
+    {approved ? <LiveUpdates /> : null}
     <Tabs screenOptions={{ headerShown: false }} tabBar={(p) => (keyboardUp ? null : <TabBar {...p} />)}>
       {TABS.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} />)}
       <Tabs.Screen name="market" options={{ href: null }} />
     </Tabs>
+    </>
   );
 }

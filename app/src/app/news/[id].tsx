@@ -13,10 +13,11 @@ import { AppBar, IconButton, Screen, StateView } from "../../ui/kit";
 import { Txt } from "../../ui/Txt";
 import { money } from "../../lib/format";
 import { v2 } from "../../theme/v2";
-import { Group, PricePill, Row } from "../../ui/layout";
+import { Group, PricePill, Row, useBottomSpace } from "../../ui/layout";
 
 /** Article: cover, the story, and the phones it mentions with today's lowest price. */
 export default function Article() {
+  const bottom = useBottomSpace();
   const { t } = useTranslation();
   const lang = useLang();
   const qc = useQueryClient();
@@ -41,7 +42,7 @@ export default function Article() {
 
   const a = q.data?.announcement;
   return (
-    <Screen bg="surface">
+    <Screen>
       <AppBar
         right={a ? (
           <View style={{ flexDirection: "row" }}>
@@ -53,7 +54,7 @@ export default function Article() {
       {q.isLoading ? <StateView kind="loading" /> : null}
       {q.isError ? <StateView kind="error" title={t("article.gone")} body={t("common.network")} onRetry={() => q.refetch()} /> : null}
       {a ? (
-        <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: bottom }}>
           <NewsCover item={a} height={180} />
           <View style={{ padding: 16, gap: 10 }}>
             <CategoryTag category={a.category} />
@@ -75,7 +76,7 @@ export default function Article() {
                     key={m.id}
                     first={i === 0}
                     title={<Txt v="label" weight={600} ltr style={{ color: v2.color.ink }}>{[m.brand, m.model].filter(Boolean).join(" ")}</Txt>}
-                    sub={delta ? <Txt v="caption" weight={600} ltr style={{ color: delta < 0 ? v2.color.downInk : v2.color.danger }}>{`${delta < 0 ? "↓" : "↑"} ${money(Math.abs(delta))}`}</Txt> : undefined}
+                    sub={delta ? <Txt v="caption" weight={600} ltr style={{ color: delta < 0 ? v2.color.down : v2.color.danger }}>{`${delta < 0 ? "↓" : "↑"} ${money(Math.abs(delta))}`}</Txt> : undefined}
                     end={m.lowestSellingPrice != null ? <PricePill value={m.lowestSellingPrice} /> : <Txt v="caption" style={{ color: v2.color.muted }}>{t("prices.unpricedToday")}</Txt>}
                     onPress={() => push({ pathname: "/phone/[id]", params: { id: m.id } })}
                   />

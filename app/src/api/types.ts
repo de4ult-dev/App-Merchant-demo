@@ -193,11 +193,14 @@ export type NotificationType =
   | "account_status"
   | "mention"
   | "support_reply"
-  | "daily_digest";
+  | "daily_digest"
+  | "market_post"
+  | "group_message";
 export type NotificationCategory = "prices" | "messages" | "offers" | "news" | "account" | "mentions";
 export interface AppNotification {
-  /** True for a followed model or brand, the user's own request, or a pinned chat. */
+  /** Rings with the important sound: a new offer, a phone he follows, an answer to him, a pinned chat. */
   followed?: boolean;
+  /** Null for ordinary room talk, which rings and is not kept. */
   id: string;
   type: NotificationType;
   category: NotificationCategory;
@@ -282,7 +285,8 @@ export interface MarketPost {
   colour: string | null;
   condition: Condition | null;
   quantity: number;
-  price: number;
+  /** Null when the merchant left it to be agreed. */
+  price: number | null;
   /** Today's platform price for this phone, or null when unpriced. */
   todayPrice?: number | null;
   currency: string;
@@ -312,7 +316,7 @@ export interface NewPost {
   colour?: string;
   condition?: Condition;
   quantity?: number;
-  price: number;
+  price: number | null;
   notes?: string;
 }
 export interface ClosePost {
@@ -330,7 +334,10 @@ export interface Chat {
   participants: UserBrief[];
   counterpart: UserBrief | null;
   post: { id: string; brand: string | null; model: string | null; price: number | null; currency: string | null; status: string | null } | string | null;
-  lastMessage: { preview: string | null; at: string } | null;
+  /** `mine` and the two times draw the ticks; an older API leaves them out. */
+  lastMessage: { preview: string | null; at: string; mine?: boolean; deliveredAt?: string | null; readAt?: string | null } | null;
+  /** Only on a single chat: the other side has the app open now. */
+  counterpartOnline?: boolean;
   unreadCount: number;
   createdAt?: string;
 }
@@ -363,6 +370,7 @@ export interface ChatMessage {
   createdAt: string;
   /** Client side only: shown before the server confirms it. */
   pending?: boolean;
+  failed?: boolean;
   clientId?: string;
 }
 export interface ChatHistory {
@@ -421,6 +429,7 @@ export interface NotificationSettings {
   directMessages: boolean;
   replyToMyOffer: boolean;
   offersOnMyRequest: boolean;
+  marketOffers: boolean;
   allMarketMessages: boolean;
   mentions: boolean;
   importantNewsOnly: boolean;

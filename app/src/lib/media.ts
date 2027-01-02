@@ -15,6 +15,8 @@ const QUALITY = 0.8;
  */
 export async function preparePhoto(img: PickedImage): Promise<PickedImage> {
   if (Platform.OS === "web") return img;
+  // Already the right size, with its bytes in hand.
+  if (img.base64 && img.type === "image/jpeg" && img.width && img.height && Math.max(img.width, img.height) <= LONG_EDGE) return img;
   try {
     const wide = (img.width ?? 0) >= (img.height ?? 0);
     const actions: ImageManipulator.Action[] = [];

@@ -1,18 +1,19 @@
 import { router } from "expo-router";
 import { replace, back } from "../lib/nav";
 import { ReactNode, useRef } from "react";
-import { ActivityIndicator, Pressable, TextInput, TextInputProps, View, ViewStyle } from "react-native";
+import { ActivityIndicator, TextInput, TextInputProps, View, ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 import { useTranslation } from "react-i18next";
 
-import { colors, radius, shadow } from "../theme";
+import { colors, radius } from "../theme";
 import { fontFamily } from "../theme/type";
 import { useIsRTL, useLang } from "../state/settings";
 import { colourHex } from "../lib/colours";
 import { moneyK, signed } from "../lib/format";
 import { Icon, IconName } from "./Icon";
 import { Txt } from "./Txt";
+import { Press } from "./Press";
 
 type C = keyof typeof colors;
 
@@ -29,8 +30,8 @@ export function Button({
   disabled?: boolean;
   full?: boolean;
 }) {
-  const bg: Record<string, C | undefined> = { primary: "primary", accent: "accent", secondary: "surface", ghost: undefined };
-  const fg: Record<string, C> = { primary: "on-primary", accent: "on-accent", secondary: "primary", ghost: "primary" };
+  const bg: Record<string, C | undefined> = { primary: "primary", accent: "accent", secondary: "surface-sunken", ghost: undefined };
+  const fg: Record<string, C> = { primary: "on-primary", accent: "on-accent", secondary: "ink", ghost: "primary" };
   const off = disabled || loading;
   // A second tap that lands before the screen has reacted is the same tap: publishing an offer or
   // closing a sale must not run twice because the merchant pressed twice.
@@ -43,23 +44,21 @@ export function Button({
     onPress?.();
   };
   return (
-    <Pressable
+    <Press
       onPress={onPress ? fire : undefined}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!off }}
-      style={({ pressed }) => ({ opacity: off ? 0.5 : pressed ? 0.85 : 1, alignSelf: full ? "stretch" : undefined, borderRadius: radius.md })}
+      style={({ pressed }) => ({ opacity: off ? 0.5 : pressed ? 0.85 : 1, alignSelf: full ? "stretch" : undefined, borderRadius: radius.pill, transform: [{ scale: pressed && !off ? 0.98 : 1 }] })}
     >
       {/* The button's own geometry sits on a plain View, so the icon and the label stay on one
           line and the height holds wherever the pressed-state style is not applied. */}
       <View
         style={{
-          height: size === "md" ? 48 : 36,
+          height: size === "md" ? 52 : 38,
           width: full ? "100%" : undefined,
-          paddingHorizontal: size === "md" ? 20 : 12,
-          borderRadius: radius.md,
+          paddingHorizontal: size === "md" ? 20 : 14,
+          borderRadius: radius.pill,
           backgroundColor: bg[kind] ? colors[bg[kind]!] : "transparent",
-          borderWidth: kind === "secondary" ? 1 : 0,
-          borderColor: colors["border-strong"],
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
@@ -69,7 +68,7 @@ export function Button({
         {loading ? <ActivityIndicator color={colors[fg[kind]]} /> : icon ? <Icon name={icon} size={18} color={fg[kind]} /> : null}
         <Txt v="label" weight={600} color={fg[kind]} numberOfLines={1}>{label}</Txt>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -89,10 +88,10 @@ export function TextField({
         placeholderTextColor={colors["ink-subtle"]}
         {...input}
         style={{
-          height: 48,
-          borderRadius: radius.md,
-          borderWidth: error ? 2 : 1,
-          borderColor: error ? colors.danger : colors["border-strong"],
+          height: 52,
+          borderRadius: 14,
+          borderWidth: 1.5,
+          borderColor: error ? colors.danger : colors.border,
           backgroundColor: colors.surface,
           paddingHorizontal: 12,
           fontFamily: fontFamily[400],
@@ -147,47 +146,9 @@ export function PhoneThumb({ colour, size = 56 }: { colour?: string | null; size
   return (
     <View style={{ width: size, height: size, borderRadius: 12, backgroundColor: colors["surface-sunken"], alignItems: "center", justifyContent: "center" }}>
       <Svg width={size * 0.5} height={size * 0.78} viewBox="0 0 28 44">
-        <Rect x={1} y={1} width={26} height={42} rx={5} fill={body} stroke="rgba(0,0,0,0.15)" />
+        <Rect x={1} y={1} width={26} height={42} rx={5} fill={body} stroke="rgba(255,255,255,0.22)" />
         <Rect x={3} y={4} width={22} height={34} rx={2} fill="rgba(255,255,255,0.18)" />
       </Svg>
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------- Chip / Segmented
-export function Chip({ label, on, onPress, count }: { label: string; on?: boolean; onPress?: () => void; count?: number }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={{
-        height: 36, paddingHorizontal: 14, borderRadius: radius.pill, flexDirection: "row", alignItems: "center", gap: 6,
-        backgroundColor: on ? colors.primary : colors.surface, borderWidth: on ? 0 : 1, borderColor: colors.border,
-      }}
-    >
-      <Txt v="label" weight={on ? 600 : 500} color={on ? "on-primary" : "ink"}>{label}</Txt>
-      {count !== undefined ? <Txt v="caption" color={on ? "on-primary-muted" : "ink-muted"} ltr>{String(count)}</Txt> : null}
-    </Pressable>
-  );
-}
-
-export function Segmented<T extends string>({
-  options, value, onChange,
-}: { options: { value: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void }) {
-  return (
-    <View style={{ flexDirection: "row", backgroundColor: colors["surface-sunken"], borderRadius: radius.md, padding: 4 }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => onChange(o.value)}
-            style={[{ flex: 1, height: 40, borderRadius: 8, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 }, on && { backgroundColor: colors.surface, ...shadow.card }]}
-          >
-            <Txt v="label" weight={on ? 600 : 500} color={on ? "primary" : "ink-muted"}>{o.label}</Txt>
-            {o.count !== undefined ? <Txt v="label" weight={on ? 600 : 500} color={on ? "primary" : "ink-muted"} ltr>{String(o.count)}</Txt> : null}
-          </Pressable>
-        );
-      })}
     </View>
   );
 }
@@ -199,7 +160,7 @@ export function Screen({ children, bg = "surface-page", top = true }: { children
 }
 
 export function AppBar({
-  title, sub, right, onBack, bg = "surface",
+  title, sub, right, onBack, bg = "surface-page",
 }: { title?: string; sub?: string; right?: ReactNode; onBack?: (() => void) | false; bg?: C }) {
   const { t } = useTranslation();
   return (
@@ -216,13 +177,13 @@ export function AppBar({
       }}
     >
       {onBack !== false ? (
-        <Pressable
+        <Press
           accessibilityLabel={t("common.back")}
           onPress={() => (onBack ? onBack() : router.canGoBack() ? back() : replace("/"))}
           style={{ width: 44, height: 44, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
         >
           <Icon name="back" />
-        </Pressable>
+        </Press>
       ) : <View style={{ width: 8, flexShrink: 0 }} />}
       {/* The title block hugs the edge the language reads from, so a title that is shorter
           than its row cannot end up stranded on the wrong side. flex-start is that edge in
@@ -245,19 +206,19 @@ export function IconButton({ name, onPress, label, color = "ink", badge, filled 
     onPress?.();
   };
   return (
-    <Pressable accessibilityLabel={label} onPress={onPress ? fire : undefined} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+    <Press accessibilityLabel={label} onPress={onPress ? fire : undefined} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
       <Icon name={name} color={color} filled={filled} />
       {badge ? (
         <View style={{ position: "absolute", top: 6, end: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
           <Txt v="caption" weight={700} color="on-accent" ltr style={{ fontSize: 11, lineHeight: 14 }}>{badge > 99 ? "99+" : String(badge)}</Txt>
         </View>
       ) : null}
-    </Pressable>
+    </Press>
   );
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
-  return <View style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, ...shadow.card, overflow: "hidden" }, style]}>{children}</View>;
+  return <View style={[{ backgroundColor: colors.surface, borderRadius: 18, overflow: "hidden" }, style]}>{children}</View>;
 }
 
 export function SectionHeader({ title, end }: { title: string; end?: ReactNode }) {
@@ -276,7 +237,7 @@ export function PriceRow({
   const lang = useLang();
   const rtl = lang === "ar";
   return (
-    <Pressable
+    <Press
       onPress={onPress}
       style={({ pressed }) => ({
         backgroundColor: pressed ? colors["surface-sunken"] : colors.surface,
@@ -327,7 +288,7 @@ export function PriceRow({
           <PriceChange delta={delta} size="sm" />
         </View>}
       </View>
-    </Pressable>
+    </Press>
   );
 }
 

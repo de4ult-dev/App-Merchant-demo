@@ -4,8 +4,12 @@ import { ApiError, setSignedOutHandler } from "../api/client";
 import { auth, merchants } from "../api/endpoints";
 import { tokens } from "../api/tokens";
 import { closeSocket } from "../realtime/socket";
+import { clearContactMap } from "../features/contacts/store";
 import type { MyMerchant, User } from "../api/types";
 import { queryClient } from "../lib/query";
+import { eraseSnapshot, keepSession, openSnapshot } from "../lib/snapshot";
+
+const RETRY_MS = 3000;
 
 type Status = "loading" | "signedOut" | "signedIn";
 
@@ -42,15 +46,25 @@ export const useAuth = create<AuthState>((set, get) => ({
   bootstrap: async () => {
     const { access } = await tokens.load();
     if (!access) return set({ status: "signedOut" });
-    try {
-      const me = await auth.me();
-      const merchant = await loadMerchant();
-      set({ status: "signedIn", user: me.user, merchant });
-    } catch (e) {
-      // Offline at launch: keep the session, the screens will show retry states.
-      if (e instanceof ApiError && e.status === 0) return set({ status: "signedIn" });
-      await tokens.clear();
-      set({ status: "signedOut", user: null, merchant: null });
+    // Open at once on what the phone remembers; the server confirms it behind.
+    const known = await openSnapshot();
+    if (known) set({ status: "signedIn", ...known });
+    for (;;) {
+      try {
+        const { user } = await auth.me();
+        const merchant = await loadMerchant();
+        // Signed out while this was on its way.
+        if (!tokens.access) return;
+        keepSession(user, merchant);
+        return set({ status: "signedIn", user, merchant });
+      } catch (e) {
+        // A refused session has signed itself out already.
+        if (!tokens.access) return;
+        // The account itself is blocked or gone.
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return get().signOut();
+        // Anything else is a server that is asleep or out of reach: keep trying.
+        await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      }
     }
   },
 
@@ -62,11 +76,13 @@ export const useAuth = create<AuthState>((set, get) => ({
     // not retry it. Drop it so the next listener opens one with this session's token.
     closeSocket();
     const merchant = await loadMerchant();
+    keepSession(user, merchant);
     set({ status: "signedIn", user, merchant, pendingMobile: null });
   },
 
   refreshMerchant: async () => {
     const merchant = await loadMerchant();
+    keepSession(get().user, merchant);
     set({ merchant });
     return merchant;
   },
@@ -83,11 +99,19 @@ export const useAuth = create<AuthState>((set, get) => ({
       set({ status: "signedOut", user: null, merchant: null, pendingMobile: null });
       // The next account on this phone must not see this one's chats or counts.
       queryClient.clear();
+      await eraseSnapshot();
+      await clearContactMap();
     }
   },
 }));
 
-setSignedOutHandler(() => useAuth.setState({ status: "signedOut", user: null, merchant: null }));
+setSignedOutHandler(() => {
+  closeSocket();
+  useAuth.setState({ status: "signedOut", user: null, merchant: null });
+  queryClient.clear();
+  void eraseSnapshot();
+  void clearContactMap();
+});
 
 /** Where a signed-in merchant belongs right now. */
 export function homeFor(merchant: MyMerchant | null): "/register" | "/review" | "/messages" {

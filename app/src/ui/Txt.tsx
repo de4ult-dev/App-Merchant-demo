@@ -4,6 +4,9 @@ import { colors } from "../theme";
 import { fontFamily, NumberVariant, typeStyle, TypeVariant, Weight } from "../theme/type";
 import { useLang } from "../state/settings";
 
+/** The phone's large-text setting is followed up to here; past it, rows and bubbles break. */
+export const MAX_FONT_SCALE = 1.3;
+
 type ColorName = keyof typeof colors;
 
 export interface TxtProps extends TextProps {
@@ -40,6 +43,7 @@ export function Txt({ v = "body", color = "ink", weight, align = "start", ltr, s
       : textAlign;
   return (
     <Text
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
       {...rest}
       style={[
         {

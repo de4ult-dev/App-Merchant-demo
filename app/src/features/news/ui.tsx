@@ -1,22 +1,24 @@
 import { Image } from "expo-image";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import Svg, { Circle, Rect } from "react-native-svg";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
 import { fileSource } from "../../api/client";
 import type { NewsCategory, NewsItem } from "../../api/types";
-import { ago } from "../../lib/format";
-import { useLang } from "../../state/settings";
-import { colors, radius, shadow } from "../../theme";
+import { ago, clock, ltr } from "../../lib/format";
+import { colors, radius } from "../../theme";
+import { dark } from "../../theme/dark";
+import { Line } from "../../ui/layout";
 import { Txt } from "../../ui/Txt";
+import { Press } from "../../ui/Press";
 
 /** Tint per category, matching the drawn covers of screens 08 and 09. */
 const TINT: Record<NewsCategory, { bg: string; phones: string[] }> = {
-  releases: { bg: "#E6EDF7", phones: ["#D9E27A", "#7BA7D9", "#1F2A4D"] },
-  market: { bg: "#FDF3D7", phones: ["#22242B"] },
-  rules: { bg: "#ECEEF2", phones: ["#8A8F98"] },
-  tips: { bg: "#E3F3EE", phones: ["#5B8F75"] },
+  releases: { bg: "#1c2a3d", phones: ["#D9E27A", "#7BA7D9", "#5b6fb0"] },
+  market: { bg: "#2f2713", phones: ["#f2a51a"] },
+  rules: { bg: "#272b30", phones: ["#8A8F98"] },
+  tips: { bg: "#16302a", phones: ["#5B8F75"] },
 };
 
 function DrawnPhone({ fill, w, h }: { fill: string; w: number; h: number }) {
@@ -74,33 +76,28 @@ export function newsWhen(item: Pick<NewsItem, "publishedAt" | "createdAt">, lang
   return ago(at, lang);
 }
 
-/** The first story is a big card with the cover on top; the rest are compact rows. */
-export function NewsCard({ item, hero, onPress }: { item: NewsItem; hero?: boolean; onPress: () => void }) {
+/** Arabic words keep their own order inside the English app. */
+const isolate = (s: string) => `\u2068${s}\u2069`;
+
+/** A story as a channel post: a bubble with its cover, the words, then when it was posted. */
+export function NewsPost({ item, onPress }: { item: NewsItem; onPress: () => void }) {
   const { t } = useTranslation();
-  const lang = useLang();
-  const meta = `${newsWhen(item, lang, t)} · ${readTime(item.readMinutes, t)}`;
-  if (hero) {
-    return (
-      <Pressable onPress={onPress} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, overflow: "hidden", ...shadow.card }}>
-        <NewsCover item={item} height={150} />
-        <View style={{ padding: 16, gap: 6 }}>
-          <CategoryTag category={item.category} />
-          <Txt v="title">{item.title}</Txt>
-          <Txt v="caption" color="ink-muted">{meta}</Txt>
-        </View>
-      </Pressable>
-    );
-  }
   return (
-    <Pressable onPress={onPress} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 12, gap: 12, flexDirection: "row", ...shadow.card }}>
-      <View style={{ width: 88, height: 88, borderRadius: radius.md, overflow: "hidden" }}>
-        <NewsCover item={item} height={88} compact />
+    <Press
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={item.title}
+      style={({ pressed }) => ({ marginHorizontal: 10, marginTop: 8, padding: 4, borderRadius: 14, backgroundColor: pressed ? dark.sunken : dark.bubbleIn })}
+    >
+      <View style={{ borderRadius: 11, overflow: "hidden" }}><NewsCover item={item} height={168} /></View>
+      <View style={{ paddingHorizontal: 9, paddingTop: 9, paddingBottom: 5, gap: 4 }}>
+        <Txt v="label" weight={700} style={{ color: dark.ink, fontSize: 16.5, lineHeight: 26 }}>{isolate(item.title)}</Txt>
+        <Txt v="body-sm" numberOfLines={3} style={{ color: dark.muted, fontSize: 14.5, lineHeight: 23 }}>{isolate(item.body)}</Txt>
+        <Line gap={8} style={{ paddingTop: 2 }}>
+          <Txt v="label" weight={600} style={{ flex: 1, color: dark.action, fontSize: 14, lineHeight: 22 }}>{t("news.readMore")}</Txt>
+          <Txt v="caption" style={{ color: dark.subtle, fontSize: 12, lineHeight: 18 }}>{`${t(`news.${item.category}`)} · ${ltr(clock(item.publishedAt ?? item.createdAt))}`}</Txt>
+        </Line>
       </View>
-      <View style={{ flex: 1, gap: 4 }}>
-        <CategoryTag category={item.category} />
-        <Txt v="label" weight={600} numberOfLines={3}>{item.title}</Txt>
-        <Txt v="caption" color="ink-muted">{meta}</Txt>
-      </View>
-    </Pressable>
+    </Press>
   );
 }

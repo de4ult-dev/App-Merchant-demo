@@ -12,8 +12,9 @@ import { useLang } from "../state/settings";
 import { colors, radius, shadow } from "../theme";
 import { Icon } from "../ui/Icon";
 import { AppBar, Button, Screen, StateView } from "../ui/kit";
-import { PricePill, TabStrip } from "../ui/layout";
+import { PricePill, TabStrip, useBottomSpace } from "../ui/layout";
 import { Txt } from "../ui/Txt";
+import { usePull } from "../lib/usePull";
 
 type Tab = "offer" | "announcement";
 
@@ -22,10 +23,12 @@ type Tab = "offer" | "announcement";
  * and offers. A saved "offer" in the backend is an offer on a buyer request, not a market post.
  */
 export default function Saved() {
+  const bottom = useBottomSpace();
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>("announcement");
   const q = useQuery({ queryKey: ["saved", "list", tab], queryFn: () => saved.list({ kind: tab, limit: 50 }) });
+  const pull = usePull(q.refetch);
   useFocusEffect(
     useCallback(() => {
       q.refetch();
@@ -54,8 +57,8 @@ export default function Saved() {
       <FlatList
         data={q.data?.items ?? []}
         keyExtractor={(it, i) => `${it.kind}-${it.kind === "offer" ? it.offer?.id : it.announcement?.id}-${i}`}
-        contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
+        contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: bottom }}
+        refreshControl={<RefreshControl {...pull} />}
         ListEmptyComponent={
           q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={t("common.network")} onRetry={() => q.refetch()} /> : (
             <StateView kind="empty" title={tab === "offer" ? t("saved.noneOffers") : t("saved.noneNews")} body={tab === "announcement" ? t("saved.noneNewsSub") : undefined} />

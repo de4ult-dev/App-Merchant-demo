@@ -12,8 +12,9 @@ import type { PhoneModel } from "../api/types";
 import { clock, ltr, money } from "../lib/format";
 import { radius } from "../theme";
 import { Card, PriceRow, Screen, SectionHeader, StateView } from "../ui/kit";
-import { NavyChip, NavyHeader } from "../ui/layout";
+import { Chip, ScreenHeader, useBottomSpace } from "../ui/layout";
 import { Txt } from "../ui/Txt";
+import { usePull } from "../lib/usePull";
 
 type Dir = "all" | "up" | "down";
 
@@ -25,24 +26,26 @@ function errorText(error: unknown, network: string) {
 
 /** Changed today, biggest move first. Opens on the tile tapped on 01. */
 export default function Changes() {
+  const bottom = useBottomSpace();
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ direction?: Dir }>();
   const [dir, setDir] = useState<Dir>(params.direction ?? "all");
   const q = useQuery({ queryKey: ["prices", "changes", dir], queryFn: () => prices.changes({ direction: dir, limit: 50 }) });
+  const pull = usePull(q.refetch);
   const d = q.data;
   const rows = d?.changes ?? [];
 
   return (
     <Screen bg="surface-page" top={false}>
-      <NavyHeader back title={t("changes.title")} sub={d ? t("changes.sub", { n: d.changed }) : undefined}>
-        <NavyChip label={t("prices.all")} count={d?.changed} on={dir === "all"} onPress={() => setDir("all")} />
-        <NavyChip label={t("prices.down")} count={d?.down} on={dir === "down"} onPress={() => setDir("down")} />
-        <NavyChip label={t("prices.up")} count={d?.up} on={dir === "up"} onPress={() => setDir("up")} />
-      </NavyHeader>
+      <ScreenHeader back title={t("changes.title")} sub={d ? t("changes.sub", { n: d.changed }) : undefined}>
+        <Chip label={t("prices.all")} count={d?.changed} on={dir === "all"} onPress={() => setDir("all")} />
+        <Chip label={t("prices.down")} count={d?.down} on={dir === "down"} onPress={() => setDir("down")} />
+        <Chip label={t("prices.up")} count={d?.up} on={dir === "up"} onPress={() => setDir("up")} />
+      </ScreenHeader>
       <FlashList
         data={rows}
         keyExtractor={(c) => c.phoneModel.id}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
+        refreshControl={<RefreshControl {...pull} />}
         ListHeaderComponent={rows.length ? <SectionHeader title={t("changes.biggest")} end={<Txt v="caption" color="ink-muted">{`${rows.length} ${t("prices.models")}`}</Txt>} /> : null}
         ListEmptyComponent={q.isLoading ? <StateView kind="loading" /> : q.isError ? <StateView kind="error" body={errorText(q.error, t("common.network"))} onRetry={() => q.refetch()} /> : <StateView kind="empty" title={t("changes.none")} />}
         renderItem={({ item, index }) => {
@@ -66,7 +69,7 @@ export default function Changes() {
             </View>
           );
         }}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: bottom }}
       />
     </Screen>
   );
