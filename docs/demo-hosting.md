@@ -46,6 +46,8 @@ cd ../dashboard
 npx vercel deploy --prod
 ```
 
+The addresses are `https://souq-mobile-demo-app.vercel.app` and `https://souq-mobile-demo-dashboard.vercel.app`.
+
 On the first run, accept the folder's own settings and name the projects `souq-mobile-demo-app` and
 `souq-mobile-demo-dashboard`. No environment variables are needed. Redeploy with the same command; a push
 deploys nothing. Vercel's free plan is for non-commercial use.
@@ -62,8 +64,8 @@ The project belongs to one Expo account. To build under another, create a projec
 on expo.dev and set its id and account first: `set SOUQ_EAS_PROJECT_ID=<id>` and
 `set SOUQ_EAS_OWNER=<account>` (Windows cmd).
 
-`preview` talks to the address in `app/eas.json`: use the app's Vercel address, so the phone does not need to
-reach Render. `preview-lan` talks to a laptop on the same Wi-Fi.
+`preview` talks to `https://souq-mobile-demo-app.vercel.app`, set in `app/eas.json`, so the phone does not need
+to reach Render. `preview-lan` talks to a laptop on the same Wi-Fi.
 
 ## 5. Notifications when the app is closed
 

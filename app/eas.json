@@ -14,7 +14,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://souq-mobile-demo-api.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://souq-mobile-demo-app.vercel.app"
       }
     },
     "preview-lan": {
